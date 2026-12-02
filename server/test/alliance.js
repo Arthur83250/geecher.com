@@ -34,7 +34,7 @@ const MIN = 60000;
   let t = game.startAt + 1000;
   const run = (s) => { for (let k = 0; k < s * 5; k++) { t += 200; manager.tick(t); } };
   manager.tick(t);
-  for (const p of [pa, pb, pc, bot]) Object.assign(game.economy[p.id], { at: t, gold: 1e6, workers: 500 });
+  for (const p of [pa, pb, pc, bot]) Object.assign(game.economy[p.id], { at: t, stock: { ...game.economy[p.id].stock, wood: 1e6 }, workers: 500 });
   const msgr = (p) => game.armies.find((q) => q.owner === p.id && q.kind === 'messenger');
   const put = (q, x, z) => Object.assign(q, { x, z, path: null, at: t, target: null, autoTarget: null });
   const army = (p, x, z, men) => {
@@ -62,12 +62,13 @@ const MIN = 60000;
     assert.equal(manager.attack(room, pa, { id: msgr(pa).id, target: { kind: 'army', id: foe.id } }, t).code, 'no_attack');
   });
 
-  await step('un seul messager ; détruit, il se reconstruit au centre de commandement pour 120 or', () => {
+  await step('un seul messager ; détruit, il se reconstruit au centre de commandement pour 120 bois', () => {
     assert.equal(manager.buildArmy(room, pa, t, { kind: 'messenger' }).code, 'unique_limit');
     game.armies = game.armies.filter((q) => q !== msgr(pa));
-    const g0 = game.economy[pa.id].gold;
+    { const e = game.economy[pa.id]; e.stock.wood += (e.rates.wood ?? 0) * Math.max(0, t - e.at) / 1000; e.at = t; e.rates.wood = 0; }
+    const g0 = game.economy[pa.id].stock.wood;
     assert.ok(manager.buildArmy(room, pa, t, { kind: 'messenger' }).ok, 'sans caserne');
-    assert.equal(g0 - game.economy[pa.id].gold, 120);
+    assert.equal(g0 - game.economy[pa.id].stock.wood, 120);
     const m = msgr(pa);
     assert.ok(m, 'il apparaît près du centre');
     const c0 = game.zones[pa.id];

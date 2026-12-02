@@ -386,7 +386,6 @@ async function enterGame(game) {
       onPlace: (x, z) => net.send('place', { x, z }), // ma zone de départ (jeux avec placement)
       onExploit: (index) => net.send('exploit', { index }), // exploiter une ressource (clic droit)
       onStopExploit: (index) => net.send('stop_exploit', { index }),
-      onSell: (resource, qty) => net.send('sell', { resource, qty }), // vendre une quantité au centre de commandement
       onBuyWorker: (qty = 1) => net.send('buy_worker', { qty }),
       onBuildArmy: (kind = 'infantry', barracks = undefined) => net.send('build_army', { kind, ...(barracks !== undefined && { barracks }) }), // type d'armée, dans une caserne (étape 133)
       onMoveArmy: (id, x, z, opts = {}) => net.send('move_army', { id, x, z, ...(opts.group && { group: true }) }), // (étape 161 : en groupe, les chemins convergent)
@@ -859,7 +858,7 @@ function handleMessage(msg) {
       gameHandle?.onPillage?.(msg);
       return;
 
-    case 'repair_stopped': // réparation arrêtée faute d'or
+    case 'repair_stopped': // réparation arrêtée faute de bois
       gameHandle?.onEvent(msg);
       return;
 

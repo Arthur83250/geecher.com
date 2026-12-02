@@ -29,7 +29,7 @@ const D = zones.DARK_ARMY;
   let t = game.startAt + 1000;
   const tick = (s) => { for (let k = 0; k < s * 5; k++) { t += 200; manager.tick(t); } };
   const ea = game.economy[pa.id];
-  Object.assign(ea, { at: t, gold: 1e6, workers: 500, ccLevel: 5, stock: { wood: 1e5, coal: 1e5, oil: 1e5, uranium: 1e5, crystal: 0 } });
+  Object.assign(ea, { at: t, workers: 500, ccLevel: 5, stock: { wood: 1e5, coal: 1e5, oil: 1e5, uranium: 1e5, crystal: 0 } });
   for (const k of Object.keys(ea.rates)) ea.rates[k] = 0;
   const A = game.zones[pa.id];
   const normal = giveBarracks(game, pa.id);
@@ -39,12 +39,13 @@ const D = zones.DARK_ARMY;
     const tryAt = () => { let res = null; for (let k = 0; k < 60 && !res?.ok; k++) { res = manager.buildBarracks(room, pa, { x: A[0] + Math.cos(k / 7.6) * 22, z: A[1] + Math.sin(k / 7.6) * 22, dark: true }, t); if (res.code === 'not_enough_resources') return res; } return res; };
     assert.equal(tryAt().code, 'not_enough_resources', 'sans cristaux : refusée');
     ea.stock.crystal = 50;
-    const gold0 = ea.gold, res = tryAt();
+    { const e = ea; e.stock.wood += (e.rates.wood ?? 0) * Math.max(0, t - e.at) / 1000; e.at = t; e.rates.wood = 0; }
+    const wood0 = ea.stock.wood, res = tryAt();
     assert.ok(res?.ok, 'posée');
     darkB = game.towers.find((q) => q.id === res.id);
     assert.ok(darkB.dark && zones.isDarkBarracks(darkB) && zones.isBarracks(darkB));
     assert.equal(50 - ea.stock.crystal, D.barracksCost.crystal, `${D.barracksCost.crystal} cristaux`);
-    assert.equal(gold0 - ea.gold, D.barracksCost.gold, `${D.barracksCost.gold} or`);
+    assert.equal(wood0 - ea.stock.wood, D.barracksCost.wood, `${D.barracksCost.wood} bois`);
     const second = tryAt(); // (étape 374 : deux casernes obscures au plus)
     assert.ok(second?.ok, 'une deuxième caserne obscure');
     assert.equal(tryAt().code, 'barracks_limit', 'pas de troisième caserne obscure');

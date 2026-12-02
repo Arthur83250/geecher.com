@@ -10,9 +10,9 @@
 //   'cc'   : dès le début de la partie (étape 160) -> exploiter une forêt : clic droit dessus, « Exploiter » (plus besoin de
 //            sélectionner le centre) ; un clic gauche sur une ressource montre sa production ; la flèche montre la forêt ;
 //   'army' : la première fois qu'il sélectionne une armée (étape 124) -> déplacer / attaquer ; la flèche suit l'armée ;
-//   'sell' : sa première exploitation est prête (étape 155 ; avant : 50 bois) -> vendre ses ressources ; « Commerce » mis en évidence ;
+//   (étape 500 : plus d'étape 'sell' — plus de vente des ressources)
 //   'barracksWalk' : centre au dernier niveau (étape 162) -> la caserne se déplace comme une armée ; la flèche la suit ;
-//   'workers' : après « Commerce » (étape 155), dès qu'il a de quoi payer 5 ouvriers -> les acheter dans « Main-d'œuvre » ; la
+//   'workers' : sa première exploitation prête (étape 155 ; étape 500), dès qu'il a de quoi payer 5 ouvriers en bois -> les acheter dans « Main-d'œuvre » ; la
 //     fenêtre en haut à droite est mise en évidence.
 // Une nouvelle étape qui arrive alors qu'une fenêtre est encore ouverte la remplace (l'ancienne compte comme faite).
 
@@ -39,10 +39,6 @@ const STEPS = {
     title: 'Ton armée',
     text: 'Pour déplacer ton armée, sélectionne-la, puis fais un clic droit sur un endroit de la carte. Fais un clic droit sur un ennemi ou un bâtiment, puis choisis « Attaquer » pour cibler ton ennemi.',
   },
-  sell: {
-    title: 'Première exploitation : le commerce',
-    text: 'Bravo ! Ta première exploitation est prête : elle produit des ressources. Vends-les dans le panneau « Commerce », en bas à gauche, pour obtenir de l\'or, ce qui te permettra ensuite d\'acheter des bâtiments, des armées et des ouvriers supplémentaires.',
-  },
   barracksWalk: {
     title: 'Ta caserne se déplace comme une armée',
     text: 'Ton centre est au dernier niveau : tes casernes se déplacent sur leurs pattes d\'araignée. Sélectionne une caserne, puis fais un clic droit sur la carte : elle s\'y rendra, n\'importe où, même hors de ta zone d\'influence. Elle avance très lentement et continue de produire en marchant.',
@@ -53,7 +49,8 @@ const STEPS = {
   },
   workers: {
     title: 'Acheter des ouvriers',
-    text: 'Avec ton or, achète des ouvriers dans le panneau « Commerce », en bas à gauche. Il en faut pour chaque nouvelle exploitation, caserne ou tour d\'influence.',
+    text: 'Bravo ! Ta première exploitation est prête. Avec ton bois, achète des ouvriers dans le panneau « Ressources », en bas à gauche. Il en faut pour chaque nouvelle exploitation, caserne ou tour d\'influence.',
+    voice: false, // (étape 500 : la voix enregistrée parle encore de l'or)
   },
 };
 const VOICE_DIR = '/assets/audio/abondance/voix/';
@@ -166,7 +163,7 @@ export function createOnboarding({ container, scene, groundY = 0, camera, canvas
   });
   preloadSfx([SFX_NOTIF, SFX_BUTTON]);
   let voicesLoaded = null;
-  const preloadVoice = () => { const who = voiceOf(); if (voicesLoaded === who) return; voicesLoaded = who; preloadVoices(Object.keys(STEPS).map((id) => voiceUrl(who, id))); };
+  const preloadVoice = () => { const who = voiceOf(); if (voicesLoaded === who) return; voicesLoaded = who; preloadVoices(Object.keys(STEPS).filter((id) => STEPS[id].voice !== false).map((id) => voiceUrl(who, id))); };
 
   return {
     /**
@@ -184,7 +181,7 @@ export function createOnboarding({ container, scene, groundY = 0, camera, canvas
       text.textContent = STEPS[id].text;
       box.hidden = false;
       playSfx(SFX_NOTIF, { volume: 0.5 }); // (étape 190 : une nouvelle fenêtre du didacticiel)
-      playVoice(voiceUrl(voiceOf(), id)); // (étape 211 : la voix off ; la précédente, si elle parlait encore, s'éteint en fondu)
+      if (STEPS[id].voice !== false) playVoice(voiceUrl(voiceOf(), id)); // (étape 211 : la voix off ; la précédente, si elle parlait encore, s'éteint en fondu)
       place();
       spot = at;
       fadeFrom = null;

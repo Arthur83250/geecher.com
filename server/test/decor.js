@@ -97,28 +97,28 @@ const MIN = 60000;
   await step('Obscurité : la statue se brise — 10 cristaux (étape 307), le passage se libère', () => {
     const q = army(pa.id, statue.x + statue.r + 3, statue.z, 200);
     q.hp = q.maxHp = 1e5;
-    const g0 = ea.gold, c0 = ea.stock.crystal ?? 0;
+    const c0 = ea.stock.crystal ?? 0;
     assert.ok(manager.attack(room, pa, { id: q.id, target: { kind: 'decor', index: 0 } }, t).ok);
     tick(60);
     assert.equal(game.decor[0], undefined, 'brisée');
     assert.ok(a.sent.some((m) => m.type === 'destroyed' && m.events.some((e) => e.kind === 'decor' && e.index === 0 && e.to === pa.id && e.gift)));
     assert.ok((ea.stock.crystal ?? 0) - c0 >= 10 && (ea.stock.crystal ?? 0) - c0 < 11, `+${(ea.stock.crystal ?? 0) - c0} cristaux`);
-    assert.ok(ea.gold - g0 < 5, 'pas d\'or');
     assert.ok(!a.sent.filter((m) => m.type === 'economy').at(-1).decor[0], 'tout le monde le sait');
     game.armies = game.armies.filter((x) => x !== q);
   });
 
-  await step('un rocher du décor se brise aussi — étape 321 : il rapporte 100 à 500 or', () => {
+  await step('un rocher du décor se brise aussi — étape 321 : il rapporte du bois (étape 500)', () => {
     const k = ROCKS[0];
     const q = army(pa.id, k.x + k.r + 3, k.z, 200);
     q.hp = q.maxHp = 1e5;
-    const g0 = ea.gold, n0 = a.sent.length;
+    { const e = ea; e.stock.wood += (e.rates.wood ?? 0) * Math.max(0, t - e.at) / 1000; e.at = t; e.rates.wood = 0; }
+    const g0 = ea.stock.wood, n0 = a.sent.length;
     assert.ok(manager.attack(room, pa, { id: q.id, target: { kind: 'rock', index: 0 } }, t).ok);
     tick(30);
     assert.equal(game.rocks[0], undefined);
     const ev = a.sent.slice(n0).flatMap((m) => m.events ?? []).find((e) => e.kind === 'rock');
-    assert.ok(ev && ev.to === pa.id && ev.gift.gold >= zones.ROCK_GOLD[0] && ev.gift.gold <= zones.ROCK_GOLD[1], JSON.stringify(ev));
-    assert.ok(Math.abs(ea.gold - g0 - ev.gift.gold) < 5, `or : +${ea.gold - g0}`);
+    assert.ok(ev && ev.to === pa.id && ev.gift.wood >= zones.ROCK_WOOD[0] && ev.gift.wood <= zones.ROCK_WOOD[1], JSON.stringify(ev));
+    assert.ok(Math.abs(ea.stock.wood - g0 - ev.gift.wood) < 5, `bois : +${ea.stock.wood - g0}`);
     game.armies = game.armies.filter((x) => x !== q);
   });
 

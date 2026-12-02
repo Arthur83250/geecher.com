@@ -28,7 +28,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   manager.tick(t);
   const A = game.zones[pa.id];
   const ea = game.economy[pa.id];
-  Object.assign(ea, { at: t, gold: 1e6 });
+  Object.assign(ea, { at: t, stock: { ...ea.stock, wood: 1e6 }});
   const spot = (k) => { for (let d = 10; d < 40; d += 2) for (let q = 0; q < 24; q++) { const p = [A[0] + Math.cos(q / 3.8 + k) * d, A[1] + Math.sin(q / 3.8 + k) * d]; if (pathfind.isWalkable(p[0], p[1])) return p; } return A; };
   const mine = [];
   for (let k = 0; k < 10; k++) { const p = spot(k); const ar = { id: 7000 + k, owner: pa.id, kind: 'infantry', x: p[0], z: p[1], men: 5, hp: 250, maxHp: 250, path: null, at: t, speed: zones.ARMY_SPEED }; game.armies.push(ar); mine.push(ar); }
@@ -54,8 +54,6 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   await step('reconnexion : l\'état suivant est renvoyé en entier', () => {
     manager.welcome(room, pa);
     const before = count(a, 'economy');
-    manager.sell(room, pa, { resource: 'wood', qty: 0 }, t); // (n'importe quelle action qui annonce l'état)
-    game.economy[pa.id].gold += 0;
     room.ecoDirty = true;
     t += 200; manager.tick(t);
     assert.equal(count(a, 'economy'), before + 1);

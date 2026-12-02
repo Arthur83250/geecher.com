@@ -18,7 +18,7 @@ const step = async (name, fn) => { await fn(); n++; console.log('  ok ', name); 
   const [pa] = room.sortedPlayers(); manager.startGame(room, pa);
   await sleep(150);
   const game = room.game; let t = game.startAt + 1000;
-  const ea = game.economy[pa.id]; Object.assign(ea, { at: t, gold: 1e7, workers: 500, ccLevel: 5 });
+  const ea = game.economy[pa.id]; Object.assign(ea, { at: t, stock: { ...ea.stock, wood: 1e7 }, workers: 500, ccLevel: 5 });
   for (const k of Object.keys(ea.stock)) ea.stock[k] = 1e5;
   const tick = (sec) => { for (let k = 0; k < sec * 5; k++) { t += 200; manager.tick(t); } };
   const B = [giveBarracks(game, pa.id), giveBarracks(game, pa.id)];

@@ -27,16 +27,17 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   let t = game.startAt + 1000;
   const run = (seconds) => { for (let k = 0; k < seconds * 5; k++) { t += 200; manager.combat(room, t); } };
   const ea = game.economy[pa.id];
-  Object.assign(ea, { gold: 1e6, stock: { wood: 1e4, coal: 1e4, oil: 1e4, uranium: 1e4, crystal: 0 } });
+  Object.assign(ea, { stock: { wood: 1e4, coal: 1e4, oil: 1e4, uranium: 1e4, crystal: 0 } });
   manager.combat(room, t);
 
   let mine;
-  await step('mine d\'exploration : à la caserne, au centre ⭐⭐⭐, sans amélioration ; 250 or + 100 pétrole ; 50 PV', () => {
+  await step('mine d\'exploration : à la caserne, au centre ⭐⭐⭐, sans amélioration ; 250 bois + 100 pétrole ; 50 PV', () => {
     assert.equal(manager.buildArmy(room, pa, t, { kind: 'mine' }).code, 'not_available', 'il faut le centre du bon niveau');
     ea.ccLevel = 4;
-    const g0 = ea.gold, o0 = ea.stock.oil;
+    { const e = ea; e.stock.wood += (e.rates.wood ?? 0) * Math.max(0, t - e.at) / 1000; e.at = t; e.rates.wood = 0; }
+    const g0 = ea.stock.wood, o0 = ea.stock.oil;
     assert.ok(manager.buildArmy(room, pa, t, { kind: 'mine' }).ok);
-    assert.equal(g0 - ea.gold, 250); assert.equal(o0 - ea.stock.oil, 100);
+    assert.equal(g0 - ea.stock.wood, 250); assert.equal(o0 - ea.stock.oil, 100);
     mine = game.armies.find((q) => q.owner === pa.id && q.kind === 'mine');
     assert.ok(mine, 'elle apparaît (constructions instantanées)');
     assert.equal(mine.hp, 50);

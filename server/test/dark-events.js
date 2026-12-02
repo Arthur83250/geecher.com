@@ -53,18 +53,18 @@ const MIN = 60000;
     assert.ok(a.sent.some((m) => m.type === 'resource_spawn' && m.index === i) && b.sent.some((m) => m.type === 'resource_spawn'), 'annoncé à tous');
     // (on donne à Alice ce qu'il faut, et une zone qui couvre le centre)
     const ea = game.economy[pa.id];
-    Object.assign(ea, { gold: 800, workers: 30 }); ea.stock.wood = 250;
+    Object.assign(ea, { workers: 30 }); { const e = ea; e.stock.wood += (e.rates.wood ?? 0) * Math.max(0, t - e.at) / 1000; e.at = t; e.rates.wood = 0; } ea.stock.wood = 1000; // (étape 500 : 950 bois — avant 750 or + 200 bois)
     game.zones[pa.id] = [game.resources[i][1] * 0.5, game.resources[i][2] * 0.5 + 10]; ea.zone = { radius: 30, at: t, from: 30, target: null, index: null }; // (étape 318 : près du gisement, où qu'il soit)
     assert.equal(manager.exploit(room, pa, { index: i }, t).code, 'emerging', 'pas pendant l\'émergence');
     t += 20500; manager.tick(t);
     const r = manager.exploit(room, pa, { index: i }, t);
     if (!r.ok) console.log(r);
     assert.ok(r.ok, 'exploitable en pleine Obscurité');
-    assert.equal(ea.gold, 50); assert.equal(ea.workers, 5); assert.ok(Math.abs(ea.stock.wood - 50) < 1e-6);
+    assert.equal(ea.workers, 5); assert.ok(Math.abs(ea.stock.wood - 50) < 1e-6);
     assert.equal(zones.exploitHp('crystal'), 250);
     for (let k = 0; k < 400; k++) { t += 200; manager.tick(t); } // (le chantier, puis la production)
     assert.ok(zones.isDarkAt(game.cycleFrom, t), 'toujours l\'Obscurité');
-    ea.gold += 10; manager.buyWorker(room, pa, { qty: 1 }, t);
+    ea.stock.wood += 10; manager.buyWorker(room, pa, { qty: 1 }, t);
     assert.ok(ea.stock.crystal > 5, `des cristaux produits dans l'Obscurité (${ea.stock.crystal})`);
   });
 

@@ -29,7 +29,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   const run = (s) => { for (let k = 0; k < s * 5; k++) { t += 200; manager.tick(t); } };
   manager.tick(t);
   const ea = game.economy[pa.id], eb = game.economy[pb.id];
-  for (const e of [ea, eb]) { Object.assign(e, { at: t, gold: 5000, workers: 300 }); e.ccLevel = 3; }
+  for (const e of [ea, eb]) { Object.assign(e, { at: t, stock: { ...e.stock, wood: 5000 }, workers: 300 }); e.ccLevel = 3; }
   const cb = game.zones[pb.id];
   eb.zone.radius = 80; eb.zone.target = null;
   const forest = game.resources.map((r, i) => [r, i]).filter(([r, i]) => r && r[0] === 'forest' && game.exploited[i] === undefined)

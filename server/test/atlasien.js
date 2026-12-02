@@ -31,7 +31,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   let t = phaseStart('abondance') + 1000;
   const run = (s) => { for (let k = 0; k < s * 5; k++) { t += 200; manager.tick(t); } };
   const ea = game.economy[pa.id], eb = game.economy[pb.id];
-  for (const e of [ea, eb]) { Object.assign(e, { at: t, gold: 1e5, workers: 500 }); e.ccLevel = zones.HERO_ACTIVE_LEVEL; for (const k of zones.STOCKS) e.stock[k] = 1e4; }
+  for (const e of [ea, eb]) { Object.assign(e, { at: t, stock: { ...e.stock, wood: 1e5 }, workers: 500 }); e.ccLevel = zones.HERO_ACTIVE_LEVEL; for (const k of zones.STOCKS) e.stock[k] = 1e4; }
   game.teams[pb.id] = 'Atlasien';
   game.teams[pa.id] = 'Valérion';
   game.lastCombat = t;

@@ -34,9 +34,8 @@ function near(x, z, d) {
     const m = last(a, 'game_start');
     assert.deepEqual(Object.keys(m.zones), [pa.id]);
     assert.equal(m.fog, true);
-    assert.equal(m.economy[pb.id].gold, undefined);
     assert.equal(m.economy[pb.id].stock, undefined);
-    assert.ok(m.economy[pa.id].gold >= 0);
+    assert.ok(m.economy[pa.id].stock.wood >= 0);
   });
 
   await sleep(150);
@@ -81,7 +80,7 @@ function near(x, z, d) {
     assert.equal(m.exploited[bRes], pb.id);
     assert.ok(m.armies.some((q) => q.id === bArmy.id));
     assert.equal(m.economy[pb.id].ccLevel, 1);
-    assert.equal(m.economy[pb.id].gold, undefined);
+    assert.equal(m.economy[pb.id].stock, undefined);
   });
 
   // Alice repart ; pendant ce temps, l'exploitation de Bob est détruite et son centre perd des PV

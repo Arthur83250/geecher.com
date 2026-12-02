@@ -9,7 +9,7 @@ const zones = require('./abondance/zones.js');
 
 const MARGIN = 4; // m : un élément est vu dès que son bord (≈ 4 m) entre dans la vision
 const grid = zones.fogGrid();
-const PRIVATE = ['gold', 'stock', 'rates', 'workers', 'eyeUntil', 'eyeReadyAt']; // l'économie des adversaires reste secrète (étape 496 : et l'œil de Néoptis — personne ne sait qu'il est épié)
+const PRIVATE = ['stock', 'rates', 'workers', 'eyeUntil', 'eyeReadyAt']; // l'économie des adversaires reste secrète (étape 496 : et l'œil de Néoptis — personne ne sait qu'il est épié)
 /** Étape 496 : l'Œil de la nuit de Néoptis est-il ouvert pour `pid` (toute la carte, ennemis compris) ? */
 const eyeOpen = (game, pid, now) => (game.economy?.[pid]?.eyeUntil ?? 0) > now;
 

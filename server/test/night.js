@@ -76,18 +76,15 @@ const MIN = 60000;
     eb.rates = Object.fromEntries(Object.keys(eb.rates ?? {}).map((k) => [k, 0]));
     game.relics.sort((u, v) => zones.NIGHT_RELICS.types[v.type].crystal - zones.NIGHT_RELICS.types[u.type].crystal); // (un objet qui en donne)
     game.relics.unshift(game.relics.splice(game.relics.findIndex((q2) => q2.type === 'vase' || q2.type === 'urn'), 1)[0]);
-    const g0 = eb.gold, c0 = eb.stock.crystal ?? 0;
+    const c0 = eb.stock.crystal ?? 0;
     const r = breakOne(q, 0);
     assert.equal((eb.stock.crystal ?? 0) - c0, zones.NIGHT_RELICS.types[r.type].crystal, 'ses cristaux');
-    assert.ok(eb.gold - g0 < 5, 'pas d\'or');
   });
 
   await step('Thibalde : un objet ne lui jette jamais de sort', () => {
     const q = army(pa.id, 0, 0);
-    const ea = game.economy[pa.id], g0 = ea.gold;
     breakOne(q, 1, 0.1);
     assert.ok(!q.marked && !q.mad, 'pas de sort');
-    assert.ok(ea.gold - g0 < 5, 'pas d\'or (étape 307)');
     game.armies = game.armies.filter((x) => x !== q);
   });
 
@@ -184,10 +181,12 @@ const MIN = 60000;
     game.hp.towers[tw.id] = 5;
     const q = army(pa.id, 34, 30);
     q.target = { kind: 'tower', id: tw.id };
-    const ea = game.economy[pa.id], g0 = ea.gold;
+    const ea = game.economy[pa.id];
+    { const e = ea; e.stock.wood += (e.rates.wood ?? 0) * Math.max(0, t - e.at) / 1000; e.at = t; e.rates.wood = 0; }
+    const g0 = ea.stock.wood;
     tick(2);
     assert.ok(!game.towers.includes(tw), 'détruite');
-    assert.equal(Math.round(ea.gold - g0), Math.round(zones.towerMaxHp(game.economy[pb.id]) * zones.NIGHT_PILLAGE));
+    assert.equal(Math.round(ea.stock.wood - g0), Math.round(zones.towerMaxHp(game.economy[pb.id]) * zones.NIGHT_PILLAGE));
     game.armies = game.armies.filter((x) => x !== q);
   });
 

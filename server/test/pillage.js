@@ -30,7 +30,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   const run = (s) => { for (let k = 0; k < s * 5; k++) { t += 200; manager.tick(t); } };
   manager.tick(t);
   const ea = game.economy[pa.id], eb = game.economy[pb.id];
-  for (const e of [ea, eb]) { Object.assign(e, { at: t, gold: 5000, workers: 300 }); for (const k of Object.keys(e.rates)) e.rates[k] = 0; e.ccLevel = 3; }
+  for (const e of [ea, eb]) { Object.assign(e, { at: t, stock: { ...e.stock, wood: 5000 }, workers: 300 }); for (const k of Object.keys(e.rates)) e.rates[k] = 0; e.ccLevel = 3; }
   Object.assign(eb.stock, { wood: 500, coal: 500, oil: 4, uranium: 0, crystal: 20 });
   Object.assign(ea.stock, { wood: 1000, coal: 1000, oil: 0, uranium: 0, crystal: 0 });
   giveBarracks(game, pa.id);

@@ -15,7 +15,7 @@ const { isLand, landmasses, landmassIndex, ROCKS } = require('../src/abondance/t
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fakeWs = () => { const ws = { readyState: 1, sent: [], send(s) { ws.sent.push(JSON.parse(s)); } }; return ws; };
 const zero = () => ({ wood: 0, coal: 0, oil: 0, uranium: 0, crystal: 0 });
-const eco0 = (at) => ({ workers: 5, gold: zones.START_GOLD, ccLevel: 1, upgrades: [], hpMult: 1, stock: zero(), rates: zero(), at, zone: { radius: zones.ZONE_BASE_RADIUS, at, from: zones.ZONE_BASE_RADIUS, target: null, index: null } });
+const eco0 = (at) => ({ workers: 5, ccLevel: 1, upgrades: [], hpMult: 1, stock: { ...zero(), wood: zones.START_WOOD }, rates: zero(), at, zone: { radius: zones.ZONE_BASE_RADIUS, at, from: zones.ZONE_BASE_RADIUS, target: null, index: null } });
 const last = (ws, type) => ws.sent.filter((m) => m.type === type).at(-1);
 
 let n = 0;
@@ -219,7 +219,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     // Une 2e forêt (on donne 5 ouvriers de plus à Alice) : 3 s plus tard, 3 de bois sont encaissés et la production double
     room.game.economy[pa.id].workers = 5;
     assert.ok(manager.exploit(room, pa, { index: forests[1] }, t0 + 3000).ok);
-    assert.deepEqual(room.game.economy[pa.id], { ...eco0(t0 + 3000), workers: 0, stock: { ...zero(), wood: 3 }, rates: { ...zero(), wood: 2 }, zone: { ...zoneA, at: t0 + 3000 } });
+    assert.deepEqual(room.game.economy[pa.id], { ...eco0(t0 + 3000), workers: 0, stock: { ...zero(), wood: zones.START_WOOD + 3 }, rates: { ...zero(), wood: 2 }, zone: { ...zoneA, at: t0 + 3000 } });
     assert.deepEqual(room.game.economy[pb.id], { ...eco0(room.game.startAt), zone: { ...zoneA } }, 'Bob ne produit rien');
     assert.deepEqual(manager.welcome(room, pc).game.exploited, room.game.exploited, 'reconnexion : état complet');
     room.test = { forests, t0 };
@@ -236,51 +236,34 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     delete room.game.hp.exploits[forests[0]];
   });
 
-  await step('vendre : la quantité choisie (1 bois = 1 or), refus si le stock est insuffisant', () => {
-    const { t0 } = room.test;
+  await step('étape 500 : plus d\'or ni de vente — 50 bois au départ', () => {
     const eco = room.game.economy[pa.id];
-    assert.equal(manager.sell(room, pa, { resource: 'wood', qty: 8 }, t0 + 5000).code, 'not_enough_resources'); // 7 bois seulement
-    assert.equal(manager.sell(room, pa, { resource: 'coal', qty: 1 }, t0 + 5000).code, 'not_enough_resources'); // 0 charbon
-    assert.equal(manager.sell(room, pa, { resource: 'or', qty: 1 }, t0 + 5000).code, 'bad_message');
-    for (const qty of [undefined, 0, -3, 1.5, '2']) assert.equal(manager.sell(room, pa, { resource: 'wood', qty }, t0 + 5000).code, 'bad_message');
-    const g0 = eco.gold;
-    assert.ok(manager.sell(room, pa, { resource: 'wood', qty: 3 }, t0 + 5000).ok);
-    assert.equal(eco.gold, g0 + 3);
-    assert.equal(eco.stock.wood, 4);
-    // 4 + 1/s : à t0 + 5000 + 46 s on a 50 bois
-    assert.ok(manager.sell(room, pa, { resource: 'wood', qty: 50 }, t0 + 5000 + 46000).ok);
-    assert.equal(eco.gold, g0 + 53);
-    assert.equal(eco.stock.wood, 0);
-    for (const k of ['coal', 'oil', 'uranium', 'crystal']) {
-      eco.stock[k] = 2;
-      assert.equal(manager.sell(room, pa, { resource: k, qty: 3 }, t0 + 51000).code, 'not_enough_resources');
-      const before = eco.gold;
-      assert.ok(manager.sell(room, pa, { resource: k, qty: 2 }, t0 + 51000).ok);
-      assert.equal(eco.gold, before + 2 * zones.SELL[k], k);
-      assert.equal(eco.stock[k], 0);
-    }
+    assert.equal(manager.sell, undefined, 'plus de vente au centre de commandement');
+    assert.equal(eco.gold, undefined, 'plus d\'or');
+    assert.equal(zones.START_WOOD, 50);
   });
 
-  await step('acheter un ouvrier : 10 or', () => {
+  await step('acheter un ouvrier : 10 bois (étape 500)', () => {
     const { t0 } = room.test;
     const eco = room.game.economy[pa.id];
     const workers = eco.workers;
-    eco.gold = 9;
-    assert.equal(manager.buyWorker(room, pa, {}, t0 + 50000).code, 'not_enough_gold');
-    eco.gold = 25;
+    eco.at = t0 + 50000; eco.rates.wood = 0; // (stock figé)
+    eco.stock.wood = 9;
+    assert.equal(manager.buyWorker(room, pa, {}, t0 + 50000).code, 'not_enough_resources');
+    eco.stock.wood = 25;
     assert.ok(manager.buyWorker(room, pa, {}, t0 + 50000).ok);
-    assert.equal(eco.gold, 15);
+    assert.equal(eco.stock.wood, 15);
     assert.equal(eco.workers, workers + 1);
     // plusieurs d'un coup
-    assert.equal(manager.buyWorker(room, pa, { qty: 2 }, t0 + 50000).code, 'not_enough_gold');
-    eco.gold = 30;
+    assert.equal(manager.buyWorker(room, pa, { qty: 2 }, t0 + 50000).code, 'not_enough_resources');
+    eco.stock.wood = 30;
     assert.ok(manager.buyWorker(room, pa, { qty: 3 }, t0 + 50000).ok);
-    assert.equal(eco.gold, 0);
+    assert.equal(eco.stock.wood, 0);
     assert.equal(eco.workers, workers + 4);
     for (const qty of [0, -1, 1.5, 'x']) assert.equal(manager.buyWorker(room, pa, { qty }, t0 + 50000).code, 'bad_message');
   });
 
-  await step('casernes (étape 133) : 100 or, 5 au plus, posées dans sa zone ; armées : 3 au plus de chaque type (étape 132), prix progressifs, construites dans une caserne et placées autour d\'elle', () => {
+  await step('casernes (étape 133) : en bois (étape 500), 5 au plus, posées dans sa zone ; armées : 3 au plus de chaque type (étape 132), prix progressifs, construites dans une caserne et placées autour d\'elle', () => {
     const t = room.game.startAt + 60000;
     const eco = room.game.economy[pb.id];
     eco.zone = { radius: zones.ZONE_BASE_RADIUS, at: t, from: zones.ZONE_BASE_RADIUS, target: null, index: null };
@@ -288,10 +271,10 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     for (const e of Object.values(room.game.economy)) e.zone = { radius: zones.ZONE_BASE_RADIUS, at: t, from: zones.ZONE_BASE_RADIUS, target: null, index: null };
     assert.equal(room.game.armies.filter((x) => x.owner === pb.id).length, 0, 'aucune armée au départ (étape 139 : il faut d\'abord une caserne)');
     room.game.armies = room.game.armies.filter((x) => x.owner !== pb.id); // (sans elle : on vérifie l'échelle des prix depuis la 1re)
-    eco.gold = 1000;
+    eco.at = t; eco.rates = zero(); eco.stock = { ...zero(), wood: 1000 };
     assert.equal(manager.buildArmy(room, pb, t).code, 'no_barracks', 'sans caserne : pas d\'armée');
     eco.workers = 1000; // (étape 146 : une caserne demande 10 ouvriers)
-    // Une caserne : dans sa zone, 100 or
+    // Une caserne : dans sa zone, en bois
     const centre = room.game.zones[pb.id];
     const spots = [];
     for (let d = 10; d <= zones.ZONE_BASE_RADIUS; d += 2) for (let k = 0; k < 24; k++) spots.push([centre[0] + Math.cos(k / 24 * Math.PI * 2) * d, centre[1] + Math.sin(k / 24 * Math.PI * 2) * d]);
@@ -300,7 +283,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     const codes = {};
     for (const [x, z] of spots) { res = manager.buildBarracks(room, pb, { x, z }, t); if (res.ok) break; codes[res.code] = (codes[res.code] ?? 0) + 1; }
     assert.ok(res?.ok, `posée ${JSON.stringify(codes)} R=${zones.ZONE_BASE_RADIUS}`);
-    assert.equal(1000 - eco.gold, zones.BARRACKS_COSTS[0], 'la première : 80 or (étape 213)');
+    assert.equal(1000 - eco.stock.wood, zones.BARRACKS_COSTS[0], 'la première (étape 213)');
     const bk = room.game.towers.find((x) => x.id === res.id);
     assert.ok(zones.isBarracks(bk));
     assert.equal(eco.ccLevel ?? 1, 1);
@@ -308,7 +291,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(zones.towerRangeAt(bk, eco, t), zones.barracksFootprint(0) + 5, 'niveau 0 : 5 m autour de ses murs (étape 213)');
     // Elle évolue avec le centre : niveau 1 ⭐ -> 1000 PV, 20 m ; les dégâts subis restent
     room.game.hp.towers[bk.id] -= 50;
-    const keep = { gold: eco.gold, stock: { ...eco.stock } };
+    const keep = { stock: { ...eco.stock } };
     Object.assign(eco, { stock: { ...eco.stock, wood: 1e4 } });
     assert.ok(manager.upgrade(room, pb, { id: 'cc2' }, t).ok);
     assert.equal(eco.ccLevel, 2);
@@ -316,14 +299,14 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(zones.towerRangeAt(bk, eco, t), zones.barracksRange(eco), `niveau 1 : 5 m autour de ses murs`);
     Object.assign(eco, keep, { ccLevel: 1, upgrades: [] });
     room.game.hp.towers[bk.id] = 750;
-    eco.gold = 49;
-    assert.equal(manager.buildArmy(room, pb, t).code, 'not_enough_gold', 'la première armée coûte 50 or');
-    eco.gold = 50 + 500 + 1500 + 5000 + 50000;
+    eco.stock.wood = 49;
+    assert.equal(manager.buildArmy(room, pb, t).code, 'not_enough_resources', 'la première armée coûte 50 bois');
+    eco.stock.wood = 50 + 500 + 1500 + 5000 + 50000;
     for (let k = 0; k < zones.ARMY_MAX; k++) {
-      const before = eco.gold;
+      const before = eco.stock.wood;
       const r = manager.buildArmy(room, pb, t, { barracks: bk.id });
       if (!r.ok) { assert.equal(r.code, 'no_room'); break; } // pas de place : refusé proprement
-      assert.equal(before - eco.gold, zones.ARMY_COSTS[k]);
+      assert.equal(before - eco.stock.wood, zones.ARMY_COSTS[k]);
     }
     const mine = room.game.armies.filter((x) => x.owner === pb.id);
     assert.ok(mine.length >= 1);
@@ -340,8 +323,8 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     let n = room.game.towers.filter((x) => x.owner === pb.id && zones.isBarracks(x)).length;
     for (const [x, z] of spots) {
       if (n >= zones.BARRACKS_MAX) break;
-      const g0 = eco.gold;
-      if (manager.buildBarracks(room, pb, { x, z }, t).ok) { assert.equal(g0 - eco.gold, [100, 250, 500, 750, 1000][n], `la caserne n°${n + 1}`); n++; }
+      const g0 = eco.stock.wood;
+      if (manager.buildBarracks(room, pb, { x, z }, t).ok) { assert.equal(g0 - eco.stock.wood, [100, 250, 500, 750, 1000][n], `la caserne n°${n + 1}`); n++; }
     }
     if (n === zones.BARRACKS_MAX) assert.equal(manager.buildBarracks(room, pb, { x: spots[0][0], z: spots[0][1] }, t).code, 'barracks_limit', 'pas une 6e');
     // (nettoyage pour la suite)
@@ -362,8 +345,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     const f = room.game.resources[forests[2]];
     room.game.zones[pc.id] = [f[1] - 38, f[2]]; // le centre de Cleo est à 38 m de cette forêt
     eco.zone = { radius: zones.ZONE_BASE_RADIUS, at: t, from: zones.ZONE_BASE_RADIUS, target: null, index: null };
-    Object.assign(eco, { ccLevel: 1, upgrades: [], workers: 100, at: t, gold: 1000, stock: { wood: 1000, coal: 1000, oil: 1000, uranium: 1000, crystal: 0 } });
-    assert.equal(zones.START_GOLD, 50, 'or de départ (étape 121)');
+    Object.assign(eco, { ccLevel: 1, upgrades: [], workers: 100, at: t, stock: { wood: 1000, coal: 1000, oil: 1000, uranium: 1000, crystal: 0 } });
     assert.equal(manager.exploit(room, pc, { index: forests[2] }, t).code, 'out_of_zone');
     assert.equal(manager.joinResource, undefined, 'la jonction payante n\'existe plus');
     assert.deepEqual([1, 2, 3, 4, 5].map(zones.centerZoneRadius), [29, 43, 58, 74, 83]);
@@ -371,7 +353,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.deepEqual(['cc2', 'cc3', 'cc4', 'cc5'].map((id) => zones.UPGRADES[id].cost),
       [{ wood: 100 }, { wood: 150, coal: 150 }, { coal: 200, oil: 200 }, { oil: 250, uranium: 250 }]);
     assert.ok(manager.upgrade(room, pc, { id: 'cc2' }, t).ok);
-    assert.equal(eco.gold, 1000); assert.equal(eco.workers, 100); assert.equal(eco.stock.wood, 900); // (étape 357 : 100 bois)
+    assert.equal(eco.workers, 100); assert.equal(eco.stock.wood, 900); // (étape 357 : 100 bois)
     assert.equal(eco.zone.target, 43, 'niveau 2 : 43 m');
     assert.equal(manager.exploit(room, pc, { index: forests[2] }, t + 200).code, 'out_of_zone', 'la zone grandit encore');
     const total = zones.growthSeconds(29, 43);
@@ -407,14 +389,14 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     const mid = zones.armyPosAt(army, t + 5000);
     assert.ok(Math.abs(Math.hypot(mid.x - start[0], mid.z - start[1]) - 5 * zones.ARMY_SPEED) < 1e-6 && !mid.arrived, 'vitesse constante');
     assert.ok(zones.armyPosAt(army, t + 31000 / zones.ARMY_SPEED).arrived, JSON.stringify({ a: army, start, goal }));
-    // Recruter des soldats : 50 or chacun, seulement dans ses propres armées
+    // Recruter des soldats : 50 bois chacun, seulement dans ses propres armées
     const eco = room.game.economy[pb.id];
-    eco.gold = 120;
+    eco.at = t; eco.rates = zero(); eco.stock.wood = 120;
     assert.equal(manager.recruit(room, pa, { id: army.id, qty: 1 }, t).code, 'not_yours');
-    assert.equal(manager.recruit(room, pb, { id: army.id, qty: 3 }, t).code, 'not_enough_gold');
+    assert.equal(manager.recruit(room, pb, { id: army.id, qty: 3 }, t).code, 'not_enough_resources');
     for (const qty of [0, -2, 1.5, 'x']) assert.equal(manager.recruit(room, pb, { id: army.id, qty }, t).code, 'bad_message');
     assert.ok(manager.recruit(room, pb, { id: army.id, qty: 2 }, t).ok);
-    assert.equal(eco.gold, 20);
+    assert.equal(eco.stock.wood, 20);
     assert.equal(army.men, zones.ARMY_MEN + 2);
     assert.equal(last(c, 'economy').armies.find((x) => x.id === army.id).men, zones.ARMY_MEN + 2, 'visible par tous');
     // Nouvel ordre en route : repart de la position actuelle
@@ -470,10 +452,11 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(eco.stock.wood, 50, '100 bois dépensés');
     assert.equal(eco.rates.coal, 1);
     assert.equal(room.game.hp.exploits[coal], zones.HP.coal);
-    assert.ok(manager.sell(room, pd, { resource: 'coal', qty: 10 }, t + 10000).ok);
-    assert.equal(eco.stock.coal, 0);
+    eco.stock.wood += 10; assert.ok(manager.buyWorker(room, pd, { qty: 1 }, t + 10000).ok); eco.workers -= 1; // (stock encaissé)
+    assert.equal(eco.stock.coal, 10, '1 charbon / s');
+    eco.stock.coal = 0;
     assert.equal(manager.stopExploit(room, pd, { index: coal }, t + 10000).code, 'not_available');
-    // Extracteur de pétrole : 50 ouvriers, 300 bois, 100 charbon ; 1 pétrole / s, vendu 3 or
+    // Extracteur de pétrole : 50 ouvriers, 300 bois, 100 charbon ; 1 pétrole / s
     const oil = room.game.resources.findIndex((r, i) => r[0] === 'oil' && room.game.exploited[i] === undefined);
     Object.assign(eco, { workers: 50, at: t + 10000, stock: { ...eco.stock, wood: 300, coal: 99 } });
     assert.equal(manager.exploit(room, pd, { index: oil }, t + 10000).code, 'not_enough_resources');
@@ -481,9 +464,8 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(manager.exploit(room, pd, { index: oil }, t + 10000).ok);
     assert.equal(eco.rates.oil, 1);
     assert.equal(room.game.hp.exploits[oil], zones.HP.oil);
-    const g0 = eco.gold;
-    assert.ok(manager.sell(room, pd, { resource: 'oil', qty: 4 }, t + 14000).ok);
-    assert.equal(eco.gold, g0 + 12);
+    eco.stock.wood += 10; assert.ok(manager.buyWorker(room, pd, { qty: 1 }, t + 14000).ok); // (stock encaissé)
+    assert.equal(eco.stock.oil, 4, '1 pétrole / s');
   });
 
   await step('invariant : aucune zone ne chevauche une autre', () => {

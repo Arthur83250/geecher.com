@@ -29,7 +29,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   const tick = (s) => { for (let k = 0; k < s * 5; k++) { t += 200; manager.tick(t); } };
   const A = game.zones[pa.id];
   const ea = game.economy[pa.id];
-  Object.assign(ea, { at: t, gold: 1e6, workers: 500 });
+  Object.assign(ea, { at: t, stock: { ...ea.stock, wood: 1e6 }, workers: 500 });
 
   await step('3 rochers par départ (charbon, pétrole, uranium — étape 439 : plus sur les forêts), aux mêmes distances pour tous', () => {
     const idx = Object.keys(game.boulders).map(Number);

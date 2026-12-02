@@ -4,7 +4,7 @@
 // Si tu en modifies un, copie-le à l'autre endroit (un test vérifie qu'ils sont identiques).
 
 import { allRings, isLand, landBounds, mulberry32, rockClearance } from './terrain.js';
-import { BUILDING_YAW, DARK_EVENTS, ROCK_HP, BRIDGE_ROCK_HP, ROCK_GOLD, ROCK_GOLD_SKEW, PLACE_SECONDS, START_WORKERS, START_GOLD, EXPLOIT, SELL, WORKER_PRICE, ZONE_BASE_RADIUS, EXPLOIT_SHARE, CENTER_ZONE_RADII, ZONE_GROWTH, CENTER_HP, HP, REPAIR_SPEED, REPAIR_GOLD_PER_HP, ARMY_MAX, ARMY_COSTS, ARMY_MEN, ARMY_SPEED, ARMY_SPEED_BOOST, SOLDIER_PRICE, SOLDIER_HP, ARMY_RANGE, ATTACK_SHARE, ARMY_TYPES, ARCHER_RANGE, ARCHER_RANGE_UP, ARCHER_VOLLEY_S, TURRET_SHOT_S, TURRET_DAMAGE, TURRET_DAMAGE_PER_LEVEL, TURRET_LEVEL_COST, TURRET_RANGE_UP, SABOTAGE_MS, SABOTAGE_COOLDOWN_MS, SABOTAGE_EXTRA_RANGE, START_NODES, BOULDER_NODES, CENTER_FOOTPRINT, BARRACKS_FOOTPRINT, ARMY_MAX_MEN, ARMY_FORMATION, ARMY_BODY, ARMY_BODY_GAP, HEROES, CYCLE_PHASES, QUAKE_DPS, QUAKE_MS, QUAKE_COOLDOWN_MS, UPGRADES, TOWER_MAX, TOWER_HP, TOWER_RANGE, TOWER_LEVEL, TOWER_COST, MINE_MAX, MINE_RANGE, MINE_COST, MINE_DAMAGE, MINE_HP, NUKE_COST, NUKE_DELAY_MS, NUKE_RADIUS, NUKE_DAMAGE, ANTINUKE_COST, BARRACKS_COSTS, BARRACKS_WORKERS_LIST, BARRACKS_HP_LEVELS, BARRACKS_RANGE_LEVELS, RESOURCE_NAMES, FOG, BUILD_MS, BUILD_TIMES, VISION_EXPLOIT, VISION_ARMY, VISION_MINE_BURIED, VISION_TOWER_MIN, FOG_CELL, DARK_ARMY, DARK_PRODUCTION, SOLIDS, OBSTACLE_MARGIN, OBSTACLE_RADIUS, TEST_BUILD_MS, DOORS, CENTER_RESERVE, ANCIENT } from './reglages.js';
+import { BUILDING_YAW, DARK_EVENTS, ROCK_HP, BRIDGE_ROCK_HP, ROCK_WOOD, ROCK_WOOD_SKEW, PLACE_SECONDS, START_WORKERS, START_WOOD, EXPLOIT, WORKER_PRICE, ZONE_BASE_RADIUS, EXPLOIT_SHARE, CENTER_ZONE_RADII, ZONE_GROWTH, CENTER_HP, HP, REPAIR_SPEED, REPAIR_WOOD_PER_HP, ARMY_MAX, ARMY_COSTS, ARMY_MEN, ARMY_SPEED, ARMY_SPEED_BOOST, SOLDIER_PRICE, SOLDIER_HP, ARMY_RANGE, ATTACK_SHARE, ARMY_TYPES, ARCHER_RANGE, ARCHER_RANGE_UP, ARCHER_VOLLEY_S, TURRET_SHOT_S, TURRET_DAMAGE, TURRET_DAMAGE_PER_LEVEL, TURRET_LEVEL_COST, TURRET_RANGE_UP, SABOTAGE_MS, SABOTAGE_COOLDOWN_MS, SABOTAGE_EXTRA_RANGE, START_NODES, BOULDER_NODES, CENTER_FOOTPRINT, BARRACKS_FOOTPRINT, ARMY_MAX_MEN, ARMY_FORMATION, ARMY_BODY, ARMY_BODY_GAP, HEROES, CYCLE_PHASES, QUAKE_DPS, QUAKE_MS, QUAKE_COOLDOWN_MS, UPGRADES, TOWER_MAX, TOWER_HP, TOWER_RANGE, TOWER_LEVEL, TOWER_COST, MINE_MAX, MINE_RANGE, MINE_COST, MINE_DAMAGE, MINE_HP, NUKE_COST, NUKE_DELAY_MS, NUKE_RADIUS, NUKE_DAMAGE, ANTINUKE_COST, BARRACKS_COSTS, BARRACKS_WORKERS_LIST, BARRACKS_HP_LEVELS, BARRACKS_RANGE_LEVELS, RESOURCE_NAMES, FOG, BUILD_MS, BUILD_TIMES, VISION_EXPLOIT, VISION_ARMY, VISION_MINE_BURIED, VISION_TOWER_MIN, FOG_CELL, DARK_ARMY, DARK_PRODUCTION, SOLIDS, OBSTACLE_MARGIN, OBSTACLE_RADIUS, TEST_BUILD_MS, DOORS, CENTER_RESERVE, ANCIENT } from './reglages.js';
 // Toutes les valeurs de jeu (coûts, armées, améliorations…) sont dans reglages.js : on les republie d'ici.
 export * from './reglages.js';
 /**
@@ -22,7 +22,7 @@ export const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 /** Étape 340 : PV d'un rocher du décor (ROCKS, terrain.js) — ceux des ponts sont moins solides. */
 export const rockMaxHp = (k) => (k?.bridge ? BRIDGE_ROCK_HP : ROCK_HP);
 /** Étape 340 : or rapporté par un rocher détruit (u : un nombre au hasard entre 0 et 1) — souvent peu, rarement beaucoup. */
-export const rockGold = (u = Math.random()) => ROCK_GOLD[0] + Math.floor((ROCK_GOLD[1] - ROCK_GOLD[0] + 1) * Math.min(0.9999, u) ** ROCK_GOLD_SKEW);
+export const rockWood = (u = Math.random()) => ROCK_WOOD[0] + Math.floor((ROCK_WOOD[1] - ROCK_WOOD[0] + 1) * Math.min(0.9999, u) ** ROCK_WOOD_SKEW); // (étape 500 : du bois, plus de l'or)
 export const isMessenger = (a) => (a?.kind ?? a) === 'messenger';
 import { ANCHORS, LAYOUT, MANUAL_FROM } from './map-layout.js';
 
@@ -367,15 +367,15 @@ export const isConvoy = (a) => !!ARMY_TYPES[a?.kind]?.convoy;
 export const armyTypeOffered = (eco, kind) => !!ARMY_TYPES[kind] && !ARMY_TYPES[kind].convoy && (eco?.ccLevel ?? 1) >= (ARMY_TYPES[kind].minLevel ?? 1); // (les convois d'ouvriers ne se construisent pas)
 /** Nombre maximum d'armées de ce type EN MÊME TEMPS. */
 export const armyMax = (kind) => ARMY_TYPES[kind]?.max ?? ARMY_MAX;
-/** Prix complet de la prochaine armée de ce type ({ gold?, wood?, coal?, oil?, uranium? }), ou null (maximum atteint). */
+/** Prix complet de la prochaine armée de ce type ({ wood?, coal?, oil?, uranium? }), ou null (maximum atteint). */
 export function armyPrice(kind, owned) {
   const t = ARMY_TYPES[kind];
   if (!t || owned >= armyMax(kind)) return null;
   if (t.cost) return { ...t.cost };
   return Object.fromEntries(Object.entries(t.tiers).map(([k, list]) => [k, list[owned]]).filter(([, q]) => q > 0)); // (un prix à 0 : pas de cette ressource)
 }
-/** Or de la prochaine armée de ce type (compatibilité). */
-export const armyCost = (owned, kind = 'infantry') => armyPrice(kind, owned)?.gold ?? null;
+/** Bois de la prochaine armée de ce type (compatibilité ; étape 500 : avant, l'or). */
+export const armyCost = (owned, kind = 'infantry') => armyPrice(kind, owned)?.wood ?? null;
 /** Prix d'UN soldat de plus pour ce type d'armée, ou null (pas de recrues : troll, tourelle mécanique). */
 export const recruitPrice = (kind = 'infantry') => (ARMY_TYPES[kind] ?? ARMY_TYPES.infantry).recruit ?? null;
 /** PV d'un soldat de ce type (les saboteurs n'en ont que 10). */
@@ -386,7 +386,7 @@ export const armyUnitHp = (a) => unitHp(a?.kind ?? 'infantry') * (a?.dark ? DARK
 export const armyDamageMult = (a) => (a?.dark ? DARK_ARMY.damage : 1);
 /** Étape 272 : une caserne obscure ? */
 export const isDarkBarracks = (t) => !!t && t.type === 'barracks' && !!t.dark;
-/** Étape 272 : un prix (objet { gold, wood, … }) avec `n` cristaux en plus. */
+/** Étape 272 : un prix (objet { wood, coal, … }) avec `n` cristaux en plus. */
 /** Étape 276 : armées obscures — combien de ce type au plus (1, mines : 5), combien de cristaux en plus de son prix. */
 export const darkArmyMax = (kind) => DARK_ARMY.armyMax?.[kind] ?? armyMax(kind); // (étape 277 : comme les armées classiques — 2, géant 1, mines 5)
 export const darkArmyCrystals = (kind) => DARK_ARMY.armyCrystals[kind] ?? 1;
@@ -572,9 +572,9 @@ export function upgradeOffered(eco, id) {
 export const centerMaxHp = (level = 1) => CENTER_HP[level] ?? CENTER_HP[1];
 
 // ---------- Réparation (étapes 50 et 54) ----------
-/** Coût d'une réparation complète : 1 or par PV manquant. Renvoie { gold } (vide = intact). */
+/** Coût d'une réparation complète : 1 bois par PV manquant (étape 500 : avant, de l'or). Renvoie { wood } (vide = intact). */
 export function repairCost(kind, { missing }) {
-  return missing > 0 ? { gold: Math.ceil(missing * REPAIR_GOLD_PER_HP) } : {};
+  return missing > 0 ? { wood: Math.ceil(missing * REPAIR_WOOD_PER_HP) } : {};
 }
 
 // ---------- Tours d'influence (étape 56) ----------
@@ -591,7 +591,7 @@ export const barracksMaxHp = (eco) => BARRACKS_HP_LEVELS[barracksLevel(eco)];
 export const barracksRange = (eco) => Math.round((barracksFootprint(barracksLevel(eco)) + BARRACKS_RANGE_LEVELS[barracksLevel(eco)]) * 10) / 10;
 /** Ouvriers qu'il faut pour la caserne n° owned + 1 (étape 213). */
 export const barracksWorkers = (owned = 0) => BARRACKS_WORKERS_LIST[Math.min(owned, BARRACKS_WORKERS_LIST.length - 1)];
-export const barracksCost = (owned = 0) => (owned < BARRACKS_COSTS.length ? { gold: BARRACKS_COSTS[owned] } : null);
+export const barracksCost = (owned = 0) => (owned < BARRACKS_COSTS.length ? { wood: BARRACKS_COSTS[owned] } : null); // (étape 500 : en bois)
 export const towerMaxHp = (eco, tower = null) => (isBarracks(tower) ? barracksMaxHp(eco) : TOWER_HP * (eco?.towerHpMult ?? 1));
 export const TOWER_RADIUS = 4.1;     // emprise (étape 358 : celle de la tour importée, tour-influence.glb — avant : 2 m)
 /** Étape 212 : emprise (rayon, m) du centre de commandement au niveau `level` (1 à 5), et de la caserne au niveau `bk` (0 à 4). */

@@ -30,7 +30,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   const tick = (s) => { for (let k = 0; k < s * 5; k++) { t += 200; manager.tick(t); } };
   const ea = game.economy[pa.id];
   const readyInf = () => (game.towers ?? []).reduce((n, q) => n + (q.owner === pa.id ? q.ready?.infantry ?? 0 : 0), 0) + (ea.ready?.infantry ?? 0); // (étape 398)
-  Object.assign(ea, { at: t, gold: 1e6, workers: 500, stock: { wood: 1e5, coal: 1e5, oil: 1e5, uranium: 1e5, crystal: 0 } });
+  Object.assign(ea, { at: t, workers: 500, stock: { wood: 1e5, coal: 1e5, oil: 1e5, uranium: 1e5, crystal: 0 } });
   for (const k of Object.keys(ea.rates)) ea.rates[k] = 0;
   const A = game.zones[pa.id];
   const barracks = giveBarracks(game, pa.id);
@@ -74,12 +74,11 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   });
 
   await step('amélioration du centre : payée tout de suite, appliquée au bout de 30 s ; pas deux fois en même temps', () => {
-    manager.sell(room, pa, { resource: 'wood', qty: 1 }, t); ea.rates.wood = 0; // (stock figé)
-    ea.gold = Math.max(ea.gold, 500); ea.workers = Math.max(ea.workers, 20); ea.stock.wood = Math.max(ea.stock.wood ?? 0, 500);
-    const g0 = ea.gold, w0 = ea.workers, b0 = ea.stock.wood;
+    { const e = ea; e.stock.wood += (e.rates.wood ?? 0) * Math.max(0, t - e.at) / 1000; e.at = t; e.rates.wood = 0; } // (stock figé)
+    ea.workers = Math.max(ea.workers, 20); ea.stock.wood = Math.max(ea.stock.wood ?? 0, 500);
+    const w0 = ea.workers, b0 = ea.stock.wood;
     assert.ok(manager.upgrade(room, pa, { id: 'cc2' }, t).ok);
     assert.equal(b0 - ea.stock.wood, 100, 'payée (100 bois)');
-    assert.equal(g0 - ea.gold, 0, "pas d'or");
     assert.equal(w0 - ea.workers, 0, "ni d'ouvriers");
     assert.equal(ea.ccLevel, 1, 'pas encore');
     assert.equal(manager.upgrade(room, pa, { id: 'cc2' }, t).code, 'building', 'déjà en cours');
@@ -110,7 +109,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     const hp0 = game.hp.centers[pa.id] = zones.centerMaxHp(ea.ccLevel) - 100; // (abîmé)
     const lvl = ea.ccLevel;
     const id = Object.keys(zones.CENTER_LEVEL_UP).find((k) => zones.UPGRADES[k].fromLevel === lvl);
-    Object.assign(ea, { stock: { wood: 1e5, coal: 1e5, oil: 1e5, uranium: 1e5, crystal: 0 }, gold: 1e6 });
+    Object.assign(ea, { stock: { wood: 1e5, coal: 1e5, oil: 1e5, uranium: 1e5, crystal: 0 } });
     assert.ok(manager.upgrade(room, pa, { id }, t).ok);
     const gain = zones.centerMaxHp(lvl + 1) - zones.centerMaxHp(lvl);
     tick(sec(`upgrade:${id}`) / 2);
@@ -168,7 +167,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   });
 
   await step('caserne (étape 133) : 30 s de chantier (pas d\'armée avant) ; chaque caserne produit pour elle-même (étape 386)', () => {
-    ea.gold = 1e6;
+    ea.stock.wood = 1e6;
     let res = null;
     const w0 = ea.workers, owned0 = game.towers.filter((q) => q.owner === pa.id && zones.isBarracks(q)).length;
     for (let k = 0; k < 48 && !res?.ok; k++) res = manager.buildBarracks(room, pa, { x: A[0] + Math.cos(k / 7.6) * 20, z: A[1] + Math.sin(k / 7.6) * 20 }, t);
@@ -279,7 +278,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   });
 
   await step('armée détruite pendant la formation de ses soldats (étape 142) : la production continue, vers la réserve de son type', () => {
-    ea.gold = 1e6;
+    ea.stock.wood = 1e6;
     const army = game.armies.find((q) => q.owner === pa.id && (q.kind ?? 'infantry') === 'infantry');
     const per = zones.buildMs('soldier:infantry');
     // (personne pour les récupérer : toutes les infanteries d'Alice sont retirées après la commande)

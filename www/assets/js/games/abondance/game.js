@@ -54,7 +54,7 @@ import { createBoulders } from './boulders.js';
 import { createInfoPanel } from './info-panel.js'; // (étape 198 : panneau « Unité / bâtiment ») // (étape 196 : rochers destructibles sur des ressources)
 import { createContextMenu } from './context-menu.js';
 import { createResourceBar } from './resource-bar.js';
-import { EXPLOIT, SELL, STOCKS, WORKER_PRICE, ZONE_RADIUS, ZONE_BASE_RADIUS, inZone, zoneRadiusAt, ARMY_MAX, armyMax, recruitPrice, turretDamage, TURRET_LEVEL_COST, SABOTAGE_MS, SABOTAGE_COOLDOWN_MS, CAPTURE_MS, towerRangeAt, ARMY_RANGE, HP, exploitHp, UPGRADES, CENTER_LEVEL_UP, upgradeOffered, centerMaxHp, repairCost, REPAIR_SPEED, ARMY_TYPES, armyTypeOffered, armyRange, armyPrice, isArcher, TOWER_HP, TOWER_MAX, TOWER_LEVEL, towerCost, towerRange, influenceZones, inInfluence, towerSpotOk, MINE_MAX, MINE_RANGE, MINE_COST, MINE_DAMAGE, MINE_HP, hasMines, mineSpotOk, hasUpgrade, NUKE_COST, NUKE_RADIUS, NUKE_DAMAGE, BOLT_MS, QUAKE_COOLDOWN_MS, towerMaxHp, ANTINUKE_COST, canAttack, inEnemyZone, STOCK_NAMES, STOCK_PLURAL, REPAIR_GOLD_PER_HP, QUAKE_MS, QUAKE_DPS, TURRET_SHOT_S, TURRET_MAX_LEVEL, sabotageRange, SABOTAGE_EXTRA_RANGE, ARMY_MAX_MEN, visionCircles, ccStars, buildOf, buildMs, NUKE_DELAY_MS, isBarracks, isConvoy, armyPosAt, BARRACKS_MOVE_LEVEL, BARRACKS_SPEED, TURRET_SALVO, TURRET_SALVO_GAP_S, TOWER_WORKERS, BARRACKS_WORKERS, barracksWorkers, BARRACKS_MAX, BARRACKS_COSTS, barracksCost, barracksMaxHp, barracksRange, barracksLevel, NODE_RESERVE, BOULDER_HP, ROCK_HP, rockMaxHp, BARRACKS_RECT, centerFootprint, barracksFootprint, TOWER_RADIUS, CYCLE_PHASES, productiveMs, isDarkAt, DARK_EVENTS, NIGHT_RELICS, heroPerk, DARK_ARMY, armyTypeName, withCrystals, darkArmyMax, darkArmyCrystals, darkBarracksCost, NIGHT_DECOR, ROCK_GOLD, MESSENGER, isMessenger, PILLAGE, STOCK_PLURAL as STOCK_PLURAL_ALL, BUILDING_YAW, exploitSolid, centerSolid, barracksSolid, CENTER_RESERVE, BURY_MS, CENTER_REBUILD_COST, centerSpotOk, cyclePhaseAt, HERO_ACTIVE_LEVEL, REGEN_HIT_PAUSE_MS, ANCIENT } from './zones.js';
+import { EXPLOIT, STOCKS, WORKER_PRICE, ZONE_RADIUS, ZONE_BASE_RADIUS, inZone, zoneRadiusAt, ARMY_MAX, armyMax, recruitPrice, turretDamage, TURRET_LEVEL_COST, SABOTAGE_MS, SABOTAGE_COOLDOWN_MS, CAPTURE_MS, towerRangeAt, ARMY_RANGE, HP, exploitHp, UPGRADES, CENTER_LEVEL_UP, upgradeOffered, centerMaxHp, repairCost, REPAIR_SPEED, ARMY_TYPES, armyTypeOffered, armyRange, armyPrice, isArcher, TOWER_HP, TOWER_MAX, TOWER_LEVEL, towerCost, towerRange, influenceZones, inInfluence, towerSpotOk, MINE_MAX, MINE_RANGE, MINE_COST, MINE_DAMAGE, MINE_HP, hasMines, mineSpotOk, hasUpgrade, NUKE_COST, NUKE_RADIUS, NUKE_DAMAGE, BOLT_MS, QUAKE_COOLDOWN_MS, towerMaxHp, ANTINUKE_COST, canAttack, inEnemyZone, STOCK_NAMES, STOCK_PLURAL, REPAIR_WOOD_PER_HP, QUAKE_MS, QUAKE_DPS, TURRET_SHOT_S, TURRET_MAX_LEVEL, sabotageRange, SABOTAGE_EXTRA_RANGE, ARMY_MAX_MEN, visionCircles, ccStars, buildOf, buildMs, NUKE_DELAY_MS, isBarracks, isConvoy, armyPosAt, BARRACKS_MOVE_LEVEL, BARRACKS_SPEED, TURRET_SALVO, TURRET_SALVO_GAP_S, TOWER_WORKERS, BARRACKS_WORKERS, barracksWorkers, BARRACKS_MAX, BARRACKS_COSTS, barracksCost, barracksMaxHp, barracksRange, barracksLevel, NODE_RESERVE, BOULDER_HP, ROCK_HP, rockMaxHp, BARRACKS_RECT, centerFootprint, barracksFootprint, TOWER_RADIUS, CYCLE_PHASES, productiveMs, isDarkAt, DARK_EVENTS, NIGHT_RELICS, heroPerk, DARK_ARMY, armyTypeName, withCrystals, darkArmyMax, darkArmyCrystals, darkBarracksCost, NIGHT_DECOR, ROCK_WOOD, MESSENGER, isMessenger, PILLAGE, STOCK_PLURAL as STOCK_PLURAL_ALL, BUILDING_YAW, exploitSolid, centerSolid, barracksSolid, CENTER_RESERVE, BURY_MS, CENTER_REBUILD_COST, centerSpotOk, cyclePhaseAt, HERO_ACTIVE_LEVEL, REGEN_HIT_PAUSE_MS, ANCIENT } from './zones.js';
 import { createMines } from './mines.js';
 import { createTowers, TOWER_HEIGHT, BARRACKS_HEIGHTS, barracksSmoke } from './tower.js';
 import { createZoneRing } from './zone-ring.js';
@@ -131,7 +131,7 @@ function createSelectionDiscs(scene, groundY) {
   };
 }
 
-export async function createGame({ container, onPlace, onExploit, onStopExploit, onSell, onBuyWorker, onBuildArmy, onBuildBarracks, onMoveArmy, onMoveBarracks, onRecruit, onAttack, onCloseGame, onUpgrade, onRepair, onPause, onResume, onCancelRepair, onBuildTower, onRebuildCenter, onHeroShield, onHeroAncient, onHeroStorm, onHeroInvis, onHeroBlaze, onHeroEye, onPlaceMine, onQuake, onLaunchNuke, onPrepareBolt, onBuryMine, onUnburyMine, onAddAntinukes, onSabotage, onTurretLevel, onChat, onCheat, onTrain, onKickDropped, onAllyRequest, onAllyAnswer, onPillage, onClientLog, rendererFactory = defaultRendererFactory } = {}) {
+export async function createGame({ container, onPlace, onExploit, onStopExploit, onBuyWorker, onBuildArmy, onBuildBarracks, onMoveArmy, onMoveBarracks, onRecruit, onAttack, onCloseGame, onUpgrade, onRepair, onPause, onResume, onCancelRepair, onBuildTower, onRebuildCenter, onHeroShield, onHeroAncient, onHeroStorm, onHeroInvis, onHeroBlaze, onHeroEye, onPlaceMine, onQuake, onLaunchNuke, onPrepareBolt, onBuryMine, onUnburyMine, onAddAntinukes, onSabotage, onTurretLevel, onChat, onCheat, onTrain, onKickDropped, onAllyRequest, onAllyAnswer, onPillage, onClientLog, rendererFactory = defaultRendererFactory } = {}) {
   const canvas = document.createElement('canvas');
   canvas.className = 'game-canvas';
   canvas.style.cursor = 'default';
@@ -264,10 +264,9 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const c = placement.zoneOf(myId);
     if (c) controls.focus(c[0], c[1]);
   });
-  side.append(profileStack); // (étape 215 : plus de panneau or / ouvriers en haut à droite : ils sont dans « Commerce »)
-  // « Main-d'œuvre » (étape 149) : acheter des ouvriers avec l'or, sous la ligne « Ouvriers » (bouton « + »)
-  // Étape 194 : sons du commerce — une vente, un achat d'ouvriers (joués au clic, l'action étant déjà vérifiée par le panneau)
-  const SFX_SELL = new URL('../../../audio/abondance/ui/vente.mp3', import.meta.url).href;
+  side.append(profileStack); // (étape 215 : plus de panneau ouvriers en haut à droite : ils sont dans « Ressources »)
+  // « Main-d'œuvre » (étape 149) : acheter des ouvriers avec du bois (étape 500 : plus d'or)
+  // Étape 194 : le son d'un achat d'ouvriers (joué au clic, l'action étant déjà vérifiée par le panneau) — étape 500 : plus de vente
   const SFX_BUY = new URL('../../../audio/abondance/ui/achat.mp3', import.meta.url).href;
   const workforce = createWorkforce({ price: WORKER_PRICE, inline: true, onBuy: (n) => { onBuyWorker?.(n); playSfx(SFX_BUY, { volume: 0.7 }); } });
 
@@ -286,12 +285,12 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     onPhase: (index) => { const id = CYCLE_PHASES[index].id; if (id === musicPhase) return; musicPhase = id; playMusic(phaseTracks(id), { fade: PHASE_FADE_S }); },
     onAnnounce: (on) => { onboarding?.suspend?.(on); if (on) playSfx(SFX_PHASE); }, // (étape 259 : le didacticiel attend la fin de l'annonce ; étape 268 : le son de l'annonce)
     onNight: (k) => { ocean.setNight(k); falls.setNight(k); } }); // (étape 262 : l'eau devient violette pendant l'Obscurité)
-  // En bas à gauche : « Commerce » (étape 90) et « Améliorations » (étape 92), côte à côte et de la même hauteur
+  // En bas à gauche : « Ressources » (ex-« Commerce », étape 90) et « Améliorations » (étape 92), côte à côte et de la même hauteur
   const bottomLeft = document.createElement('div');
   bottomLeft.className = 'dn-bottom-left';
   container.append(bottomLeft);
-  const commerce = createCommerce({ parent: bottomLeft, onSell: (k, n) => { onSell?.(k, n); saleFloat(n * SELL[k]); playSfx(SFX_SELL, { volume: 0.7 }); } });
-  commerce.buySlot.append(workforce.drawer); // (étape 206 : l'achat des ouvriers est dans « Commerce », à droite des ventes)
+  const commerce = createCommerce({ parent: bottomLeft }); // (étape 500 : plus de vente — les stocks seulement)
+  commerce.buySlot.append(workforce.drawer); // (étape 206 : l'achat des ouvriers est dans ce panneau, à gauche des ressources)
   const upgradesPanel = createUpgradesPanel({ parent: bottomLeft, onUpgrade: (id) => onUpgrade?.(id) });
   // Étape 198 : « Unité / bâtiment » (entre « Armée » et « Production ») : la vue et les informations de ce qui est sélectionné
   const infoPanel = createInfoPanel({ parent: bottomLeft });
@@ -356,7 +355,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   const SFX_CANON_SHOT = new URL('../../../audio/abondance/effets/canonnier-tir.mp3', import.meta.url).href;   // (étape 252 : le tir des canonniers, en boucle tant qu'ils attaquent)
   const SFX_ARMY_DEATH = new URL('../../../audio/abondance/effets/armee-mort.mp3', import.meta.url).href;     // (étape 252 : une armée « vivante » anéantie)
   const SFX_DESTROY = [1].map((k) => new URL(`../../../audio/abondance/effets/destruction-${k}.mp3`, import.meta.url).href);
-  preloadSfx([SFX_SELL, SFX_BUY, SFX_NOTIF, SFX_PHASE, SFX_BOLT, SFX_ANTIBOLT, SFX_SHIELD_ON, SFX_SHIELD_OFF, SFX_SHIELD_BREAK, SFX_QUAKE, SFX_BUILD, SFX_MINE, SFX_PLACE, SFX_ROCK, SFX_ANCIENT_SHOT, SFX_ANCIENT_DOWN, SFX_TURRET_SHOT, SFX_CANON_SHOT, SFX_MINE_BOOM, SFX_BATTLE, SFX_SAB_ATTACK, SFX_TURRET_DOWN, SFX_MINE_DOWN, SFX_RADIATION, SFX_ARMY_DEATH, SFX_BATTLE_NEUTRAL, SFX_GIANT_DEATH, SFX_GIANT_DEATH_DARK, SFX_METEOR, SFX_THUNDER, SFX_STORM, SFX_BLAZE, ...SFX_DESTROY, ...Object.values(ARMY_VOICES).flat(), ...Object.values(ARMY_VOICES_DARK).flat(), MESSENGER_READY, MESSENGER_ALLY]);
+  preloadSfx([SFX_BUY, SFX_NOTIF, SFX_PHASE, SFX_BOLT, SFX_ANTIBOLT, SFX_SHIELD_ON, SFX_SHIELD_OFF, SFX_SHIELD_BREAK, SFX_QUAKE, SFX_BUILD, SFX_MINE, SFX_PLACE, SFX_ROCK, SFX_ANCIENT_SHOT, SFX_ANCIENT_DOWN, SFX_TURRET_SHOT, SFX_CANON_SHOT, SFX_MINE_BOOM, SFX_BATTLE, SFX_SAB_ATTACK, SFX_TURRET_DOWN, SFX_MINE_DOWN, SFX_RADIATION, SFX_ARMY_DEATH, SFX_BATTLE_NEUTRAL, SFX_GIANT_DEATH, SFX_GIANT_DEATH_DARK, SFX_METEOR, SFX_THUNDER, SFX_STORM, SFX_BLAZE, ...SFX_DESTROY, ...Object.values(ARMY_VOICES).flat(), ...Object.values(ARMY_VOICES_DARK).flat(), MESSENGER_READY, MESSENGER_ALLY]);
   /** Un son qui ne se superpose pas à lui-même : déjà en cours, on le laisse finir (rien de plus). */
   const onceSounds = {};
   /**
@@ -434,9 +433,9 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   const decorAlive = (i) => !!DECOR[i] && (decorHp === null || decorHp[i] > 0);
   const decorMax = (i) => NIGHT_DECOR[DECOR[i]?.kind]?.hp ?? 1000;
   const decorName = (i) => NIGHT_DECOR[DECOR[i]?.kind]?.name ?? 'Décor';
-  /** Étape 288 : un butin { wood, gold… } en texte : « 120 bois · 30 or » (vide : ''). */
+  /** Étape 288 : un butin { wood, coal… } en texte : « 120 bois · 30 charbon » (vide : ''). */
   function lootLine(loot) {
-    return Object.entries(loot ?? {}).filter(([, q]) => q >= 1).map(([k, q]) => `${Math.floor(q)} ${k === 'gold' ? 'or' : Math.floor(q) > 1 ? STOCK_PLURAL_ALL[k] : SELL_NAMES[k]}`).join(' · ');
+    return Object.entries(loot ?? {}).filter(([, q]) => q >= 1).map(([k, q]) => `${Math.floor(q)} ${Math.floor(q) > 1 ? STOCK_PLURAL_ALL[k] : SELL_NAMES[k]}`).join(' · ');
   }
   const lootText = (n) => (n > 0 ? `${n} ${n > 1 ? 'cristaux luminescents' : 'cristal luminescent'}` : 'rien'); // (étape 307 : le butin d'un objet brisé — des cristaux luminescents)
   const decorKindLine = (i) => ({ statue: 'Monument neutre : la statue de Guerrion', arch: 'Monument neutre : un arc de triomphe', temple: 'Monument neutre : un temple', ruin: 'Monument neutre : des ruines antiques' })[DECOR[i]?.kind] ?? 'Objet neutre';
@@ -727,7 +726,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   const goneNodes = new Set(); // étape 170 : indices des ressources épuisées (elles ont explosé)
   let reserveOf = {};     // étape 170 : réserves entamées { indice: { left, at (heure locale), rate } }
   let exploited = {};     // indice de ressource -> joueur qui l'exploite
-  let ecoAll = {};        // identifiant du joueur -> économie (ouvriers, or, stocks, productions, zone) ; `atLocal` : heure locale
+  let firstExploitReady = false; // (étape 500 : didacticiel — ma première exploitation est prête)
+  let ecoAll = {};        // identifiant du joueur -> économie (ouvriers, stocks, productions, zone) ; `atLocal` : heure locale
   let eco = null;         // la mienne
 
   const toast = document.createElement('div');
@@ -1003,7 +1003,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     floatLayer.append(el);
     floats.push({ el, x, z, y, born: performance.now() });
   }
-  /** Étape 313 : le butin d'une seconde de pillage, au-dessus du centre pillé — « +3 [or] +3 [bois] … » (ou « −3 … » chez le pillé). */
+  /** Étape 313 : le butin d'une seconde de pillage, au-dessus du centre pillé — « +3 [bois] +3 [charbon] … » (ou « −3 … » chez le pillé). */
   function pillageFloat(x, z, got, gain) {
     const html = Object.entries(got).map(([k, q]) => `<span class="dn-pill" style="--res:${RES_COLOR[k] ?? '#fff'}">${gain ? '+' : '−'}${Math.round(q)}<i class="dn-pill-ico">${RES_SVG[k] ?? ''}</i></span>`).join('');
     floatText(x, z, 5, [{ html, color: gain ? '#ffe27a' : '#ff9a8a' }], true); // (étape 320 : au-dessus d'une exploitation)
@@ -1012,13 +1012,13 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
    * Étape 260 : le butin d'un centre détruit — pour chaque joueur qui en reçoit une part, son nom (à sa couleur) puis une
    * petite case par ressource (« +250 uranium »), qui apparaissent l'une après l'autre et montent.
    */
-  const LOOT_COLORS = { gold: '#ffd25a', wood: '#d39a5e', coal: '#aab0b8', oil: '#6aaef0', uranium: '#8cff32', crystal: '#c9a2ff' };
+  const LOOT_COLORS = { wood: '#d39a5e', coal: '#aab0b8', oil: '#6aaef0', uranium: '#8cff32', crystal: '#c9a2ff' };
   function lootFloat(x, z, y, loot) {
     const el = document.createElement('div');
     el.className = 'dn-float dn-loot';
     let k = 0;
     for (const l of loot) {
-      const items = [['gold', l.gold], ...Object.entries(l.stock ?? {})].filter(([, v]) => v >= 1);
+      const items = Object.entries(l.stock ?? {}).filter(([, v]) => v >= 1); // (étape 500 : plus d'or)
       if (!items.length) continue;
       const who = document.createElement('div');
       who.className = 'dn-loot-who';
@@ -1033,7 +1033,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         chip.style.animationDelay = `${(k++ * 0.12).toFixed(2)}s`;
         if (RES_SVG[res]) { const ic = document.createElement('i'); ic.innerHTML = RES_SVG[res]; chip.append(ic); }
         const t = document.createElement('b');
-        t.textContent = `+${Math.floor(v).toLocaleString('fr-FR')} ${res === 'gold' ? 'or' : STOCK_LABEL[res] ?? res}`;
+        t.textContent = `+${Math.floor(v).toLocaleString('fr-FR')} ${STOCK_LABEL[res] ?? res}`;
         chip.append(t);
         row.append(chip);
       }
@@ -1043,21 +1043,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     floatLayer.append(el);
     floats.push({ el, x, z, y, born: performance.now(), ms: 5200, rise: 70 });
   }
-  /** Vente : une pièce qui tourne et l'or gagné, au-dessus de mon centre de commandement. */
-  function saleFloat(gold) {
-    const c = placement.zoneOf(myId);
-    if (!c || !(gold > 0)) return;
-    const el = document.createElement('div');
-    el.className = 'dn-float dn-coin-float';
-    const coin = document.createElement('span');
-    coin.className = 'dn-coin';
-    coin.innerHTML = RES_SVG.gold; // icône fixe (resource-bar.js)
-    const t = document.createElement('span');
-    t.textContent = `+${Math.floor(gold).toLocaleString('fr-FR')} or`;
-    el.append(coin, t);
-    floatLayer.append(el);
-    floats.push({ el, x: c[0], z: c[1], y: centerHeight(eco?.ccLevel ?? 1) + 2.5, born: performance.now() });
-  }
+  // (Étape 500 : plus de vente, donc plus de pièce d'or au-dessus du centre.)
   const _fp = new THREE.Vector3();
   function updateFloats(nowPerf) {
     const w = container.clientWidth, h = container.clientHeight;
@@ -1112,9 +1098,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     for (const [id, bar] of bkBars) if (!seen.has(id)) { bar.el.remove(); bkBars.delete(id); }
   }
   const STOCK_LABEL = { wood: 'bois', coal: 'charbon', oil: 'pétrole', uranium: 'uranium', crystal: 'cristal' };
-  const fmtLoot = (sign, gold, stock) => {
+  const fmtLoot = (sign, stock) => {
     const parts = [];
-    if (gold >= 1) parts.push(`${sign}${Math.floor(gold)} or`);
     for (const [k, v] of Object.entries(stock ?? {})) if (v >= 1) parts.push(`${sign}${Math.floor(v)} ${STOCK_LABEL[k] ?? k}`);
     return parts.join('  ');
   };
@@ -1533,10 +1518,10 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const missing = Math.max(0, Math.ceil(info.max - info.hp));
     if (missing <= 0) return { text: 'Intact', ok: true };
     if (Object.values(repairs).some((r) => r.owner === myId)) return { text: 'Une réparation est déjà en cours (une seule à la fois)', ok: false };
-    const cost = repairCost(info.kind, { missing }).gold;
-    const gold = eco?.gold ?? 0;
-    if (gold < 1) return { text: `Réparer : ${cost} or · tu n'as pas d'or`, ok: false };
-    return { text: `Réparer : ${cost} or · ${fmtDuration(missing / REPAIR_SPEED)}${gold < cost ? ` (tu as ${gold} or : réparation partielle)` : ''}`, ok: true };
+    const cost = repairCost(info.kind, { missing }).wood; // (étape 500 : en bois)
+    const wood = Math.floor(liveStock().wood ?? 0);
+    if (wood < 1) return { text: `Réparer : ${cost} bois · tu n'as pas de bois`, ok: false };
+    return { text: `Réparer : ${cost} bois · ${fmtDuration(missing / REPAIR_SPEED)}${wood < cost ? ` (tu as ${wood} bois : réparation partielle)` : ''}`, ok: true };
   }
   // Effets des réparations en cours (chez tout le monde) : étincelles et « +10 PV » qui montent chaque seconde
   const repairFloatAt = new Map();
@@ -1649,9 +1634,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         // Coût : des ouvriers (rendus à l'arrêt) et éventuellement des ressources (dépensées), ex. mine : 20 ouvriers + 200 bois
         const stock = liveStock();
         const costs = Object.entries(rule.cost ?? {});
-        exploit.detail = [...(rule.gold ? [`${rule.gold} or`] : []), `${rule.workers} ouvriers`, ...costs.map(([k, q]) => `${q} ${SELL_NAMES[k]}`)].join(' · ');
+        exploit.detail = [`${rule.workers} ouvriers`, ...costs.map(([k, q]) => `${q} ${SELL_NAMES[k]}`)].join(' · ');
         const missing = [];
-        if (rule.gold && (eco?.gold ?? 0) < rule.gold) missing.push(`${rule.gold} or (tu en as ${Math.floor(eco?.gold ?? 0)})`); // (étape 264 : les cristaux luminescents)
         if (have < rule.workers) missing.push(`${rule.workers} ouvriers (tu en as ${have} — bouton + à côté de « Ouvriers », en haut à droite)`);
         for (const [k, q] of costs) if (stock[k] < q) missing.push(`${q} ${SELL_NAMES[k]} (tu en as ${Math.floor(stock[k])})`);
         exploit.disabled = missing.length > 0;
@@ -1676,36 +1660,36 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
 
   const PLURAL = STOCK_PLURAL;
   const unitName = (k, n) => (n > 1 ? PLURAL[k] : SELL_NAMES[k]);
-  // (La vente des ressources est dans le panneau « Commerce », commerce.js : étape 90)
+  // (Étape 500 : plus de vente des ressources.)
 
-  /** Un prix ({ gold, wood, … } × `n`) : son texte (« 100 or · 50 charbon ») et ce qui manque pour le payer. */
+  /** Un prix ({ wood, coal, … } × `n`) : son texte (« 100 bois · 50 charbon ») et ce qui manque pour le payer. */
   function priceInfo(cost, n = 1) {
     const stock = liveStock();
     const parts = [], missing = [];
     for (const [k, q0] of Object.entries(cost ?? {})) {
       const q = q0 * n;
-      const name = k === 'gold' ? 'or' : k === 'workers' ? (q > 1 ? 'ouvriers' : 'ouvrier') : q > 1 ? STOCK_PLURAL_ALL[k] : SELL_NAMES[k]; // (étape 272 : « 10 cristaux luminescents »)
+      const name = k === 'workers' ? (q > 1 ? 'ouvriers' : 'ouvrier') : q > 1 ? STOCK_PLURAL_ALL[k] : SELL_NAMES[k]; // (étape 272 : « 10 cristaux luminescents »)
       parts.push(`${q} ${name}`);
-      const have = k === 'gold' ? eco?.gold ?? 0 : k === 'workers' ? eco?.workers ?? 0 : Math.floor(stock[k] ?? 0); // (étape 344 : des ouvriers aussi)
+      const have = k === 'workers' ? eco?.workers ?? 0 : Math.floor(stock[k] ?? 0); // (étape 344 : des ouvriers aussi)
       if (have < q) missing.push(`${q} ${name} (tu en as ${have})`);
     }
     return { text: parts.join(' · '), missing, reason: `Il faut ${missing.join(' et ')}` };
   }
   /**
-   * Étape 299 : un coût en icônes — « 750 [or] | 5 [cristaux] | 10 [ouvriers] » (HTML pour le menu : contenu fixe et nombres).
+   * Étape 299 : un coût en icônes — « 750 [bois] | 5 [cristaux] | 10 [ouvriers] » (HTML pour le menu : contenu fixe et nombres).
    * `extra` : d'autres besoins, comme { workers: 10 }. Ce qui manque est en rouge.
    */
   function costHtml(cost, extra = {}) {
     const stock = liveStock();
     const parts = [];
     for (const [k, q] of Object.entries({ ...(cost ?? {}), ...extra })) {
-      const have = k === 'gold' ? eco?.gold ?? 0 : k === 'workers' ? eco?.workers ?? 0 : Math.floor(stock[k] ?? 0);
+      const have = k === 'workers' ? eco?.workers ?? 0 : Math.floor(stock[k] ?? 0);
       parts.push(`<span class="ctx-cost${have < q ? ' is-short' : ''}" style="--res:${RES_COLOR[k] ?? '#fff'}">${Math.round(q)}<i class="ctx-res">${RES_SVG[k] ?? ''}</i></span>`);
     }
     return parts.join('<span class="ctx-cost-sep">|</span>');
   }
   /** Combien de fois peut-on payer ce prix avec ce qu'on a ? */
-  const affordable = (cost) => Math.min(...Object.entries(cost ?? {}).map(([k, q]) => Math.floor((k === 'gold' ? eco?.gold ?? 0 : k === 'workers' ? eco?.workers ?? 0 : liveStock()[k] ?? 0) / q)), 1e9);
+  const affordable = (cost) => Math.min(...Object.entries(cost ?? {}).map(([k, q]) => Math.floor((k === 'workers' ? eco?.workers ?? 0 : liveStock()[k] ?? 0) / q)), 1e9);
   // ----- Anti-missiles nucléaires (radar sur le toit) -----
   let antinukes = {};   // « center:id » / « tower:id » -> missiles anti-nucléaires
   const antinukesOf = (key) => antinukes[key] ?? 0;
@@ -1728,7 +1712,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   function antinukeMenu(target, back) {
     const key = target.kind === 'center' ? `center:${myId}` : `tower:${target.id}`;
     const cost = Object.entries(ANTINUKE_COST);
-    const price = cost.map(([k, q]) => `${q} ${k === 'gold' ? 'or' : k}`).join(' · ');
+    const price = cost.map(([k, q]) => `${q} ${SELL_NAMES[k] ?? k}`).join(' · ');
     return () => {
       const has = antinukesOf(key) > 0;
       const bd = buildList.find((b) => b.kind === 'antinuke' && b.ref === key); // en cours d'installation (étape 108)
@@ -1736,7 +1720,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         { key: 'anti', label: 'Installation en cours', detail: leftText(bd), disabled: true, reason: 'La protection sera active à la fin de son installation' },
         { label: '‹ Retour', keepOpen: true, onSelect: back }] };
       const stock = liveStock();
-      const missing = cost.filter(([k, q]) => (k === 'gold' ? eco?.gold ?? 0 : stock[k] ?? 0) < q);
+      const missing = cost.filter(([k, q]) => (stock[k] ?? 0) < q);
       return {
         title: `Protection anti-foudre — ${has ? 'installée' : 'aucune'}`,
         items: [
@@ -1862,9 +1846,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   /** Menu du centre de commandement — et, depuis l'étape 120, d'une tour d'influence (`tower` : { kind: 'tower', id }). */
   function centerMenu(x, y, tower = null) {
     const open = (build) => { panelBuild = build; pmenu.update(build()); };
-    // (étape 148 : l'achat des ouvriers n'est plus ici — il est dans le panneau « Commerce »)
+    // (étape 148 : l'achat des ouvriers n'est plus ici — il est dans le panneau « Ressources »)
     const main = () => {
-      const gold = eco?.gold ?? 0;
       const owned = armyList.filter((a) => a.owner === myId).length;
       const level = eco?.ccLevel ?? 1;
       // Ordre (étape 93) : chaque ligne précédée de son pictogramme (étape 299 : SVG, menu-icons.js) ; l'amélioration du centre toujours en dernier
@@ -1878,7 +1861,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         darkBarracks: `Produit des armées obscures, plus puissantes. ${DARK_ARMY.barracksMax} au plus.`,
         messenger: 'Permet de créer des alliances. 1 en jeu au plus.',
         tower: `Étend ta zone d'influence de ${towerRange(eco)} m. Sans limite.`,
-        repair: `Répare tes bâtiments et tes armées dans ta zone : ${REPAIR_GOLD_PER_HP} or par PV.`,
+        repair: `Répare tes bâtiments et tes armées dans ta zone : ${REPAIR_WOOD_PER_HP} bois par PV.`,
         upgrade: 'Fait évoluer ton centre au niveau suivant.',
         shield: 'Protège ce bâtiment de la foudre radioactive.',
       };
@@ -1892,7 +1875,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         ic('messenger', messengerItem()), // étape 285 : le messager
       ];
       if (level >= TOWER_LEVEL) items.push(ic('tower', towerItem()));                     // tours d'influence
-      if (level >= 2) items.push(ic('repair', { key: 'repair', label: 'Réparer', detail: `${REPAIR_GOLD_PER_HP} or / PV`, hint: `Répare tes bâtiments et tes armées dans ta zone : ${REPAIR_SPEED} PV par seconde, ${REPAIR_GOLD_PER_HP} or par PV. Une seule réparation à la fois.`, onSelect: enterRepair }));
+      if (level >= 2) items.push(ic('repair', { key: 'repair', label: 'Réparer', detail: `${REPAIR_WOOD_PER_HP} bois / PV`, hint: `Répare tes bâtiments et tes armées dans ta zone : ${REPAIR_SPEED} PV par seconde, ${REPAIR_WOOD_PER_HP} bois par PV. Une seule réparation à la fois.`, onSelect: enterRepair }));
       // (étape 234 : plus de pose de mine depuis le centre : les mines d'exploration se construisent à la caserne)
       const here = tower ?? { kind: 'center' }; // (l'anti-missile : celui du bâtiment cliqué)
       if (hasUpgrade(eco, 'antinuke') && level >= 5) items.push(ic('shield', shieldItem(here))); // (étape 442 : directe — son coût dessous, pas de sous-menu)
@@ -1913,7 +1896,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       const pr = priceInfo(CENTER_REBUILD_COST);
       return { key: 'rebuild', label: 'Centre de commandement', image: 'center-0', icon: MENU_ICONS.upgrade, detailHtml: costHtml(CENTER_REBUILD_COST), hint, disabled: pr.missing.length > 0, reason: pr.reason, onSelect: () => enterTowerMode('center') };
     };
-    /** Étape 285 : « Messager (n/1) » — un seul à la fois ; détruit, il se reconstruit ici (120 or). */
+    /** Étape 285 : « Messager (n/1) » — un seul à la fois ; détruit, il se reconstruit ici (120 bois). */
     const messengerItem = () => {
       const at = ARMY_TYPES.messenger;
       const owned = armyList.filter((a) => a.owner === myId && isMessenger(a)).length;
@@ -1941,7 +1924,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       const label = `Poser une mine (${n}/${MINE_MAX})`;
       const hint = `Une mine invisible pour tes adversaires, n'importe où dans ta zone d'influence, sur un endroit libre. Une armée ennemie qui entre dans sa zone (${MINE_RANGE} m) la fait exploser : ${MINE_DAMAGE} dégâts à chaque armée ennemie dans la zone. ${MINE_HP} PV : les détecteurs adverses (protection anti-foudre, tourelle mécanique) peuvent la révéler et la détruire.`;
       if (n >= MINE_MAX) return { key: 'mine', label, detail: 'max atteint', hint, disabled: true, reason: `Tu as déjà ${MINE_MAX} mines posées` };
-      const pr = priceInfo(MINE_COST); // 250 or + 100 pétrole
+      const pr = priceInfo(MINE_COST); // 250 bois + 100 pétrole
       return { key: 'mine', label, detail: pr.text, hint, disabled: pr.missing.length > 0, reason: pr.reason, onSelect: enterMineMode };
     };
     /** « Construire une tour d'influence » : on choisit ensuite où la poser sur la carte (étape 120 : prix fixe, sans limite). */
@@ -1954,8 +1937,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       const stock = liveStock();
       const missing = [];
       for (const [k, q] of Object.entries(cost)) {
-        const have = k === 'gold' ? eco?.gold ?? 0 : Math.floor(stock[k] ?? 0);
-        if (have < q) missing.push(`${q} ${k === 'gold' ? 'or' : SELL_NAMES[k]} (tu en as ${have})`);
+        const have = Math.floor(stock[k] ?? 0);
+        if (have < q) missing.push(`${q} ${SELL_NAMES[k]} (tu en as ${have})`);
       }
       // (étape 146 : + 15 ouvriers, qui partent du centre en convoi ; le chantier commence à leur arrivée)
       const w = eco?.workers ?? 0;
@@ -1967,21 +1950,21 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       const n = towerList.filter((t) => t.owner === myId && isBarracks(t) && !!t.dark === dark).length;
       const label = dark ? `Construire caserne obscure (${n}/${DARK_ARMY.barracksMax})` : `Construire caserne (${n}/${BARRACKS_MAX})`; // (étape 299 : sans déterminant)
       if (dark) {
-        const cost = darkBarracksCost(n); // (étape 276 : une seule, 750 or et 5 cristaux)
+        const cost = darkBarracksCost(n); // (étape 276 : une seule, 750 bois et 5 cristaux)
         const hint = `La caserne obscure produit les mêmes armées que la caserne, en version obscure (autant que d'armées classiques : 2 de chaque type, 1 géant, 5 mines ; le même prix + des cristaux — 1 par armée, 10 pour la tourelle, 20 pour le géant —, + ${DARK_ARMY.soldierCrystals} par soldat) : PV × ${String(DARK_ARMY.hp).replace('.', ',')}, dégâts × ${String(DARK_ARMY.damage).replace('.', ',')}, vitesse × ${String(DARK_ARMY.speed).replace('.', ',')}, insensibles aux météorites et au tonnerre du chaos, et leur vision n'est pas réduite par l'éclipse. Elle se pose et évolue comme une caserne.`;
         if (!cost) return { key: 'barracks-dark', label, detail: 'max atteint', hint, disabled: true, reason: `Tu as déjà ${DARK_ARMY.barracksMax} casernes obscures` }; // (étape 374 : deux au plus)
         const pr = priceInfo(cost);
         const w = eco?.workers ?? 0, nW = barracksWorkers(n);
-        if (w < nW) pr.missing.push(`${nW} ouvriers (tu en as ${w} — achète-les dans le panneau « Commerce »)`);
+        if (w < nW) pr.missing.push(`${nW} ouvriers (tu en as ${w} — achète-les dans le panneau « Ressources »)`);
         return { key: 'barracks-dark', label, detailHtml: costHtml(cost, { workers: nW }), hint, disabled: pr.missing.length > 0, reason: `Il faut ${pr.missing.join(' et ')}`, onSelect: () => enterTowerMode('darkBarracks') };
       }
-      const hint = `Les armées se construisent dans les casernes et apparaissent autour d'elles. Une caserne suit l'évolution de ton centre de commandement : aujourd'hui ${barracksMaxHp(eco)} PV (ils grandissent à chaque évolution) et une zone d'influence de ${barracksRange(eco)} m. Elle se pose dans ta zone d'influence, jamais dans celle d'un autre joueur. Construction : ${fmtDuration(buildMs('barracks') / 1000)}. ${BARRACKS_MAX} au plus, de plus en plus chères (${BARRACKS_COSTS.join(', ')} or). ${barracksWorkers(n)} ouvriers partent du centre en convoi : le chantier commence à leur arrivée (si le convoi est détruit, la caserne est perdue).`;
+      const hint = `Les armées se construisent dans les casernes et apparaissent autour d'elles. Une caserne suit l'évolution de ton centre de commandement : aujourd'hui ${barracksMaxHp(eco)} PV (ils grandissent à chaque évolution) et une zone d'influence de ${barracksRange(eco)} m. Elle se pose dans ta zone d'influence, jamais dans celle d'un autre joueur. Construction : ${fmtDuration(buildMs('barracks') / 1000)}. ${BARRACKS_MAX} au plus, de plus en plus chères (${BARRACKS_COSTS.join(', ')} bois). ${barracksWorkers(n)} ouvriers partent du centre en convoi : le chantier commence à leur arrivée (si le convoi est détruit, la caserne est perdue).`;
       const cost = barracksCost(n);
       if (!cost) return { key: 'barracks', label, detail: 'max atteint', hint, disabled: true, reason: `Tu as déjà ${BARRACKS_MAX} casernes` };
       const pr = priceInfo(cost);
       const w = eco?.workers ?? 0; // (étape 146 : + 10 ouvriers, en convoi depuis le centre)
       const nW = barracksWorkers(n);
-      if (w < nW) pr.missing.push(`${nW} ouvriers (tu en as ${w} — achète-les dans le panneau « Commerce »)`);
+      if (w < nW) pr.missing.push(`${nW} ouvriers (tu en as ${w} — achète-les dans le panneau « Ressources »)`);
       return { key: 'barracks', label, detailHtml: costHtml(cost, { workers: nW }), hint, disabled: pr.missing.length > 0, reason: `Il faut ${pr.missing.join(' et ')}`, onSelect: () => enterTowerMode('barracks') };
     };
     panelBuild = main; // (étape 386 : dans le panneau « Unité / bâtiment », plus au clic droit)
@@ -2099,7 +2082,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       return `${armyLabel(id)} — ${soldiers(a?.men ?? 0)}`;
     };
     const isDarkArmy = () => !!armyList.find((q) => q.id === id)?.dark; // (étape 272 : une armée obscure — + 1 cristal par soldat, formés par les casernes obscures)
-    const unitCost = () => withCrystals(recruitPrice(kindOf(armyList.find((q) => q.id === id))) ?? { gold: 50 }, isDarkArmy() ? DARK_ARMY.soldierCrystals : 0);
+    const unitCost = () => withCrystals(recruitPrice(kindOf(armyList.find((q) => q.id === id))) ?? { wood: 50 }, isDarkArmy() ? DARK_ARMY.soldierCrystals : 0);
     const order = () => buildList.find((b) => b.kind === 'recruit' && b.ref === id) ?? null;
     const training = () => order()?.count ?? 0; // soldats en formation (étapes 107, 136 ; prêts, ils vont dans la réserve : étape 137)
     const hasBarracksNow = () => towerList.some((t) => t.owner === myId && isBarracks(t) && !!t.dark === isDarkArmy());
@@ -2670,7 +2653,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     } else if (t.kind === 'center') { /* (étape 389 : le niveau est dans le nom ; rien d'autre sous les PV) */ }
     else if (t.kind === 'exploit') lines.push(o === undefined ? 'Ressource libre' : `Exploitée par ${whoText(o)}`); // (étape 421 : libre ou prise)
     else if (t.kind === 'boulder') lines.push('Détruis-le avec une armée pour libérer la ressource'); // (étape 441 : seulement cette phrase, en blanc)
-    else if (t.kind === 'rock') lines.push(ROCKS[t.index]?.bridge ? 'Objet neutre : un rocher qui bloque le pont' : 'Objet neutre : un rocher du décor', `Détruit, il rapporte ${ROCK_GOLD[0]} à ${ROCK_GOLD[1]} or`); // (étape 307 ; étape 321 : de l'or)
+    else if (t.kind === 'rock') lines.push(ROCKS[t.index]?.bridge ? 'Objet neutre : un rocher qui bloque le pont' : 'Objet neutre : un rocher du décor', `Détruit, il rapporte ${ROCK_WOOD[0]} à ${ROCK_WOOD[1]} bois`); // (étape 307 ; étape 321 : de l'or ; étape 500 : du bois)
     else if (t.kind === 'decor') lines.push(decorKindLine(t.index), // (étape 281 ; étape 307 : des cristaux)
       ...(isDark() ? [`Maudit pendant l'Obscurité : brise-le — ${lootText(NIGHT_DECOR[DECOR[t.index]?.kind]?.crystal)}`, 'Brisé, il libère le passage ; il réapparaîtra pendant l\'Abondance'] : [`Il ne se brise que pendant l'Obscurité (${lootText(NIGHT_DECOR[DECOR[t.index]?.kind]?.crystal)})`]));
     else if (t.kind === 'relic') lines.push('Objet de la nuit : neutre, visible de tous', `Brise-le — ${lootText(NIGHT_RELICS.types[relics.dataOf(t.id)?.type]?.crystal)}`, 'Il tombe en poussière à la fin de l\'Obscurité'); // (étape 281)
@@ -3386,8 +3369,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     }
   }
 
-  /** Étape 149 : état du tiroir « Main-d'œuvre » (étape 150 : l'essentiel — l'or pour les achats). */
-  const workforceState = () => ({ gold: eco?.gold ?? 0, workers: eco?.workers ?? 0 });
+  /** Étape 149 : état du tiroir « Main-d'œuvre » (étape 150 : l'essentiel — étape 500 : le bois pour les achats). */
+  const workforceState = () => ({ wood: Math.floor(liveStock().wood ?? 0), workers: eco?.workers ?? 0 });
 
   /**
    * Étape 162 : casernes en marche (centre au dernier niveau) — leur position à cette image (le serveur la recale une fois
@@ -3412,7 +3395,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     if (!started || !eco) return;
     const stock = liveStock(nowMs);
     const shown = (k) => (eco.rates[k] > 0 || stock[k] > 0 ? Math.floor(stock[k]) : undefined); // la ligne apparaît dès la première production
-    resourceBar.update({ workers: eco.workers, gold: eco.gold }); // (les stocks sont dans le panneau « Commerce », en bas : étape 102)
+    resourceBar.update({ workers: eco.workers }); // (les stocks sont dans le panneau « Ressources », en bas : étape 102)
     void shown;
     commerce.update(stock, eco.rates, canAct());
     if (workforce.isOpen()) workforce.update(workforceState(), canAct());
@@ -3428,11 +3411,11 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         .sort((x, y) => ((inMyZone(y.r[1], y.r[2]) ? 1 : 0) - (inMyZone(x.r[1], x.r[2]) ? 1 : 0)) || (Math.hypot(x.r[1] - c[0], x.r[2] - c[1]) - Math.hypot(y.r[1] - c[0], y.r[2] - c[1])))[0];
       if (forest) onboarding.show('cc', { x: forest.r[1], z: forest.r[2], radius: 5.5, height: RESOURCE_INFO.forest?.height ?? 3 });
     }
-    // Didacticiel (étape 155) : 3e étape « Acheter des ouvriers », après « Commerce »
-    // (dès qu'il peut payer 5 ouvriers ; le tiroir « Main-d'œuvre » s'ouvre et la fenêtre en haut à droite est surlignée)
-    if (onboarding.isDone('sell') && !onboarding.isDone('workers') && (eco.gold ?? 0) >= 5 * WORKER_PRICE
+    // Didacticiel (étape 155) : « Acheter des ouvriers », une fois sa première exploitation prête (étape 500 : plus de « Commerce »)
+    // (dès qu'il peut payer 5 ouvriers en bois ; le tiroir « Main-d'œuvre » s'ouvre et le panneau « Ressources » est surligné)
+    if (firstExploitReady && !onboarding.isDone('workers') && (stock.wood ?? 0) >= 5 * WORKER_PRICE
       && onboarding.show('workers', null, { highlight: commerce.element })) { workforce.reveal(); workforce.update(workforceState(), canAct()); }
-    upgradesPanel.update(eco, { gold: eco.gold, workers: eco.workers ?? 0, ...stock }, canAct(), buildList.filter((b) => b.owner === myId && b.kind === 'upgrade'), nowMs);
+    upgradesPanel.update(eco, { workers: eco.workers ?? 0, ...stock }, canAct(), buildList.filter((b) => b.owner === myId && b.kind === 'upgrade'), nowMs);
     productionPanel.update({ builds: buildList.filter((b) => b.owner === myId), armies: armyList.filter((a) => a.owner === myId && !isConvoy(a)), label: armyLabel, nowMs, color: colorFor(spawnOf[myId]), ready: eco?.ready ?? null,
       convoys: armyList.filter((a) => a.owner === myId && isConvoy(a)).map((a) => ({ id: a.id, from: a.at, until: a.arriveAt ?? a.at, type: a.convoy?.tower != null ? (isBarracks(towerList.find((t) => t.id === a.convoy.tower)) ? 'caserne' : 'tour') : resList[a.convoy?.index]?.[0] })) }); // (étape 144 : ouvriers en route)
     syncPanelHeights();
@@ -3638,7 +3621,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       applyLevels();
     },
     /**
-     * Économie : { exploited: {indice: joueur}, economy: { idJoueur: { workers, gold, stock, rates, at, zone } }, me, offset }.
+     * Économie : { exploited: {indice: joueur}, economy: { idJoueur: { workers, stock, rates, at, zone } }, me, offset }.
      * Les heures (`at`) sont celles du serveur : `offset` les ramène à l'horloge de cet ordinateur.
      */
     setEconomy({ exploited: next = {}, economy = {}, armies: nextArmies = [], towers: nextTowers = [], mines: nextMines = null, nukes: nextNukes = [], irradiated: nextIrr = [], antinukes: nextAnti = {}, sabotaged: nextSab = {}, captures: nextCaptures = {}, fallen: nextFallen = [], hp = null, eliminated: out = [], repairs: nextRepairs = null, zones: knownZones = null, fog: fogOn = false, explored = null, builds: nextBuilds = [], threat = false, depleted = [], exhausted: nextExhausted = {}, reserves: nextReserves = {}, boulders: nextBoulders = null, rocks: nextRocks = null, decor: nextDecor = null, cycleFrom = null, darkEvent = null, relics: nextRelics = null, alliances: nextAlliances = null, allyRequests: nextReqs = null, allyCooldowns: nextCools = null, shields: nextShields = {}, blazes: nextBlazes = [], me = myId, offset = 0 }) {
@@ -3808,11 +3791,9 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         const r = resList[b.ref], c = r && COLLECT[r[0]];
         if (c) floatText(r[1], r[2], 5, [{ text: `${c.icon} Collecte ${c.name}`, color: '#8ff08a' }, { text: `+${EXPLOIT[r[0]]?.rate ?? 1} / s`, color: '#c9f7c4' }]);
       }
-      // Didacticiel (étape 155) : ma première exploitation est prête -> 2e étape « Commerce » (vendre ses ressources)
+      // Didacticiel (étape 155) : ma première exploitation est prête -> l'étape « Acheter des ouvriers » peut venir (refreshBar)
       // (étape 144 : une ressource réservée par des ouvriers en route n'a pas encore de PV : ce n'est pas encore une exploitation)
-      if (started && !onboarding.isDone('sell') && Object.entries(exploited).some(([i, o]) => o === myId && hpState?.exploits?.[i] !== undefined && !buildList.some((q) => q.kind === 'exploit' && String(q.ref) === i))) {
-        onboarding.show('sell', null, { highlight: commerce.element }); // (étape 155 : 2e étape — vendre, dès que la 1re exploitation est prête)
-      }
+      if (started && !firstExploitReady && Object.entries(exploited).some(([i, o]) => o === myId && hpState?.exploits?.[i] !== undefined && !buildList.some((q) => q.kind === 'exploit' && String(q.ref) === i))) firstExploitReady = true;
       if (menu.isOpen() && buildMenu) menu.update(buildMenu()); // le menu ouvert reflète les nouvelles quantités
       if (pmenu.isOpen() && panelBuild) pmenu.update(panelBuild()); // (étape 386 : le panneau aussi)
       refreshBar(clock());
@@ -3926,12 +3907,12 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         if (msg.hp) hpState = msg.hp;
         if (msg.resources) { this.setResources(msg.resources); labels.refresh(); } // + une forêt de départ par joueur
       }
-      else if (msg.type === 'repair_stopped') { // plus assez d'or : message au-dessus de l'élément (seulement pour son propriétaire)
+      else if (msg.type === 'repair_stopped') { // plus assez de bois : message au-dessus de l'élément (seulement pour son propriétaire)
         for (const ev of msg.events ?? []) {
           if (ev.owner !== myId) continue;
           const kind = ev.key.slice(0, ev.key.indexOf(':'));
           const p = targetPosition(ev.key, clock()) ?? [ev.x, ev.z];
-          floatText(p[0], p[1], kind === 'center' ? 6.5 : 3.5, [{ text: 'Tu n\'as plus assez d\'or', color: '#ffb0a0' }]);
+          floatText(p[0], p[1], kind === 'center' ? 6.5 : 3.5, [{ text: 'Tu n\'as plus assez de bois', color: '#ffb0a0' }]);
         }
       }
       else if (msg.type === 'game_over') showOver(msg, msg.serverTime - Date.now());
@@ -3951,7 +3932,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
             relicList = relicList.filter((q) => q.id !== ev.id); relics.set(relicList);
             const name = NIGHT_RELICS.types[ev.type]?.name ?? 'Objet';
             if (ev.gift) {
-              const got = Object.entries(ev.gift).filter(([, q]) => q > 0).map(([k, q]) => (k === 'gold' ? `+${q} or` : `+${q} ${q > 1 ? STOCK_PLURAL_ALL[k] : SELL_NAMES[k]}`)).join(' · '); // (étape 280 : bois, charbon, pétrole, uranium, parfois des cristaux)
+              const got = Object.entries(ev.gift).filter(([, q]) => q > 0).map(([k, q]) => `+${q} ${q > 1 ? STOCK_PLURAL_ALL[k] : SELL_NAMES[k]}`).join(' · '); // (étape 280 : bois, charbon, pétrole, uranium, parfois des cristaux)
               floatText(ev.x, ev.z, 4, [{ text: `${name} brisé`, color: '#d9c6ff' }, ...(ev.to === myId && got ? [{ text: got, color: '#c9a2ff' }] : [])]);
             } else if (ev.spell === 'mark') {
               floatText(ev.x, ev.z, 4, [{ text: `${name} brisé`, color: '#d9c6ff' }, { text: 'Un esprit marque l\'armée !', color: '#b07cff' }]);
@@ -3971,9 +3952,9 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
               effects.rockBurst(ev.x, ev.z, 1.2); // (étape 362 : la petite explosion d'une pierre sur une ressource — plus le gros jet de morceaux)
               playAt(SFX_ROCK, ev.x, ev.z, 0.95); // (étape 231 ; étape 235 : localisé)
             }
-            const got = ev.to === myId && ev.gift ? Object.entries(ev.gift).filter(([, q]) => q > 0).map(([k, q]) => (k === 'gold' ? `+${q} or` : `+${q} ${q > 1 ? STOCK_PLURAL_ALL[k] : SELL_NAMES[k]}`)).join(' · ') : '';
+            const got = ev.to === myId && ev.gift ? Object.entries(ev.gift).filter(([, q]) => q > 0).map(([k, q]) => `+${q} ${q > 1 ? STOCK_PLURAL_ALL[k] : SELL_NAMES[k]}`).join(' · ') : '';
             const what = ev.kind === 'rock' ? 'Rocher brisé' : ev.type === 'statue' ? 'Statue de Guerrion brisée' : ev.type === 'arch' ? 'Arc de triomphe brisé' : ev.type === 'temple' ? 'Temple brisé' : 'Ruines brisées';
-            floatText(ev.x, ev.z, 4, [{ text: what, color: '#e8e4da' }, ...(got ? [{ text: got, color: ev.gift?.gold ? '#ffd25a' : '#c9a2ff' }] : [])]); // (étape 321 : l'or d'un rocher)
+            floatText(ev.x, ev.z, 4, [{ text: what, color: '#e8e4da' }, ...(got ? [{ text: got, color: ev.gift?.wood ? '#d39a5e' : '#c9a2ff' }] : [])]); // (étape 321 : l'or d'un rocher ; étape 500 : du bois)
             continue;
           }
           if (ev.kind === 'boulder') { // (étape 196 : le rocher vole en éclats ; la ressource dessous est libérée)
@@ -4019,15 +4000,15 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
             if (mineLoot.length) lootFloat(ev.x, ev.z, 7, mineLoot);
           } // (étape 452 : plus de pertes affichées — ouvriers, ressources — au-dessus d'un bâtiment détruit ; le butin reste)
           for (const l of ev.kind === 'center' ? [] : ev.loot ?? []) {
-            const t = fmtLoot('+', l.gold, l.stock);
+            const t = fmtLoot('+', l.stock);
             if (t) lines.push({ text: `${nameOfId[l.to] ?? '?'} : ${t}`, color: colorFor(spawnOf[l.to]) });
           }
           floatText(ev.x, ev.z, ev.kind === 'center' ? 7 : 4, lines);
           const mine = (ev.loot ?? []).find((l) => l.to === myId); // ma part du butin : au prorata de mes dégâts sur ce centre
           if (mine) {
-            const parts = [`+${mine.gold} or`];
+            const parts = [];
             for (const [k, v] of Object.entries(mine.stock ?? {})) if (v >= 1) parts.push(`+${Math.floor(v)} ${SELL_NAMES[k]}`);
-            notify(`Butin de ${nameOfId[ev.owner] ?? 'ton adversaire'} (${mine.share} % des dégâts) : ${parts.join(', ')}`);
+            if (parts.length) notify(`Butin de ${nameOfId[ev.owner] ?? 'ton adversaire'} (${mine.share} % des dégâts) : ${parts.join(', ')}`);
           }
         }
         labels.refresh();

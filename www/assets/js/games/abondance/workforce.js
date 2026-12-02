@@ -1,7 +1,7 @@
-// Main-d'œuvre (étape 149) : acheter des ouvriers, là où on voit déjà ses ouvriers et son or (panneau en haut à droite).
+// Main-d'œuvre (étape 149) : acheter des ouvriers, là où on voit déjà ses ouvriers et son bois.
 // Un bouton « + » au bout de la ligne « Ouvriers » ouvre un tiroir juste dessous : l'essentiel seulement (étape 150), le prix
-// et les achats +1, +5, +10, +20 et Max (le coût en or sous chaque bouton).
-// L'or se convertit en ouvriers ici ; les ressources se vendent contre de l'or dans « Commerce » (en bas) : deux gestes séparés.
+// et les achats +1, +5, +10, +20 et Max (le coût en bois sous chaque bouton).
+// Étape 500 : plus d'or — les ouvriers s'achètent avec du bois.
 
 import { SVG } from './resource-bar.js';
 
@@ -23,8 +23,8 @@ function chip(cls) {
 }
 
 /**
- * price : or par ouvrier ; onBuy(n) : acheter n ouvriers. inline (étape 206) : le tiroir est toujours ouvert — il est posé dans le
- * panneau « Commerce » (une colonne « Acheter », d'une autre couleur que les ventes) ; le bouton « + » ne sert plus.
+ * price : bois par ouvrier ; onBuy(n) : acheter n ouvriers. inline (étape 206) : le tiroir est toujours ouvert — il est posé dans le
+ * panneau « Ressources » (une colonne « Acheter », d'une autre couleur que les stocks) ; le bouton « + » ne sert plus.
  */
 export function createWorkforce({ price, onBuy, inline = false }) {
   // Bouton « + » (à placer au bout de la ligne « Ouvriers »)
@@ -42,10 +42,10 @@ export function createWorkforce({ price, onBuy, inline = false }) {
   const title = document.createElement('div');
   title.className = 'dn-wf-title';
   const tName = document.createElement('span');
-  tName.textContent = inline ? 'Or & ouvriers' : 'Main-d’œuvre'; // (étape 213 : la colonne montre aussi l'or et les ouvriers)
+  tName.textContent = inline ? 'Ouvriers' : 'Main-d’œuvre'; // (étape 213 : la colonne montre aussi le bois et les ouvriers)
   const tPrice = document.createElement('span');
   tPrice.className = 'dn-wf-price';
-  tPrice.textContent = `${price} or l’unité`;
+  tPrice.textContent = `${price} bois l’unité`;
   title.append(tName);
   if (!inline) title.append(tPrice);
   const grid = document.createElement('div');
@@ -54,7 +54,7 @@ export function createWorkforce({ price, onBuy, inline = false }) {
   const max = chip('is-max');
   for (const q of quick) grid.append(q.b);
   grid.append(max.b);
-  // Étape 213 : dans « Commerce », l'or et les ouvriers disponibles, en tête de la colonne
+  // Étape 213 : le bois (étape 500 : avant, l'or) et les ouvriers disponibles, en tête de la colonne
   const stat = (id, label, color) => {
     const row = document.createElement('div');
     row.className = 'dn-wf-stat';
@@ -69,18 +69,18 @@ export function createWorkforce({ price, onBuy, inline = false }) {
     row.append(icon, name, v);
     return { row, set(n) { const t = fmt(n); if (v.textContent !== t) v.textContent = t; } };
   };
-  const sGold = stat('gold', 'Or', '#ffc928'), sWorkers = stat('workers', 'Ouvriers', '#ffd84d');
+  const sWood = stat('wood', 'Bois', '#d9a15a'), sWorkers = stat('workers', 'Ouvriers', '#ffd84d');
   const buyLabel = document.createElement('div');
   buyLabel.className = 'dn-wf-buylabel';
-  buyLabel.textContent = `Acheter des ouvriers · ${price} or l’unité`;
-  if (inline) drawer.append(title, sGold.row, sWorkers.row, buyLabel, grid);
+  buyLabel.textContent = `Acheter des ouvriers · ${price} bois l’unité`;
+  if (inline) drawer.append(title, sWood.row, sWorkers.row, buyLabel, grid);
   else drawer.append(title, grid);
   // (le tiroir est cliquable : ses clics ne vont pas à la carte)
   for (const el of [toggle, drawer]) for (const ev of ['pointerdown', 'pointerup', 'contextmenu', 'wheel', 'dblclick']) el.addEventListener(ev, (e) => e.stopPropagation());
 
-  let state = { gold: 0, workers: 0 };
+  let state = { wood: 0, workers: 0 };
   let enabled = true;
-  const canBuy = () => Math.min(MAX_BUY, Math.floor(state.gold / price));
+  const canBuy = () => Math.min(MAX_BUY, Math.floor(state.wood / price));
   const buy = (n) => { if (enabled && n >= 1 && n <= canBuy()) onBuy?.(n); };
   for (const q of quick) q.b.addEventListener('click', () => buy(q.n));
   max.b.addEventListener('click', () => buy(canBuy()));
@@ -102,22 +102,22 @@ export function createWorkforce({ price, onBuy, inline = false }) {
 
   function render() {
     const lim = canBuy();
-    sGold.set(state.gold); sWorkers.set(state.workers ?? 0);
+    sWood.set(state.wood); sWorkers.set(state.workers ?? 0);
     for (const q of quick) {
-      q.set(`+${q.n}`, `${fmt(q.n * price)} or`);
+      q.set(`+${q.n}`, `${fmt(q.n * price)} bois`);
       q.b.disabled = !enabled || q.n > lim;
-      q.b.title = q.n > lim ? `Il faut ${fmt(q.n * price)} or (tu en as ${fmt(state.gold)})` : `Acheter ${q.n} ouvrier${q.n > 1 ? 's' : ''}`;
+      q.b.title = q.n > lim ? `Il faut ${fmt(q.n * price)} bois (tu en as ${fmt(state.wood)})` : `Acheter ${q.n} ouvrier${q.n > 1 ? 's' : ''}`;
     }
     max.set('Max', lim >= 1 ? `+${fmt(lim)}` : '—');
     max.b.disabled = !enabled || lim < 1;
-    max.b.title = lim >= 1 ? `Acheter ${fmt(lim)} ouvrier${lim > 1 ? 's' : ''} avec tout ton or (${fmt(lim * price)} or)` : `Il faut au moins ${price} or`;
+    max.b.title = lim >= 1 ? `Acheter ${fmt(lim)} ouvrier${lim > 1 ? 's' : ''} avec ton bois (${fmt(lim * price)} bois)` : `Il faut au moins ${price} bois`;
   }
 
   setOpen(open);
   return {
     toggle,
     drawer,
-    /** s : { gold, workers } ; canAct : actions permises (partie en cours, pas en pause). */
+    /** s : { wood, workers } ; canAct : actions permises (partie en cours, pas en pause). */
     update(s, canAct = true) {
       state = { ...state, ...s };
       enabled = !!canAct;

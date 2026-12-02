@@ -28,7 +28,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   const game = room.game;
   let t = game.startAt + 1000;
   manager.tick(t);
-  Object.assign(game.economy[pb.id], { at: t, gold: 1e6, workers: 500 });
+  Object.assign(game.economy[pb.id], { at: t, stock: { ...game.economy[pb.id].stock, wood: 1e6 }, workers: 500 });
   giveBarracks(game, pb.id);
   assert.ok(manager.buildArmy(room, pb, t).ok);
   const B = game.zones[pb.id];

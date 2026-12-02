@@ -31,7 +31,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   let t = phaseStart('abondance') + 1000;
   const run = (s) => { for (let k = 0; k < s * 5; k++) { t += 200; manager.tick(t); } };
   const ea = game.economy[pa.id], eb = game.economy[pb.id];
-  for (const e of [ea, eb]) { Object.assign(e, { at: t, gold: 1e5 }); e.ccLevel = zones.HERO_ACTIVE_LEVEL; }
+  for (const e of [ea, eb]) { Object.assign(e, { at: t, stock: { ...e.stock, wood: 1e5 }}); e.ccLevel = zones.HERO_ACTIVE_LEVEL; }
   game.teams[pb.id] = 'Kleomène';
   delete game.teams[pa.id]; // (Alice : sans Dieu-roi — pas de régénération qui fausserait les PV)
   game.lastCombat = t;

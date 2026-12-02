@@ -399,7 +399,7 @@ class RoomManager {
     if (words.length === 1 && words[0] === 'god') { // (étape 382 : « god » — tous les joueurs : 9999 de tout, plus de brouillard, constructions en 1 s)
       if (game.pause) return reply(false, 'Partie en pause.');
       const ecos = Object.entries(game.economy).filter(([id]) => !game.eliminated.includes(id)).map(([, e]) => e);
-      for (const eco of ecos) { this.#settle(eco, now); eco.gold = 9999; eco.workers = 9999; for (const k of zones.STOCKS) eco.stock[k] = 9999; }
+      for (const eco of ecos) { this.#settle(eco, now); eco.workers = 9999; for (const k of zones.STOCKS) eco.stock[k] = 9999; }
       game.noFog = true;
       game.cheatBuildMs = 1000;
       this.#announceEconomy(room, now);
@@ -413,8 +413,8 @@ class RoomManager {
       return reply(true, arg === 'on' ? 'Vue libre : toute la carte, zoom très rapproché.' : 'Caméra normale.', { view: arg === 'on' });
     }
     this.log('cheat', room.code, player.id, cmd, arg);
-    // Étape 436 : « petrole 400 » — s'octroyer N d'une ressource (ajoutés à ce qu'on a) : or, ouvriers, bois, charbon, pétrole, uranium, cristal
-    const ONE = { or: 'gold', ouvrier: 'workers', ouvriers: 'workers', bois: 'wood', charbon: 'coal', petrole: 'oil', uranium: 'uranium', cristal: 'crystal', cristaux: 'crystal' };
+    // Étape 436 : « petrole 400 » — s'octroyer N d'une ressource (ajoutés à ce qu'on a) : ouvriers, bois, charbon, pétrole, uranium, cristal (étape 500 : plus d'or)
+    const ONE = { ouvrier: 'workers', ouvriers: 'workers', bois: 'wood', charbon: 'coal', petrole: 'oil', uranium: 'uranium', cristal: 'crystal', cristaux: 'crystal' };
     if (ONE[cmd]) {
       const n = Number(arg);
       if (!/^\d{1,7}$/.test(arg) || !Number.isInteger(n)) return reply(false, `Usage : ${cmd} N (N de 0 à 9999999).`);
@@ -422,10 +422,10 @@ class RoomManager {
       if (!eco) return reply(false, game.pause ? 'Partie en pause.' : 'Impossible maintenant.');
       this.#settle(eco, now);
       const k = ONE[cmd];
-      if (k === 'gold') eco.gold += n; else if (k === 'workers') eco.workers += n; else eco.stock[k] = (eco.stock[k] ?? 0) + n;
+      if (k === 'workers') eco.workers += n; else eco.stock[k] = (eco.stock[k] ?? 0) + n;
       this.#announceEconomy(room, now);
-      const total = k === 'gold' ? eco.gold : k === 'workers' ? eco.workers : Math.floor(eco.stock[k]);
-      return reply(true, `+${n} ${k === 'gold' ? 'or' : k === 'workers' ? 'ouvriers' : zones.STOCK_NAMES?.[k] ?? cmd} (total : ${total}).`);
+      const total = k === 'workers' ? eco.workers : Math.floor(eco.stock[k]);
+      return reply(true, `+${n} ${k === 'workers' ? 'ouvriers' : zones.STOCK_NAMES?.[k] ?? cmd} (total : ${total}).`);
     }
     if (cmd === 'ressources') {
       const n = Number(arg);
@@ -436,11 +436,11 @@ class RoomManager {
       const ecos = all ? Object.entries(game.economy).filter(([id]) => !game.eliminated.includes(id)).map(([, e]) => e) : [mine];
       for (const eco of ecos) {
         this.#settle(eco, now);
-        eco.gold = n; eco.workers = n;
+        eco.workers = n;
         for (const k of zones.STOCKS) eco.stock[k] = n;
       }
       this.#announceEconomy(room, now);
-      return reply(true, `Or, ouvriers et chaque ressource : ${n}${all ? `, pour tous les joueurs (${ecos.length})` : ''}.`);
+      return reply(true, `Ouvriers et chaque ressource : ${n}${all ? `, pour tous les joueurs (${ecos.length})` : ''}.`);
     }
     if (cmd === 'time') {
       if (arg === 'off') { delete game.cheatBuildMs; return reply(true, 'Temps de construction normaux.'); }
@@ -674,11 +674,10 @@ class RoomManager {
       for (const p of room.sortedPlayers()) {
         economy[p.id] = {
           workers: this.testStart ?? zones.START_WORKERS,
-          gold: this.testStart ?? zones.START_GOLD,
           ccLevel: 1,    // niveau du centre de commandement
           upgrades: [],  // améliorations achetées
           hpMult: 1,     // multiplicateur des PV de ses bâtiments (Renforcer les exploitations : × 2)
-          stock: Object.fromEntries(zones.STOCKS.map((k) => [k, this.testStart ?? 0])),
+          stock: Object.fromEntries(zones.STOCKS.map((k) => [k, this.testStart ?? (k === 'wood' ? zones.START_WOOD : 0)])), // (étape 500 : 50 bois au départ — plus d'or)
           rates: Object.fromEntries(zones.STOCKS.map((k) => [k, 0])),
           at: now + placeMs,
           zone: { radius: zones.ZONE_BASE_RADIUS, at: now + placeMs, from: zones.ZONE_BASE_RADIUS, target: null, index: null },
@@ -1353,14 +1352,12 @@ class RoomManager {
 
     this.#settle(eco, now);
     for (const [k, qty] of Object.entries(rule.cost ?? {})) if (eco.stock[k] < qty) return fail('not_enough_resources');
-    if (rule.gold && eco.gold < rule.gold) return fail('not_enough_gold'); // (étape 264 : les cristaux coûtent aussi de l'or)
     // Étape 144 : les ouvriers partent du centre de commandement (un convoi) et marchent jusqu'à la ressource ; le chantier
     // ne commence qu'à leur arrivée. Le convoi part du côté du centre qui fait face à la ressource, et arrive devant elle.
     const route = this.#convoyRoute(game, player.id, res[1], res[2], zones.OBSTACLE_RADIUS.node, rule.workers);
     if (!route) return fail('no_path');
     for (const [k, qty] of Object.entries(rule.cost ?? {})) eco.stock[k] = Math.round((eco.stock[k] - qty) * 1000) / 1000; // ressources dépensées (non rendues)
     eco.workers -= rule.workers;
-    if (rule.gold) eco.gold -= rule.gold;
     game.exploited[index] = player.id; // (réservée tout de suite : les ouvriers sont en route)
     this.#spawnConvoy(game, player.id, rule.workers, route, { index }, now);
     if (this.instantBuilds) { this.#buildStep(room, now); this.#buildStep(room, now); } // (en test : arrivée, puis chantier fini)
@@ -1433,20 +1430,16 @@ class RoomManager {
     return fail('not_available');
   }
 
-  /** Vend `qty` unités d'une ressource au centre de commandement (1 bois = 1 or, etc.). */
-  sell(room, player, msg, now = Date.now()) {
-    const eco = this.#economyOf(room, player, now);
-    if (!eco) return fail(room.game?.pause ? 'paused' : 'bad_phase');
-    const price = typeof msg.resource === 'string' && Object.hasOwn(zones.SELL, msg.resource) ? zones.SELL[msg.resource] : null;
-    const qty = msg.qty;
-    if (!price || !Number.isInteger(qty) || qty < 1 || qty > zones.SELL_MAX) return fail('bad_message'); // 9999 au plus par vente
+  // (Étape 500 : plus d'or — la vente des ressources au centre de commandement n'existe plus.)
 
-    this.#settle(eco, now);
-    if (eco.stock[msg.resource] < qty) return fail('not_enough_resources');
-    eco.stock[msg.resource] = Math.round((eco.stock[msg.resource] - qty) * 1000) / 1000;
-    eco.gold += qty * price;
-    this.#announceEconomy(room, now);
-    return { ok: true };
+  /** Étape 500 : peut-on payer `cost` × `qty` ({ wood, coal, … } : les stocks) ? */
+  static #canPay(eco, cost, qty = 1) {
+    return Object.entries(cost ?? {}).every(([k, q]) => (eco.stock[k] ?? 0) >= q * qty);
+  }
+
+  /** Étape 500 : retire `cost` × `qty` des stocks (vérifié avant : #canPay). */
+  static #pay(eco, cost, qty = 1) {
+    for (const [k, q] of Object.entries(cost ?? {})) eco.stock[k] = Math.round(((eco.stock[k] ?? 0) - q * qty) * 1000) / 1000;
   }
 
   /**
@@ -1783,11 +1776,8 @@ class RoomManager {
     // (étape 440 : la foudre est propre à CHAQUE géant — une à la fois par géant : en préparation, prête ou en train de frapper)
     if (giant.bolt || (game.nukes ?? []).some((n) => n.giant === giant.id) || (game.builds ?? []).some((b) => b.kind === 'nuke' && b.ref === giant.id)) return fail('nuke_pending');
     this.#settle(eco, now);
-    const { gold = 0, ...stock } = zones.NUKE_COST; // 1500 or + 300 uranium
-    if (eco.gold < gold) return fail('not_enough_gold');
-    for (const [k, q] of Object.entries(stock)) if (eco.stock[k] < q) return fail('not_enough_resources');
-    eco.gold -= gold;
-    for (const [k, q] of Object.entries(stock)) eco.stock[k] = Math.round((eco.stock[k] - q) * 1000) / 1000;
+    if (!RoomManager.#canPay(eco, zones.NUKE_COST)) return fail('not_enough_resources'); // 1500 bois + 300 uranium
+    RoomManager.#pay(eco, zones.NUKE_COST);
     this.#startBuild(game, player.id, 'nuke', giant.id, 'nuke', now);
     if (this.instantBuilds) this.#buildStep(room, now);
     this.#announceEconomy(room, now);
@@ -1865,11 +1855,8 @@ class RoomManager {
     });
     if (!ok) return fail('bad_spot');
     this.#settle(eco, now);
-    const { gold: mineGold = 0, ...mineStock } = zones.MINE_COST; // 250 or + 100 pétrole
-    if (eco.gold < mineGold) return fail('not_enough_gold');
-    for (const [k, q] of Object.entries(mineStock)) if (eco.stock[k] < q) return fail('not_enough_resources');
-    eco.gold -= mineGold;
-    for (const [k, q] of Object.entries(mineStock)) eco.stock[k] = Math.round((eco.stock[k] - q) * 1000) / 1000;
+    if (!RoomManager.#canPay(eco, zones.MINE_COST)) return fail('not_enough_resources'); // 250 bois + 100 pétrole
+    RoomManager.#pay(eco, zones.MINE_COST);
     const mine = { id: game.nextMineId++, owner: player.id, x: px, z: pz, charge: zones.MINE_DAMAGE };
     game.mines.push(mine);
     const site = this.#startBuild(game, player.id, 'mine', mine.id, 'mine', now); // étape 108 : armée seulement au bout de 30 s
@@ -1946,11 +1933,8 @@ class RoomManager {
     if ((game.antinukes?.[key] ?? 0) >= 1) return fail('antinuke_installed');
     if ((game.builds ?? []).some((b) => b.kind === 'antinuke' && b.ref === key)) return fail('building');
     this.#settle(eco, now);
-    const { gold = 0, ...stock } = zones.ANTINUKE_COST;
-    if (eco.gold < gold * qty) return fail('not_enough_gold');
-    for (const [k, q] of Object.entries(stock)) if (eco.stock[k] < q * qty) return fail('not_enough_resources');
-    eco.gold -= gold * qty;
-    for (const [k, q] of Object.entries(stock)) eco.stock[k] = Math.round((eco.stock[k] - q * qty) * 1000) / 1000;
+    if (!RoomManager.#canPay(eco, zones.ANTINUKE_COST, qty)) return fail('not_enough_resources');
+    RoomManager.#pay(eco, zones.ANTINUKE_COST, qty);
     this.#startBuild(game, player.id, 'antinuke', key, 'antinuke', now); // étape 108 : installé au bout de 25 s
     if (this.instantBuilds) this.#buildStep(room, now);
     this.#announceEconomy(room, now);
@@ -2906,11 +2890,11 @@ class RoomManager {
           delete game.acc[key];
           for (const a of game.armies) if (a.target?.kind === 'rock' && a.target.index === index) a.target = null;
           const k = ROCKS[index];
-          // (étape 321 : il rapporte de l'or — au dernier qui l'a frappé, sinon à celui qui lui a fait le plus de dégâts)
+          // (étape 321 : il rapporte de l'or — étape 500 : du bois — au dernier qui l'a frappé, sinon à celui qui lui a fait le plus de dégâts)
           const to = lastBy.get(key)?.owner ?? Object.entries(by.get(key) ?? {}).filter(([o]) => o && o !== 'null').sort((u, v) => v[1] - u[1])[0]?.[0] ?? null;
           const eco = to && !game.eliminated.includes(to) ? game.economy[to] : null;
           let gift = null;
-          if (eco) { const gold = zones.rockGold(); /* (étape 340 : 20 à 250, souvent peu) */ this.#settle(eco, now); eco.gold += gold; gift = { gold }; }
+          if (eco) { const wood = zones.rockWood(); /* (étape 340 : 20 à 250, souvent peu) */ this.#settle(eco, now); eco.stock.wood = Math.round(((eco.stock.wood ?? 0) + wood) * 1000) / 1000; gift = { wood }; }
           if (k) events.push({ kind: 'rock', index, x: k.x, z: k.z, ...(gift && { to, gift }) });
         }
       } else if (kind === 'decor') { // (étape 281 : la statue ou des ruines brisées : des ressources, le passage se libère)
@@ -3039,15 +3023,16 @@ class RoomManager {
 
   /**
    * Étape 279 : Thibalde, « le butin de la nuit » — le joueur qui a porté le plus de coups à un bâtiment détruit pendant
-   * l'Obscurité, s'il a ce pouvoir, gagne NIGHT_PILLAGE de ses PV max en or (ev.pillage).
+   * l'Obscurité, s'il a ce pouvoir, gagne NIGHT_PILLAGE de ses PV max en bois (ev.pillage ; étape 500 : avant, en or).
    */
   #pillage(game, step, max, ev, now) {
     const who = Object.entries(step ?? {}).filter(([o]) => o && o !== 'null').sort((u, v) => v[1] - u[1])[0]?.[0];
     if (!who || !zones.heroPerk(game, who, 'nightLoot') || !game.economy[who] || game.eliminated.includes(who)) return;
-    const gold = Math.round(max * zones.NIGHT_PILLAGE);
-    this.#settle(game.economy[who], now);
-    game.economy[who].gold += gold;
-    ev.pillage = { to: who, gold };
+    const wood = Math.round(max * zones.NIGHT_PILLAGE);
+    const w = game.economy[who];
+    this.#settle(w, now);
+    w.stock.wood = Math.round(((w.stock.wood ?? 0) + wood) * 1000) / 1000;
+    ev.pillage = { to: who, wood };
   }
 
   /** Centre de commandement détruit : le joueur est éliminé, ses exploitations et ses armées disparaissent. */
@@ -3071,30 +3056,25 @@ class RoomManager {
     game.mines = (game.mines ?? []).filter((m) => m.owner !== id); // ses mines disparaissent
     const eco = game.economy[id];
     if (eco) { this.#settle(eco, now); for (const k of Object.keys(eco.rates)) eco.rates[k] = 0; }
-    // Butin : l'or et les stocks du perdant sont partagés entre ses attaquants, au prorata des dégâts infligés à son centre
+    // Butin : les stocks du perdant (étape 500 : plus d'or) sont partagés entre ses attaquants, au prorata des dégâts infligés à son centre
     const log = Object.entries(game.damageLog[id] ?? {}).filter(([who, d]) => who !== id && d > 0 && game.economy[who] && !game.eliminated.includes(who));
     const total = log.reduce((a, [, d]) => a + d, 0);
     if (eco && total > 0 && !fallen) {
       log.sort((p, q) => q[1] - p[1]);
-      let goldLeft = eco.gold;
-      events[0].loot = log.map(([who, d], i) => {
+      events[0].loot = log.map(([who, d]) => {
         const share = d / total;
-        const gold = i === log.length - 1 ? goldLeft : Math.floor(eco.gold * share); // le reste des arrondis au dernier
-        goldLeft -= gold;
         const w = game.economy[who];
         this.#settle(w, now);
         // Étape 279 : Thibalde, « le butin de la nuit » — pendant l'Obscurité, sa part est multipliée (× 2)
         const mult = RoomManager.#isDark(game, now) ? zones.heroPerk(game, who, 'nightLoot', 1) : 1;
-        w.gold += gold * mult;
         const stock = {};
         for (const k of zones.STOCKS) {
           stock[k] = Math.round(eco.stock[k] * share * mult * 1000) / 1000;
           w.stock[k] = Math.round((w.stock[k] + stock[k]) * 1000) / 1000;
         }
-        return { to: who, share: Math.round(share * 1000) / 10, gold: gold * mult, stock, ...(mult > 1 && { night: mult }) };
+        return { to: who, share: Math.round(share * 1000) / 10, stock, ...(mult > 1 && { night: mult }) };
       });
-      events[0].lost = { gold: eco.gold, stock: { ...eco.stock } }; // ce que le perdant avait accumulé
-      eco.gold = 0;
+      events[0].lost = { stock: { ...eco.stock } }; // ce que le perdant avait accumulé (étape 500 : plus d'or)
       for (const k of zones.STOCKS) eco.stock[k] = 0;
     }
     this.log('joueur éliminé', id);
@@ -3130,24 +3110,19 @@ class RoomManager {
     if (eco && total > 0) {
       this.#settle(eco, now);
       log.sort((p, q) => q[1] - p[1]);
-      let goldLeft = eco.gold;
-      ev.loot = log.map(([who, d], i) => {
+      ev.loot = log.map(([who, d]) => {
         const share = d / total;
-        const gold = i === log.length - 1 ? goldLeft : Math.floor(eco.gold * share);
-        goldLeft -= gold;
         const w = game.economy[who];
         this.#settle(w, now);
         const mult = RoomManager.#isDark(game, now) ? zones.heroPerk(game, who, 'nightLoot', 1) : 1;
-        w.gold += gold * mult;
         const stock = {};
         for (const k of zones.STOCKS) {
           stock[k] = Math.round(eco.stock[k] * share * mult * 1000) / 1000;
           w.stock[k] = Math.round((w.stock[k] + stock[k]) * 1000) / 1000;
         }
-        return { to: who, share: Math.round(share * 1000) / 10, gold: gold * mult, stock, ...(mult > 1 && { night: mult }) };
+        return { to: who, share: Math.round(share * 1000) / 10, stock, ...(mult > 1 && { night: mult }) };
       });
-      ev.lost = { gold: eco.gold, stock: { ...eco.stock } };
-      eco.gold = 0;
+      ev.lost = { stock: { ...eco.stock } };
       for (const k of zones.STOCKS) eco.stock[k] = 0;
     }
     this.log('centre détruit (le joueur reste en jeu)', id);
@@ -3176,13 +3151,11 @@ class RoomManager {
     if (zones.buildOf(game.builds, player.id, 'upgrade', id)) return fail('building'); // déjà en cours
     const u = zones.UPGRADES[id];
     this.#settle(eco, now);
-    const { gold = 0, workers = 0, ...stock } = u.cost; // (étape 344 : des ouvriers aussi — consommés)
-    if (eco.gold < gold) return fail('not_enough_gold');
+    const { workers = 0, ...stock } = u.cost; // (étape 344 : des ouvriers aussi — consommés)
     if (eco.workers < workers) return fail('not_enough_workers');
-    for (const [k, q] of Object.entries(stock)) if (eco.stock[k] < q) return fail('not_enough_resources');
-    eco.gold -= gold;
+    if (!RoomManager.#canPay(eco, stock)) return fail('not_enough_resources');
     eco.workers -= workers;
-    for (const [k, q] of Object.entries(stock)) eco.stock[k] = Math.round((eco.stock[k] - q) * 1000) / 1000;
+    RoomManager.#pay(eco, stock);
     const site = this.#startBuild(game, player.id, 'upgrade', id, `upgrade:${id}`, now); // payée tout de suite, appliquée à la fin
     if (zones.CENTER_LEVEL_UP[id]) site.hpGain = zones.centerMaxHp(zones.CENTER_LEVEL_UP[id]) - zones.centerMaxHp(eco.ccLevel); // évolution : le centre gagne ses PV en plus au fil de l'évolution (étape 134)
     if (this.instantBuilds) this.#buildStep(room, now);
@@ -3313,14 +3286,11 @@ class RoomManager {
     });
     if (!ok) return fail('bad_spot');
     this.#settle(eco, now);
-    const { gold = 0, ...stock } = cost;
-    if (eco.gold < gold) return fail('not_enough_gold');
-    for (const [k, q] of Object.entries(stock)) if (eco.stock[k] < q) return fail('not_enough_resources');
+    if (!RoomManager.#canPay(eco, cost)) return fail('not_enough_resources');
     if (eco.workers < zones.TOWER_WORKERS) return fail('not_enough_workers'); // (étape 146 : 15 ouvriers)
     const route = this.#convoyRoute(game, player.id, px, pz, zones.OBSTACLE_RADIUS.tower, zones.TOWER_WORKERS);
     if (!route) return fail('no_path');
-    eco.gold -= gold;
-    for (const [k, q] of Object.entries(stock)) eco.stock[k] = Math.round((eco.stock[k] - q) * 1000) / 1000;
+    RoomManager.#pay(eco, cost);
     eco.workers -= zones.TOWER_WORKERS;
     // Étape 146 : la tour est réservée (sans zone ni PV) ; les ouvriers partent du centre ; le chantier commence à leur arrivée
     const tower = { id: game.nextTowerId++, owner: player.id, x: px, z: pz, awaiting: true };
@@ -3357,9 +3327,8 @@ class RoomManager {
     });
     if (!ok) return fail('bad_spot');
     this.#settle(eco, now);
-    const { gold = 0 } = zones.CENTER_REBUILD_COST;
-    if (eco.gold < gold) return fail('not_enough_gold');
-    eco.gold -= gold;
+    if (!RoomManager.#canPay(eco, zones.CENTER_REBUILD_COST)) return fail('not_enough_resources'); // (étape 500 : 500 bois)
+    RoomManager.#pay(eco, zones.CENTER_REBUILD_COST);
     const b = this.#startBuild(game, player.id, 'center', player.id, 'center', now);
     b.x = px; b.z = pz;
     if (this.instantBuilds) this.#buildStep(room, now);
@@ -3393,15 +3362,12 @@ class RoomManager {
     });
     if (!ok) return fail('bad_spot');
     this.#settle(eco, now);
-    const { gold = 0, ...stock } = cost;
-    if (eco.gold < gold) return fail('not_enough_gold');
-    for (const [k, q] of Object.entries(stock)) if (eco.stock[k] < q) return fail('not_enough_resources');
+    if (!RoomManager.#canPay(eco, cost)) return fail('not_enough_resources');
     const nW = zones.barracksWorkers(owned); // (étape 146 : 10 ouvriers ; étape 213 : 5 pour la première)
     if (eco.workers < nW) return fail('not_enough_workers');
     const route = this.#convoyRoute(game, player.id, px, pz, zones.OBSTACLE_RADIUS.tower, nW);
     if (!route) return fail('no_path');
-    eco.gold -= gold;
-    for (const [k, q] of Object.entries(stock)) eco.stock[k] = Math.round((eco.stock[k] - q) * 1000) / 1000;
+    RoomManager.#pay(eco, cost);
     eco.workers -= nW;
     // Étape 146 : réservée (sans zone ni PV) ; les ouvriers partent du centre ; le chantier commence à leur arrivée
     const barracks = { id: game.nextTowerId++, owner: player.id, x: px, z: pz, type: 'barracks', awaiting: true, ...(dark && { dark: true }) };
@@ -3436,13 +3402,14 @@ class RoomManager {
     if (info.kind !== 'center' && info.kind !== 'tower' && !this.#inOwnZone(game, player.id, info.x, info.z, now)) return fail('out_of_zone'); // une tour est dans sa propre zone
     const missing = Math.max(0, Math.ceil(info.max - info.hp));
     if (missing <= 0) return fail('intact');
-    if (eco.gold < zones.REPAIR_GOLD_PER_HP) return fail('not_enough_gold');
+    this.#settle(eco, now);
+    if ((eco.stock.wood ?? 0) < zones.REPAIR_WOOD_PER_HP) return fail('not_enough_resources'); // (étape 500 : en bois)
     game.repairs[info.key] = { owner: player.id, left: missing, acc: 0 };
     this.#announceEconomy(room, now);
     return { ok: true };
   }
 
-  /** Annuler SA réparation en cours (l'or déjà dépensé n'est pas rendu, le reste n'est pas pris). */
+  /** Annuler SA réparation en cours (le bois déjà dépensé n'est pas rendu, le reste n'est pas pris). */
   cancelRepair(room, player, msg, now = Date.now()) {
     const eco = this.#economyOf(room, player, now);
     if (!eco) return fail(room.game?.pause ? 'paused' : 'bad_phase');
@@ -3471,13 +3438,14 @@ class RoomManager {
       if (whole <= 0) continue;
       rep.acc -= whole;
       const eco = game.economy[rep.owner];
-      const affordable = Math.floor(eco.gold / zones.REPAIR_GOLD_PER_HP);
+      this.#settle(eco, now); // (étape 500 : payée en bois — le stock à jour)
+      const affordable = Math.floor((eco.stock.wood ?? 0) / zones.REPAIR_WOOD_PER_HP);
       const heal = Math.min(whole, rep.left, Math.max(0, Math.floor(info.max - info.hp)), affordable);
       rep.left -= heal;
-      eco.gold -= heal * zones.REPAIR_GOLD_PER_HP; // payé au fur et à mesure
-      if (rep.left > 0 && info.hp + heal < info.max && eco.gold < zones.REPAIR_GOLD_PER_HP) { // plus d'or : la réparation s'arrête
+      eco.stock.wood = Math.round(((eco.stock.wood ?? 0) - heal * zones.REPAIR_WOOD_PER_HP) * 1000) / 1000; // payé au fur et à mesure
+      if (rep.left > 0 && info.hp + heal < info.max && eco.stock.wood < zones.REPAIR_WOOD_PER_HP) { // plus de bois : la réparation s'arrête
         delete game.repairs[key];
-        stopped.push({ key, owner: rep.owner, reason: 'gold', x: info.x, z: info.z });
+        stopped.push({ key, owner: rep.owner, reason: 'wood', x: info.x, z: info.z });
         changed = true;
       }
       if (heal > 0) {
@@ -3493,7 +3461,7 @@ class RoomManager {
       }
       if (game.repairs[key] && (rep.left <= 0 || info.hp + heal >= info.max)) { delete game.repairs[key]; changed = true; }
     }
-    if (stopped.length) this.#broadcastEvents(room, 'repair_stopped', stopped, now); // « Tu n'as plus assez d'or » au-dessus de l'élément
+    if (stopped.length) this.#broadcastEvents(room, 'repair_stopped', stopped, now); // « Tu n'as plus assez de bois » au-dessus de l'élément
     return changed;
   }
 
@@ -3539,11 +3507,8 @@ class RoomManager {
     const unit = zones.withCrystals(zones.recruitPrice(kind), t.dark ? zones.DARK_ARMY.soldierCrystals : 0);
     if (!zones.recruitPrice(kind) || !unit) return fail('not_available'); // (pas de soldats pour le géant, la tourelle, la mine, le messager)
     this.#settle(eco, now);
-    const { gold = 0, ...stock } = unit;
-    if (eco.gold < qty * gold) return fail('not_enough_gold');
-    for (const [k, q] of Object.entries(stock)) if (eco.stock[k] < qty * q) return fail('not_enough_resources');
-    eco.gold -= qty * gold;
-    for (const [k, q] of Object.entries(stock)) eco.stock[k] = Math.round((eco.stock[k] - qty * q) * 1000) / 1000;
+    if (!RoomManager.#canPay(eco, unit, qty)) return fail('not_enough_resources');
+    RoomManager.#pay(eco, unit, qty);
     const per = this.instantBuilds ? 0 : this.#bms(game, `soldier:${kind}`, player.id, now);
     let b = (game.builds ?? []).find((q) => q.kind === 'train' && q.at === t.id && q.armyKind === kind);
     if (b) { b.count += qty; b.total = (b.total ?? 0) + qty; }
@@ -3590,15 +3555,15 @@ class RoomManager {
     army.maxHp = (army.maxHp ?? 0) + n * uh; // PV max (pour la jauge)
   }
 
-  /** Achète `qty` ouvriers (1 par défaut), 10 or chacun. */
+  /** Achète `qty` ouvriers (1 par défaut), 10 bois chacun (étape 500 : avant, en or). */
   buyWorker(room, player, msg = {}, now = Date.now()) {
     const eco = this.#economyOf(room, player, now);
     if (!eco) return fail(room.game?.pause ? 'paused' : 'bad_phase');
     const qty = msg.qty ?? 1;
     if (!Number.isInteger(qty) || qty < 1 || qty > 1e6) return fail('bad_message');
-    if (eco.gold < qty * zones.WORKER_PRICE) return fail('not_enough_gold');
     this.#settle(eco, now);
-    eco.gold -= qty * zones.WORKER_PRICE;
+    if (!RoomManager.#canPay(eco, { wood: zones.WORKER_PRICE }, qty)) return fail('not_enough_resources');
+    RoomManager.#pay(eco, { wood: zones.WORKER_PRICE }, qty);
     eco.workers += qty;
     this.#announceEconomy(room, now);
     return { ok: true };
@@ -3699,7 +3664,7 @@ class RoomManager {
       for (const [k, q] of Object.entries(a.loot)) {
         const n = Math.floor(q);
         if (n <= 0) continue;
-        if (k === 'gold') eco.gold += n; else eco.stock[k] = Math.round(((eco.stock[k] ?? 0) + n) * 1000) / 1000;
+        eco.stock[k] = Math.round(((eco.stock[k] ?? 0) + n) * 1000) / 1000;
         got[k] = n;
       }
       delete a.loot;
@@ -3738,11 +3703,8 @@ class RoomManager {
     const tp = zones.armyPosAt(army, now);
     if (!this.#inOwnZone(room.game, player.id, tp.x, tp.z, now)) return fail('army_out_of_zone'); // dans sa zone d'influence, comme les recrues
     this.#settle(eco, now);
-    const { gold = 0, ...stock } = zones.TURRET_LEVEL_COST;
-    if (eco.gold < gold) return fail('not_enough_gold');
-    for (const [k, q] of Object.entries(stock)) if (eco.stock[k] < q) return fail('not_enough_resources');
-    eco.gold -= gold;
-    for (const [k, q] of Object.entries(stock)) eco.stock[k] = Math.round((eco.stock[k] - q) * 1000) / 1000;
+    if (!RoomManager.#canPay(eco, zones.TURRET_LEVEL_COST)) return fail('not_enough_resources');
+    RoomManager.#pay(eco, zones.TURRET_LEVEL_COST);
     // Étape 109 : comme un soldat recruté, chaque niveau passe par le minuteur de l'armée (temps « soldier:turret »), qui s'allonge
     const per = this.instantBuilds ? 0 : this.#bms(room.game, 'soldier:turret', player.id, now);
     if (queued) { queued.count += 1; queued.until += per; }
@@ -3774,16 +3736,13 @@ class RoomManager {
     const price = zones.withCrystals(zones.armyPrice(kind, owned), dark ? zones.darkArmyCrystals(kind) : 0); // (étape 272 : + des cristaux) — prix de la 1re à la 5e armée de ce type (saboteurs, troll : un seul à la fois)
     if (price === null) return fail(zones.armyMax(kind) === 1 ? 'unique_limit' : 'army_limit');
     this.#settle(eco, now);
-    const { gold: cost = 0, ...stock } = price;
-    if (eco.gold < cost) return fail('not_enough_gold');
-    for (const [k, q] of Object.entries(stock)) if (eco.stock[k] < q) return fail('not_enough_resources');
+    if (!RoomManager.#canPay(eco, price)) return fail('not_enough_resources');
     const centre = game.zones[player.id];
     if (!centre) return fail('bad_phase');
     if (zones.ARMY_TYPES[kind].center) { // (étape 285 : le messager — au centre de commandement, pas dans une caserne)
       if (dark) return fail('bad_message');
       if (!this.#armySpotFor(game, player.id, now)) return fail('no_room');
-      eco.gold -= cost;
-      for (const [k, q] of Object.entries(stock)) eco.stock[k] = Math.round((eco.stock[k] - q) * 1000) / 1000;
+      RoomManager.#pay(eco, price);
       const end = Math.max(now, ...(game.builds ?? []).filter((b) => b.owner === player.id && b.kind === 'army' && b.at === undefined && !b.pool).map((b) => b.until));
       this.#startBuild(game, player.id, 'army', kind, `army:${kind}`, end);
       if (this.instantBuilds) this.#buildStep(room, now);
@@ -3801,8 +3760,7 @@ class RoomManager {
     const want = msg.barracks !== undefined ? readyB.find((t) => t.id === msg.barracks) : [...readyB].sort((p, q) => queueAt(p) - queueAt(q))[0]; // (sans choix : la moins chargée)
     if (!want) return fail(mineB.length ? 'barracks_building' : 'no_barracks');
     if (!this.#armySpotFor(game, player.id, now, want.id)) return fail('no_room');
-    eco.gold -= cost;
-    for (const [k, q] of Object.entries(stock)) eco.stock[k] = Math.round((eco.stock[k] - q) * 1000) / 1000;
+    RoomManager.#pay(eco, price);
     const after = Math.max(now, ...(game.builds ?? []).filter((b) => b.owner === player.id && b.kind === 'army' && b.at === want.id && b.ref === kind).map((b) => b.until)); // (la file de ce type, dans cette caserne)
     const built = this.#startBuild(game, player.id, 'army', kind, `army:${kind}`, after);
     built.at = want.id;

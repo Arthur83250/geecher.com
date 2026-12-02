@@ -11,7 +11,7 @@ import { panelHeader } from './panel-toggle.js';
 
 const LEVELS = [1, 2, 3, 4, 5];
 const LOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="currentColor"/><path d="M8.2 10.5V8a3.8 3.8 0 017.6 0v2.5" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>';
-const costName = (k) => (k === 'gold' ? 'or' : k === 'workers' ? 'ouvriers' : STOCK_NAMES[k]); // (étape 344 : des ouvriers aussi)
+const costName = (k) => (k === 'workers' ? 'ouvriers' : STOCK_NAMES[k]); // (étape 344 : des ouvriers aussi ; étape 500 : plus d'or)
 const fmtLeft = (ms) => { const t = Math.max(0, Math.ceil(ms / 1000)); return t < 60 ? `${t} s` : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 const fmt = (n) => Math.floor(n).toLocaleString('fr-FR');
 
@@ -132,7 +132,7 @@ export function createUpgradesPanel({ parent, onUpgrade }) {
   }
 
   return {
-    /** eco : mon économie ; have : { gold, wood, coal, … } (valeurs actuelles) ; canAct : je peux agir. */
+    /** eco : mon économie ; have : { workers, wood, coal, … } (valeurs actuelles) ; canAct : je peux agir. */
     update(eco, have, canAct, pending = [], nowMs = Date.now()) { // pending : mes améliorations en construction (étape 106)
       last = { eco, have, canAct, pending, nowMs };
       el.classList.toggle('is-disabled', !canAct);

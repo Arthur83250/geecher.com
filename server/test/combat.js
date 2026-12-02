@@ -45,7 +45,7 @@ function near(x, z, d) {
   };
   for (const p of [pa, pb, pc]) {
     const e = game.economy[p.id];
-    e.gold = 1e6;
+    e.stock.wood = 1e6;
     e.zone = { radius: 1000, at: t, from: 1000, target: null, index: null }; // toute la carte : on peut exploiter partout
   }
   manager.combat(room, t); // démarre l'horloge du combat
@@ -63,7 +63,7 @@ function near(x, z, d) {
 
   await step('améliorations : centre niveau 2 puis 3, « Renforcer » double les PV des bâtiments (actuels et futurs)', () => {
     const e = game.economy[pa.id];
-    Object.assign(e, { gold: 1000, workers: Math.max(e.workers, 20), at: t, stock: { ...e.stock, wood: 1000, coal: 1000 } }); // (étape 344 : le niveau 1 demande des ouvriers)
+    Object.assign(e, { workers: Math.max(e.workers, 20), at: t, stock: { ...e.stock, wood: 1000, coal: 1000 } }); // (étape 344 : le niveau 1 demande des ouvriers)
     e.rates.wood = 0;
     assert.equal(manager.upgrade(room, pa, { id: 'reinforce' }, t).code, 'not_available', 'il faut le niveau 2');
     assert.equal(manager.upgrade(room, pa, { id: 'cc3' }, t).code, 'not_available');
@@ -74,7 +74,6 @@ function near(x, z, d) {
     assert.equal(e.ccLevel, 2);
     assert.equal(game.hp.centers[pa.id], zones.centerMaxHp(1) / 2 + zones.centerMaxHp(2) - zones.centerMaxHp(1), 'centre niveau 1 ⭐ : les PV gagnés pendant l\'évolution s\'ajoutent (les dégâts restent)');
     game.hp.centers[pa.id] = zones.centerMaxHp(2);
-    assert.equal(e.gold, 1000, "pas d'or");
     assert.equal(e.stock.wood, 900, '100 bois');
     assert.equal(manager.upgrade(room, pa, { id: 'cc2' }, t).code, 'not_available', 'déjà fait');
     const before = game.hp.exploits[forest];
@@ -96,8 +95,8 @@ function near(x, z, d) {
     game.armies = game.armies.filter((q) => q !== ar);
     e.stock.wood = 1000; e.stock.coal = 149;
     assert.equal(manager.upgrade(room, pa, { id: 'cc3' }, t).code, 'not_enough_resources', 'il faut 150 charbon (étape 157)');
-    e.stock.coal = 150; e.stock.wood = 150; e.gold = 0;
-    assert.ok(manager.upgrade(room, pa, { id: 'cc3' }, t).ok, 'sans or');
+    e.stock.coal = 150; e.stock.wood = 150;
+    assert.ok(manager.upgrade(room, pa, { id: 'cc3' }, t).ok);
     assert.equal(e.ccLevel, 3);
     assert.equal(e.stock.wood, 0, '200 bois');
     assert.equal(e.stock.coal, 0, '100 charbon');
@@ -105,42 +104,42 @@ function near(x, z, d) {
     assert.equal(last(c, 'economy').economy[pa.id].ccLevel, 3, 'annoncé à tous (asset du centre)');
   });
 
-  await step('réparer : niveau 2 requis, 1 PV = 1 or payé au fur et à mesure, 10 PV/s, une seule réparation à la fois, dans la zone', () => {
+  await step('réparer : niveau 2 requis, 1 PV = 1 bois payé au fur et à mesure, 10 PV/s, une seule réparation à la fois, dans la zone', () => {
     const eb = game.economy[pb.id];
     assert.equal(manager.repair(room, pb, { target: { kind: 'center' } }, t).code, 'not_available', 'il faut le niveau 2');
     const ea = game.economy[pa.id];
     assert.equal(manager.repair(room, pa, { target: { kind: 'center' } }, t).code, 'intact');
-    // Forêt renforcée (200 PV) à 100 PV : 100 or au total, payés pendant la réparation
+    // Forêt renforcée (200 PV) à 100 PV : 100 bois au total, payés pendant la réparation
     game.hp.exploits[forest] = 100;
-    Object.assign(ea, { at: t, gold: 0 });
-    assert.equal(manager.repair(room, pa, { target: { kind: 'exploit', index: forest } }, t).code, 'not_enough_gold');
-    ea.gold = 1000;
+    Object.assign(ea, { at: t, stock: { ...ea.stock, wood: 0 }});
+    assert.equal(manager.repair(room, pa, { target: { kind: 'exploit', index: forest } }, t).code, 'not_enough_resources');
+    ea.stock.wood = 1000; ea.rates.wood = 0; // (étape 500 : la réparation se paye en bois — production figée)
     assert.ok(manager.repair(room, pa, { target: { kind: 'exploit', index: forest } }, t).ok);
-    assert.equal(ea.gold, 1000, 'rien n\'est payé d\'avance');
+    assert.equal(ea.stock.wood, 1000, 'rien n\'est payé d\'avance');
     assert.equal(manager.repair(room, pa, { target: { kind: 'exploit', index: forest } }, t).code, 'already_repairing');
     assert.equal(manager.repair(room, pa, { target: { kind: 'center' } }, t).code, 'already_repairing', 'une seule réparation à la fois');
     assert.ok(last(a, 'economy').repairs, 'réparations annoncées');
     run(5);
     assert.equal(game.hp.exploits[forest], 150, '10 PV / s');
-    assert.equal(ea.gold, 950, '1 or par PV');
+    assert.equal(ea.stock.wood, 950, '1 bois par PV');
     run(6);
     assert.equal(game.hp.exploits[forest], 200, 'jamais au-delà du maximum');
-    assert.equal(ea.gold, 900);
+    assert.equal(ea.stock.wood, 900);
     assert.equal(Object.keys(game.repairs).length, 0, 'terminée');
-    // Plus assez d'or : la réparation s'arrête, et le joueur est prévenu
+    // Plus assez de bois : la réparation s'arrête, et le joueur est prévenu
     game.hp.centers[pa.id] = 900;
-    ea.gold = 25;
+    ea.stock.wood = 25;
     assert.ok(manager.repair(room, pa, { target: { kind: 'center' } }, t).ok);
     run(4);
-    assert.equal(game.hp.centers[pa.id], 925, 'autant de PV que d\'or');
-    assert.equal(ea.gold, 0);
+    assert.equal(game.hp.centers[pa.id], 925, 'autant de PV que de bois');
+    assert.equal(ea.stock.wood, 0);
     assert.equal(Object.keys(game.repairs).length, 0, 'arrêtée');
     const stop = last(a, 'repair_stopped');
     assert.equal(stop?.events[0].owner, pa.id);
-    assert.equal(stop.events[0].reason, 'gold');
+    assert.equal(stop.events[0].reason, 'wood');
     game.hp.centers[pa.id] = 1500;
     // Étape 145 : l'infanterie (comme les tireurs et les saboteurs) ne se répare plus
-    ea.gold = 1000;
+    ea.stock.wood = 1000;
     assert.ok(manager.buildArmy(room, pa, t).ok);
     const inf = game.armies.at(-1);
     Object.assign(inf, { path: null, at: t, men: 4, hp: 150, maxHp: 250 });
@@ -150,11 +149,11 @@ function near(x, z, d) {
     const near0 = near(game.zones[pa.id][0], game.zones[pa.id][1], 12);
     const q = { id: 9400, owner: pa.id, kind: 'turret', level: 1, men: 1, x: near0[0], z: near0[1], hp: 150, maxHp: 2500, path: null, at: t, speed: 0.75 };
     game.armies.push(q);
-    ea.gold = 1000;
+    ea.stock.wood = 1000;
     assert.ok(manager.repair(room, pa, { target: { kind: 'army', id: q.id } }, t).ok);
     run(2);
     assert.equal(q.hp, 170);
-    assert.equal(ea.gold, 980);
+    assert.equal(ea.stock.wood, 980);
     const zone = ea.zone;
     ea.zone = { ...zone, radius: 0.1, from: 0.1, at: t };
     const bk = game.towers.find((x) => x.owner === pa.id && zones.isBarracks(x));
@@ -173,10 +172,11 @@ function near(x, z, d) {
 
   await step('pause : n\'importe quel joueur la met, pour tous ; seuls l\'hôte ou ce joueur relancent ; rien ne bouge pendant la pause', () => {
     const eb = game.economy[pb.id];
-    const saved = { gold: eb.gold, wood: eb.stock.wood, rate: eb.rates.wood };
-    Object.assign(eb, { at: t, gold: 1000, stock: { ...eb.stock, wood: 0 } });
+    const saved = { wood: eb.stock.wood, rate: eb.rates.wood };
+    Object.assign(eb, { at: t, stock: { ...eb.stock, wood: 1000 } });
     eb.rates.wood = 2;
     assert.ok(manager.buildArmy(room, pb, t).ok);
+    const w1 = eb.stock.wood; // (étape 500 : l'armée payée en bois)
     const q = game.armies.at(-1);
     const goal = near(q.x, q.z, 20);
     assert.ok(manager.moveArmy(room, pb, { id: q.id, x: goal[0], z: goal[1] }, t).ok);
@@ -187,28 +187,28 @@ function near(x, z, d) {
     assert.equal(last(a, 'paused').by, pb.id, 'annoncée à tous');
     assert.equal(manager.pause(room, pc, t).code, 'paused', 'déjà en pause');
     assert.equal(manager.buildArmy(room, pc, t).code, 'paused', 'plus aucune action');
-    assert.equal(manager.sell(room, pb, { resource: 'gold', qty: 1 }, t).code, 'paused');
+    assert.equal(manager.buyWorker(room, pb, { qty: 1 }, t).code, 'paused');
     run(30); // 30 s de pause
     assert.equal(manager.resume(room, pc, t).code, 'not_allowed', 'ni l\'hôte ni celui qui a mis la pause');
     assert.ok(manager.resume(room, pb, t).ok, 'celui qui a mis la pause relance');
     assert.ok(last(c, 'resumed'));
     const after = zones.armyPosAt(q, t);
     assert.ok(Math.hypot(after.x - before.x, after.z - before.z) < 0.01, 'l\'armée reprend là où elle était');
-    assert.ok(manager.sell(room, pb, { resource: 'wood', qty: 4 }, t).ok, '4 bois : 2 s de production seulement');
-    assert.equal(manager.sell(room, pb, { resource: 'wood', qty: 1 }, t).code, 'not_enough_resources', 'rien produit pendant la pause');
+    assert.ok(manager.buyWorker(room, pb, { qty: 1 }, t).ok); // (le stock encaissé ; un ouvrier : 10 bois)
+    assert.ok(Math.abs(eb.stock.wood - (w1 + 4 - 10)) < 1e-6, `4 bois : 2 s de production seulement, rien pendant la pause (${eb.stock.wood - w1 + 10})`);
     // L'hôte, maître absolu, relance une pause mise par un autre
     assert.ok(manager.pause(room, pc, t).ok);
     assert.ok(manager.resume(room, pa, t).ok);
     assert.equal(manager.resume(room, pa, t).code, 'not_paused');
     game.armies = game.armies.filter((x) => x !== q);
-    Object.assign(eb, { at: t, gold: saved.gold, stock: { ...eb.stock, wood: saved.wood } });
+    Object.assign(eb, { at: t, stock: { ...eb.stock, wood: saved.wood } });
     eb.rates.wood = saved.rate;
     void t0;
   });
 
   await step('tireurs (centre niveau 3) : à distance, une salve toutes les 2 s (5 dégâts par tireur), pas de tir ni de riposte au corps à corps ; portée × 2', () => {
     const ea = game.economy[pa.id], eb = game.economy[pb.id];
-    ea.gold = 1e6; eb.gold = 1e6;
+    ea.stock.wood = 1e6; eb.stock.wood = 1e6;
     Object.assign(ea, { at: t, stock: { ...ea.stock, coal: 1e4, oil: 1e4 } }); // (tireurs : or, charbon et pétrole)
     assert.equal(manager.buildArmy(room, pb, t, { kind: 'archer' }).code, 'not_available', 'il faut le centre niveau 3');
     assert.ok(manager.buildArmy(room, pa, t, { kind: 'archer' }).ok);
@@ -271,16 +271,16 @@ function near(x, z, d) {
 
   await step('attaque automatique : les tireurs tirent sur l\'ennemi qui passe dans leur zone ; l\'infanterie frappe l\'ennemi à sa portée (corps à corps) ; personne ne se déplace seul', () => {
     const ea = game.economy[pa.id], eb = game.economy[pb.id];
-    ea.gold = 1e6; eb.gold = 1e6;
-    assert.deepEqual(zones.armyPrice('archer', 0), { gold: 75, oil: 25 }, 'tireurs : or et pétrole (étape 157 : plus de charbon)');
+    ea.stock.wood = 1e6; eb.stock.wood = 1e6;
+    assert.deepEqual(zones.armyPrice('archer', 0), { wood: 75, oil: 25 }, 'tireurs : bois et pétrole (étape 157 : plus de charbon)');
     assert.equal(zones.armyPrice('archer', 2), null, 'étape 277 : 2 au plus');
-    assert.deepEqual([0, 1, 2].map((i) => zones.armyPrice('saboteur', i)), [{ gold: 30, coal: 10 }, { gold: 100, coal: 50 }, null], 'saboteurs : prix progressif (étape 157 ; étape 277 : 2 au plus)');
+    assert.deepEqual([0, 1, 2].map((i) => zones.armyPrice('saboteur', i)), [{ wood: 30, coal: 10 }, { wood: 100, coal: 50 }, null], 'saboteurs : prix progressif (étape 157 ; étape 277 : 2 au plus)');
     assert.equal(zones.armyPrice('archer', 3), null, '3 armées de tireurs au plus (étape 132)');
     Object.assign(ea, { at: t, stock: { ...ea.stock, coal: 1e4, oil: 1e4 } });
     const owned = game.armies.filter((x) => x.owner === pa.id && x.kind === 'archer').length; // (prix par type d'armée)
-    const g0 = ea.gold;
+    const g0 = ea.stock.wood;
     assert.ok(manager.buildArmy(room, pa, t, { kind: 'archer' }).ok);
-    assert.equal(g0 - ea.gold, zones.armyCost(owned, 'archer'));
+    assert.equal(g0 - ea.stock.wood, zones.armyCost(owned, 'archer'));
     const archer = game.armies.at(-1);
     const c = game.zones[pa.id];
     const spot = near(c[0], c[1], 45);
@@ -362,16 +362,16 @@ function near(x, z, d) {
   await step('annuler une réparation en cours', () => {
     const ea = game.economy[pa.id];
     game.hp.centers[pa.id] = 500;
-    ea.gold = 1000;
+    ea.stock.wood = 1000;
     assert.equal(manager.cancelRepair(room, pa, { target: { kind: 'center' } }, t).code, 'not_repairing');
     assert.ok(manager.repair(room, pa, { target: { kind: 'center' } }, t).ok);
     run(1);
     assert.equal(manager.cancelRepair(room, pb, { target: { kind: 'center' } }, t).code, 'not_repairing', 'seulement la sienne');
     assert.ok(manager.cancelRepair(room, pa, { target: { kind: 'center' } }, t).ok);
-    const hp = game.hp.centers[pa.id], gold = ea.gold;
+    const hp = game.hp.centers[pa.id], wood = ea.stock.wood;
     run(2);
     assert.equal(game.hp.centers[pa.id], hp, 'plus de réparation');
-    assert.equal(ea.gold, gold, 'plus d\'or dépensé');
+    assert.equal(ea.stock.wood, wood, 'plus de bois dépensé');
     game.hp.centers[pa.id] = 1500;
   });
 
@@ -382,9 +382,9 @@ function near(x, z, d) {
     for (const [k, e] of Object.entries(game.economy)) if (k !== pa.id) e.zone = { radius: 28, at: t, from: 28, target: null, index: null }; // (zones des autres : normales)
     const R0 = 18; // (petite zone de centre, pour tester l'influence des tours)
     ea.zone = { radius: R0, at: t, from: R0, target: null, index: null };
-    Object.assign(ea, { at: t, gold: 10000, workers: 1e4, stock: { ...ea.stock, wood: 10000, coal: 10000 } }); // (étape 146 : des ouvriers aussi)
+    Object.assign(ea, { at: t, workers: 1e4, stock: { ...ea.stock, wood: 10000, coal: 10000 } }); // (étape 146 : des ouvriers aussi)
     for (const k of Object.keys(ea.rates)) ea.rates[k] = 0;
-    eb.gold = 1e6;
+    eb.stock.wood = 1e6;
     assert.equal(manager.buildTower(room, pb, { x: game.zones[pb.id][0] + 10, z: game.zones[pb.id][1] }, t).code, 'not_available', 'il faut le centre niveau 3');
     /** Pose une tour à `d` m de (x, z) : essaie plusieurs directions. Renvoie la tour, ou le code d'erreur. */
     const place = (x, z, d, away = null) => { // away : on essaie d'abord les directions qui s'éloignent de ce point
@@ -401,8 +401,7 @@ function near(x, z, d) {
     assert.ok(['bad_spot', 'enemy_zone'].includes(place(c[0], c[1], 120)), 'hors de toute zone d\'influence : refusé');
     const t1 = place(c[0], c[1], 14.5); // (étape 368 : hors de la zone réservée du centre — 9,7 m)
     assert.ok(t1 && t1.id, 'dans la zone du centre');
-    assert.equal(ea.gold, 10000 - zones.TOWER_COST.gold, `prix fixe (étape 120) : ${zones.TOWER_COST.gold} or`);
-    assert.equal(ea.stock.wood, 10000 - 250, '+ 250 bois');
+    assert.equal(ea.stock.wood, 10000 - zones.TOWER_COST.wood, `prix fixe (étape 120) : ${zones.TOWER_COST.wood} bois`);
     assert.equal(ea.stock.coal, 10000, 'sans charbon');
     assert.equal(game.hp.towers[t1.id], 1000);
     assert.ok(last(b, 'economy').towers.some((q) => q.id === t1.id), 'annoncée à tous');
@@ -410,7 +409,7 @@ function near(x, z, d) {
     const t2 = place(t1.x, t1.z, 23, c);
     assert.ok(t2 && t2.id, 'posée dans la zone de la première tour');
     assert.ok(Math.hypot(t2.x - c[0], t2.z - c[1]) > R0 + 10, 'hors de la zone du centre');
-    assert.equal(ea.gold, 10000 - 2 * zones.TOWER_COST.gold, '2e tour : même prix');
+    assert.equal(ea.stock.wood, 10000 - 2 * zones.TOWER_COST.wood, '2e tour : même prix');
     // L'influence s'étend : recruter près de la 2e tour, pas au-delà
     assert.ok(manager.buildArmy(room, pa, t).ok);
     const q = game.armies.at(-1);
@@ -476,26 +475,26 @@ function near(x, z, d) {
     assert.ok(last(a, 'destroyed').events.some((e) => e.kind === 'tower'));
     game.armies = game.armies.filter((x) => x !== foe);
     // Autant de tours qu'on veut (étape 120), toutes au même prix
-    Object.assign(ea, { at: t, gold: 1e6, stock: { ...ea.stock, wood: 1e6, coal: 1e6 } });
+    Object.assign(ea, { at: t, stock: { ...ea.stock, wood: 1e6, coal: 1e6 } });
     const mine = () => game.towers.filter((x) => x.owner === pa.id && !zones.isBarracks(x)); // (sans la caserne)
-    const g0 = ea.gold;
+    const g0 = ea.stock.wood;
     for (const d of [10, 16, 22, 28, 34, 40, 46]) place(t1.x, t1.z, d);
     assert.ok(mine().length >= 6, `plus de 5 tours : ${mine().length}`);
-    assert.equal(g0 - ea.gold, zones.TOWER_COST.gold * (mine().length - 1), `chacune ${zones.TOWER_COST.gold} or`);
+    assert.equal(g0 - ea.stock.wood, zones.TOWER_COST.wood * (mine().length - 1), `chacune ${zones.TOWER_COST.wood} bois`);
     for (const [k, z] of Object.entries(save)) game.economy[k].zone = z;
     game.towers = game.towers.filter((x) => zones.isBarracks(x)); game.hp.towers = Object.fromEntries(game.towers.map((x) => [x.id, zones.barracksMaxHp(game.economy[x.owner])])); // (on garde les casernes)
   });
 
   await step('types d\'armées indépendants (3 de chaque, prix séparés) ; centre niveau 4 ; tourelle mobile (boulet toutes les 5 s à l\'arrêt, 10 dégâts par niveau, portée, blindage)', () => {
     const ea = game.economy[pa.id], eb = game.economy[pb.id];
-    Object.assign(ea, { at: t, gold: 1e6, stock: { ...ea.stock, wood: 1e4, coal: 1e4, oil: 1e4 } });
+    Object.assign(ea, { at: t, stock: { ...ea.stock, wood: 1e4, coal: 1e4, oil: 1e4 } });
     for (const k of Object.keys(ea.rates)) ea.rates[k] = 0;
     const kept = game.armies;
     game.armies = game.armies.filter((q) => q.owner !== pa.id);
     for (let k = 0; k < zones.ARMY_MAX; k++) assert.ok(manager.buildArmy(room, pa, t).ok);
-    const g0 = ea.gold;
+    const g0 = ea.stock.wood;
     assert.ok(manager.buildArmy(room, pa, t, { kind: 'archer' }).ok);
-    assert.equal(g0 - ea.gold, 75, '3 infanteries : le premier tireur coûte toujours 75 or');
+    assert.equal(g0 - ea.stock.wood, 75, '3 infanteries : le premier tireur coûte toujours 75 bois');
     assert.equal(manager.buildArmy(room, pa, t).code, 'army_limit', '3 infanteries au plus (étape 132)');
     assert.ok(manager.buildArmy(room, pa, t, { kind: 'archer' }).ok, 'mais encore des tireurs');
     assert.equal(manager.buildArmy(room, pa, t, { kind: 'turret' }).code, 'not_available', 'tourelle mobile : centre niveau 4');
@@ -512,20 +511,20 @@ function near(x, z, d) {
     // Tourelle mobile : 450 or + 250 charbon + 150 pétrole, 1500 PV, 2 fois plus lente, pas de recrues
     const others = game.armies;
     game.armies = [];
-    const before = { g: ea.gold, c: ea.stock.coal, o: ea.stock.oil };
+    const before = { g: ea.stock.wood, c: ea.stock.coal, o: ea.stock.oil };
     assert.ok(manager.buildArmy(room, pa, t, { kind: 'turret' }).ok);
     const tur = game.armies.at(-1);
-    assert.deepEqual([before.g - ea.gold, before.c - ea.stock.coal, before.o - ea.stock.oil], [500, 0, 100], 'étape 157 : 500 or + 100 pétrole');
+    assert.deepEqual([before.g - ea.stock.wood, before.c - ea.stock.coal, before.o - ea.stock.oil], [500, 0, 100], '500 bois + 100 pétrole');
     assert.equal(tur.hp, zones.ARMY_TYPES.turret.hp, '1500 PV (étape 230)'); assert.equal(tur.level, 1);
     assert.equal(tur.speed, zones.ARMY_SPEED * zones.ARMY_TYPES.turret.speedFactor * ((ea.armySpeedMult ?? 1) > 1 ? zones.ARMY_SPEED_BOOST.turret : 1), 'plus lente que l\'infanterie (étape 468 : × 1,5 avec l\'amélioration)');
     assert.equal(manager.recruit(room, pa, { id: tur.id, qty: 1 }, t).code, 'not_available');
-    assert.deepEqual(zones.armyPrice('turret', 1), { gold: 800, oil: 250 });
+    assert.deepEqual(zones.armyPrice('turret', 1), { wood: 800, oil: 250 });
     assert.equal(zones.armyPrice('turret', 2), null, '2 tourelles au plus (étape 277)');
     // Elle tire à l'arrêt sur l'armée ennemie à sa portée (30 m) : 30 dégâts, puis une salve toutes les 3 s
     const c = game.zones[pa.id];
     const sp = near(c[0], c[1], 14);
     Object.assign(tur, { x: sp[0], z: sp[1], path: null, at: t });
-    eb.gold = 1e6;
+    eb.stock.wood = 1e6;
     assert.ok(manager.buildArmy(room, pb, t).ok);
     const foe = game.armies.at(-1);
     const fp = near(sp[0], sp[1], 22);
@@ -546,9 +545,9 @@ function near(x, z, d) {
     assert.equal(foe.hp, 1940, 'en marche : pas de tir');
     Object.assign(tur, { x: sp[0], z: sp[1], path: null, at: t });
     // Un niveau de plus : 60 or + 30 charbon + 10 pétrole ; 45 dégâts
-    const g1 = ea.gold;
+    const g1 = ea.stock.wood;
     assert.ok(manager.turretLevel(room, pa, { id: tur.id }, t).ok);
-    assert.equal(tur.level, 2); assert.equal(g1 - ea.gold, zones.TURRET_LEVEL_COST.gold);
+    assert.equal(tur.level, 2); assert.equal(g1 - ea.stock.wood, zones.TURRET_LEVEL_COST.wood);
     assert.equal(manager.turretLevel(room, pb, { id: tur.id }, t).code, 'bad_target', 'seulement SA tourelle');
     tur.level = zones.TURRET_MAX_LEVEL;
     assert.equal(manager.turretLevel(room, pa, { id: tur.id }, t).code, 'not_available', 'niveau 30 au plus');
@@ -562,7 +561,7 @@ function near(x, z, d) {
     assert.equal(zones.armyRange(tur, ea), 30 + zones.TURRET_RANGE_UP, `portée : 30 → ${30 + zones.TURRET_RANGE_UP} m`);
     assert.equal(manager.upgrade(room, pa, { id: 'turretArmor' }, t).code, 'bad_message', 'plus de blindage de la tourelle');
     game.armies = others;
-    ea.gold = 1e6; eb.gold = 1e6;
+    ea.stock.wood = 1e6; eb.stock.wood = 1e6;
   });
 
   await step('armées : jamais les unes sur les autres (même destination : la dernière se décale, sans détour)', () => {
@@ -590,13 +589,13 @@ function near(x, z, d) {
 
   await step('saboteurs (niveau 2) : 3 armées au plus (étape 132), 15 PV, 3 fois plus rapides ; sabotage : exploitations ennemies bloquées 30 s, recharge 1 min 30', () => {
     const ea = game.economy[pa.id], eb = game.economy[pb.id];
-    Object.assign(ea, { at: t, gold: 1e6, stock: { ...ea.stock, wood: 1e4, coal: 1e4, oil: 1e4 } });
+    Object.assign(ea, { at: t, stock: { ...ea.stock, wood: 1e4, coal: 1e4, oil: 1e4 } });
     const kept = game.armies;
     game.armies = [];
-    const g0 = ea.gold, c0 = ea.stock.coal;
+    const g0 = ea.stock.wood, c0 = ea.stock.coal;
     assert.ok(manager.buildArmy(room, pa, t, { kind: 'saboteur' }).ok);
     const sab = game.armies.at(-1);
-    assert.equal(g0 - ea.gold, 30); assert.equal(c0 - ea.stock.coal, 10);
+    assert.equal(g0 - ea.stock.wood, 30); assert.equal(c0 - ea.stock.coal, 10);
     assert.equal(sab.hp, 15); assert.equal(sab.men, 1);
     assert.equal(sab.speed, zones.ARMY_SPEED * 3 * ((ea.armySpeedMult ?? 1) > 1 ? zones.ARMY_SPEED_BOOST.saboteur : 1), '3 fois l\'infanterie (étape 468 : × 1,8 avec l\'amélioration)');
     for (let k = 0; k < 1; k++) assert.ok(manager.buildArmy(room, pa, t, { kind: 'saboteur' }).ok, 'jusqu\'à 3 armées de saboteurs (étape 132)');
@@ -607,11 +606,11 @@ function near(x, z, d) {
     assert.ok(manager.recruit(room, pa, { id: sab.id, qty: 99 }, t).ok, 'jusqu\'à 100');
     assert.equal(sab.men, 100);
     assert.equal(manager.recruit(room, pa, { id: sab.id, qty: 1 }, t).code, 'army_full', 'armée complète');
-    Object.assign(sab, { men: 1, hp: 15, maxHp: 15 }); Object.assign(ea, { gold: 1e6, stock: { ...ea.stock, coal: 1e4 } });
-    const g0b = ea.gold, c0b = ea.stock.coal;
+    Object.assign(sab, { men: 1, hp: 15, maxHp: 15 }); Object.assign(ea, { stock: { ...ea.stock, coal: 1e4 } });
+    const g0b = ea.stock.wood, c0b = ea.stock.coal;
     assert.ok(manager.recruit(room, pa, { id: sab.id, qty: 2 }, t).ok);
     assert.equal(sab.hp, 45); assert.equal(sab.men, 3);
-    assert.equal(g0b - ea.gold, 60, '+ 30 or par saboteur'); assert.equal(c0b - ea.stock.coal, 20, '+ 10 charbon');
+    assert.equal(g0b - ea.stock.wood, 60, '+ 30 bois par saboteur'); assert.equal(c0b - ea.stock.coal, 20, '+ 10 charbon');
     void g0; void c0;
     game.armies = []; // détruit : on peut en reconstruire un
     assert.ok(manager.buildArmy(room, pa, t, { kind: 'saboteur' }).ok, 'reconstruit après sa destruction');
@@ -621,12 +620,12 @@ function near(x, z, d) {
     assert.equal(zones.UPGRADES.sabotage, undefined, 'plus d\'amélioration « Sabotage »');
     assert.equal(zones.ARMY_TYPES.saboteur.name, 'Pilleurs');
     game.armies = kept;
-    ea.gold = 1e6; eb.gold = 1e6;
+    ea.stock.wood = 1e6; eb.stock.wood = 1e6;
   });
 
   await step('mines explosives : posées dans sa zone sur un endroit libre (250 or + 100 pétrole, 10 au plus), invisibles des autres, explosent sur une armée ennemie', () => {
     const ea = game.economy[pa.id], eb = game.economy[pb.id];
-    Object.assign(ea, { at: t, gold: 1e5, stock: { ...ea.stock, wood: 1e4, coal: 1e4, oil: 1e4 } });
+    Object.assign(ea, { at: t, stock: { ...ea.stock, wood: 1e4, coal: 1e4, oil: 1e4 } });
     for (const k of Object.keys(ea.rates)) ea.rates[k] = 0;
     ea.zone = { radius: zones.ZONE_BASE_RADIUS, at: t, from: zones.ZONE_BASE_RADIUS, target: null, index: null };
     const c = game.zones[pa.id];
@@ -667,7 +666,7 @@ function near(x, z, d) {
     game.armies = [friend];
     run(1);
     assert.equal(game.mines.length, 1, 'pas pour son propriétaire');
-    eb.gold = 1e6;
+    eb.stock.wood = 1e6;
     assert.ok(manager.buildArmy(room, pb, t).ok);
     const foe = game.armies.at(-1);
     Object.assign(foe, { x: mine.x - 25, z: mine.z, path: [[mine.x + 25, mine.z]], at: t, men: 40, hp: 2000, maxHp: 2000, target: null });
@@ -693,12 +692,12 @@ function near(x, z, d) {
     assert.ok(last(b, 'destroyed').events.some((e) => e.kind === 'mine_destroyed'));
     friend.x = mine.x + 40;
     game.armies = others;
-    ea.gold = 1e6; eb.gold = 1e6;
+    ea.stock.wood = 1e6; eb.stock.wood = 1e6;
   });
 
   await step('uranium (centrale : 50 ouvriers, 350 bois, 250 charbon, 100 pétrole, 1000 PV) ; centre niveau 5 ; troll irradié (1 à la fois, 2000 PV, n\'attaque pas, -10 PV/s autour de lui) ; attaque automatique des bâtiments ; mine : dégâts de zone', () => {
     const ea = game.economy[pa.id], eb = game.economy[pb.id];
-    Object.assign(ea, { at: t, gold: 1e6, workers: 50, stock: { wood: 1e4, coal: 1e4, oil: 1e4, uranium: 0, crystal: 0 } });
+    Object.assign(ea, { at: t, workers: 50, stock: { wood: 1e4, coal: 1e4, oil: 1e4, uranium: 0, crystal: 0 } });
     for (const k of Object.keys(ea.rates)) ea.rates[k] = 0;
     const zoneSave = ea.zone;
     ea.zone = { radius: 1000, at: t, from: 1000, target: null, index: null };
@@ -725,11 +724,11 @@ function near(x, z, d) {
     assert.equal(manager.buildArmy(room, pb, t, { kind: 'troll' }).code, 'not_available');
     const kept = game.armies;
     game.armies = [];
-    const g0 = ea.gold, w0 = ea.stock.wood;
+    const g0 = ea.stock.wood, w0 = ea.stock.wood;
     assert.ok(manager.buildArmy(room, pa, t, { kind: 'troll' }).ok);
     const troll = game.armies.at(-1);
-    assert.equal(g0 - ea.gold, 2000, '2000 or');
-    assert.equal(w0 - ea.stock.wood, 0, 'pas de bois');
+    assert.equal(g0 - ea.stock.wood, 2000, '2000 bois');
+    void w0;
     assert.equal(ea.stock.uranium, 400 - zones.UPGRADES.cc5.cost.uranium - 150, '150 uranium (après ceux du niveau 5)');
     assert.equal(troll.hp, 3000);
     assert.equal(troll.speed, 2 * zones.ARMY_SPEED_BOOST.troll, 'géant : × 1,5 avec l\'amélioration (étape 468)');
@@ -739,14 +738,14 @@ function near(x, z, d) {
       game.armies = []; ea.stock.uranium = 1000;
       assert.ok(manager.buildArmy(room, pa, t, { kind: 'troll' }).ok, 'reconstruit après sa destruction');
       game.armies = [troll];
-      ea.stock.uranium = u; ea.gold += 2000;
+      ea.stock.uranium = u; ea.stock.wood += 2000;
     }
     assert.equal(manager.recruit(room, pa, { id: troll.id, qty: 1 }, t).code, 'not_available');
     // Ses radiations : -25 PV / s pour chaque armée ennemie à moins de 35 m ; il n'attaque pas
     const c = game.zones[pa.id];
     const tp = near(c[0], c[1], 40);
     Object.assign(troll, { x: tp[0], z: tp[1], path: null, at: t });
-    eb.gold = 1e6;
+    eb.stock.wood = 1e6;
     assert.ok(manager.buildArmy(room, pb, t).ok);
     const f1 = game.armies.at(-1);
     const p1 = near(tp[0], tp[1], 25);
@@ -783,18 +782,18 @@ function near(x, z, d) {
     assert.deepEqual(two.map((q) => q.hp), [1500, 1500], '500 dégâts pour CHACUNE des deux armées');
     game.armies = kept;
     game.towers = game.towers.filter((x) => zones.isBarracks(x)); game.hp.towers = Object.fromEntries(game.towers.map((x) => [x.id, zones.barracksMaxHp(game.economy[x.owner])])); game.mines = [];
-    ea.gold = 1e6; eb.gold = 1e6;
+    ea.stock.wood = 1e6; eb.stock.wood = 1e6;
   });
 
   await step('séisme du troll (50 dégâts/s aux bâtiments pendant 10 s, toutes les 3 min) ; armées irradiées annoncées ; missile nucléaire (1 min, 1000 dégâts à 50 m, un seul à la fois)', () => {
     const ea = game.economy[pa.id], eb = game.economy[pb.id];
-    Object.assign(ea, { at: t, gold: 1e6, stock: { wood: 1e4, coal: 1e4, oil: 1e4, uranium: 1e4, crystal: 0 } });
+    Object.assign(ea, { at: t, stock: { wood: 1e4, coal: 1e4, oil: 1e4, uranium: 1e4, crystal: 0 } });
     for (const k of Object.keys(ea.rates)) ea.rates[k] = 0;
     const kept = game.armies;
     const cb = game.zones[pb.id];
     const tp = near(cb[0], cb[1], 20);
     const troll = { id: 990, owner: pa.id, kind: 'troll', x: tp[0], z: tp[1], men: 100, hp: 5000, maxHp: 5000, path: null, at: t, speed: 2 };
-    eb.gold = 1e6;
+    eb.stock.wood = 1e6;
     assert.ok(manager.buildArmy(room, pb, t).ok);
     const foe = game.armies.at(-1);
     Object.assign(foe, { x: cb[0] + 30, z: cb[1], path: null, at: t, men: 1, hp: 50000, maxHp: 50000, target: null });
@@ -827,10 +826,10 @@ function near(x, z, d) {
     assert.equal(manager.prepareBolt(room, pa, { id: troll.id }, t).code, 'not_available');
     assert.ok(manager.upgrade(room, pa, { id: 'nuke' }, t).ok);
     assert.equal(manager.launchNuke(room, pa, { x: cb[0], z: cb[1] }, t).code, 'bolt_not_ready', 'il faut d\'abord la préparer');
-    const u0 = ea.stock.uranium, gn = ea.gold;
+    const u0 = ea.stock.uranium, gn = ea.stock.wood;
     assert.ok(manager.prepareBolt(room, pa, { id: troll.id }, t).ok);
     assert.equal(u0 - ea.stock.uranium, 300, '300 uranium');
-    assert.equal(gn - ea.gold, 1500, '+ 1500 or');
+    assert.equal(gn - ea.stock.wood, 1500, '+ 1500 bois');
     assert.equal(manager.prepareBolt(room, pa, { id: troll.id }, t).code, 'nuke_pending', 'une seule à la fois');
     run(zones.buildMs('nuke') / 1000 + 0.4);
     assert.ok(troll.bolt, 'prête'); // (étape 440 : la foudre est celle du géant)
@@ -864,13 +863,13 @@ function near(x, z, d) {
     // (le missile a pu toucher des exploitations voisines : on remet tout comme avant pour la suite)
     game.exploited = savedExploits.exploited; game.hp.exploits = savedExploits.hp;
     for (const [k, r] of Object.entries(savedExploits.rates)) game.economy[k].rates = r;
-    ea.gold = 1e6; eb.gold = 1e6;
+    ea.stock.wood = 1e6; eb.stock.wood = 1e6;
   });
 
   await step('blindage des exploitations (PV × 2 encore) ; renforcement des tours (PV × 2) ; anti-missile nucléaire (intercepte un missile dans la zone d\'un bâtiment équipé)', () => {
     const ea = game.economy[pa.id], eb = game.economy[pb.id];
-    Object.assign(ea, { at: t, gold: 1e6, stock: { wood: 1e4, coal: 1e4, oil: 1e4, uranium: 1e4, crystal: 0 } });
-    Object.assign(eb, { at: t, gold: 1e6, stock: { wood: 1e4, coal: 1e4, oil: 1e4, uranium: 1e4, crystal: 0 } });
+    Object.assign(ea, { at: t, stock: { wood: 1e4, coal: 1e4, oil: 1e4, uranium: 1e4, crystal: 0 } });
+    Object.assign(eb, { at: t, stock: { wood: 1e4, coal: 1e4, oil: 1e4, uranium: 1e4, crystal: 0 } });
     for (const e of [ea, eb]) for (const k of Object.keys(e.rates)) e.rates[k] = 0;
     // Blindage : il faut « Renforcer les exploitations » ; ensuite × 2 (× 4 en tout)
     const before = game.hp.exploits[forest];
@@ -888,9 +887,9 @@ function near(x, z, d) {
     // Anti-missile : Alice équipe son centre ; Bob (niveau 5, missile) vise le centre d'Alice : le missile explose en vol
     assert.equal(manager.addAntinukes(room, pa, { target: { kind: 'center' } }, t).code, 'not_available');
     assert.ok(manager.upgrade(room, pa, { id: 'antinuke' }, t).ok);
-    const g0 = ea.gold, u0 = ea.stock.uranium;
+    const g0 = ea.stock.wood, u0 = ea.stock.uranium;
     assert.ok(manager.addAntinukes(room, pa, { target: { kind: 'center' } }, t).ok);
-    assert.equal(g0 - ea.gold, 1250, '1250 or');
+    assert.equal(g0 - ea.stock.wood, 1250, '1250 bois');
     assert.equal(u0 - ea.stock.uranium, 150, '+ 150 uranium');
     assert.equal(game.antinukes[`center:${pa.id}`], 1);
     assert.equal(manager.addAntinukes(room, pa, { target: { kind: 'center' } }, t).code, 'antinuke_installed', 'un seul à la fois');
@@ -909,7 +908,7 @@ function near(x, z, d) {
     assert.ok(last(b, 'destroyed').events.some((e) => e.kind === 'nuke_intercepted'));
     game.towers = game.towers.filter((x) => zones.isBarracks(x)); game.hp.towers = Object.fromEntries(game.towers.map((x) => [x.id, zones.barracksMaxHp(game.economy[x.owner])])); game.antinukes = {};
     eb.ccLevel = 1; eb.upgrades = eb.upgrades.filter((u) => u !== 'nuke');
-    ea.gold = 1e6; eb.gold = 1e6;
+    ea.stock.wood = 1e6; eb.stock.wood = 1e6;
   });
 
   const army = (p, x, z, men) => {
@@ -1009,9 +1008,10 @@ function near(x, z, d) {
     const cleoArmy = army(pc, ...near(cz[0], cz[1], 30), 1);
     Object.assign(bob, { x: p[0], z: p[1], path: null, at: t, men: 600, hp: 600 * zones.SOLDIER_HP });
     const ec = game.economy[pc.id], eb = game.economy[pb.id];
-    ec.gold = 1234; ec.stock.wood = 77; ec.at = t; ec.rates.wood = 0;
+    ec.stock.wood = 77; ec.at = t; ec.rates.wood = 0;
     const ea = game.economy[pa.id];
-    const g0 = eb.gold, w0 = eb.stock.wood, ga = ea.gold;
+    const w0 = eb.stock.wood;
+    void ea;
     game.damageLog[pc.id][pa.id] = 125; // Alice a aussi frappé ce centre plus tôt (enregistré pendant toute la partie)
     assert.ok(manager.attack(room, pb, { id: bob.id, target: { kind: 'center', id: pc.id } }, t).ok);
     run(1.2);
@@ -1030,11 +1030,9 @@ function near(x, z, d) {
     assert.ok(game.eliminated.includes(pc.id));
     const logged = game.damageLog[pc.id];
     const shareB = logged[pb.id] / (logged[pb.id] + logged[pa.id]);
-    assert.equal((eb.gold - g0) + (ea.gold - ga), 1234, 'tout l\'or du perdant est partagé');
-    assert.ok(Math.abs((eb.gold - g0) - 1234 * shareB) <= 1, `au prorata des dégâts : Bob ${(shareB * 100).toFixed(1)} %`);
-    assert.ok(Math.abs(eb.stock.wood - w0 - 77 * shareB) < 0.01 + eb.rates.wood * 2, 'et ses stocks aussi');
+    assert.ok(Math.abs(eb.stock.wood - w0 - 77 * shareB) < 0.01 + eb.rates.wood * 2, `ses stocks, au prorata des dégâts : Bob ${(shareB * 100).toFixed(1)} %`);
     assert.ok(b.sent.some((m) => m.type === 'destroyed' && m.events.some((e) => e.kind === 'center' && e.loot?.length === 2)), 'parts annoncées');
-    assert.equal(ec.gold, 0);
+    assert.equal(ec.stock.wood, 0);
     assert.equal(game.exploited[f2], undefined);
     assert.ok(!game.armies.includes(cleoArmy));
     assert.equal(manager.buildArmy(room, pc, t).code, 'bad_phase', 'un joueur éliminé ne joue plus');
@@ -1071,7 +1069,7 @@ function near(x, z, d) {
     const az = g.zones[pa.id];
     g.eliminated = g.eliminated.filter((id) => id !== pb.id);
     let t2 = g.startAt + 1000;
-    const e = g.economy[pb.id]; e.gold = 1e6;
+    const e = g.economy[pb.id]; e.stock.wood = 1e6;
     manager.combat(room, t2);
     assert.ok(manager.buildArmy(room, pb, t2).ok);
     const q = g.armies.at(-1);

@@ -7,7 +7,8 @@
 //   server/src/abondance/reglages.js            (serveur : c'est lui qui fait foi pendant la partie)
 // Après une modification : envoyer les deux fichiers, redémarrer le serveur (sudo systemctl restart geecher-game), Ctrl+F5.
 //
-// Coûts : { gold: or, wood: bois, coal: charbon, oil: pétrole, uranium: uranium }. Durées : en millisecondes (_MS) ou en
+// Coûts : { wood: bois, coal: charbon, oil: pétrole, uranium: uranium } (étape 500 : plus d'or — tout ce qui coûtait de l'or coûte
+// autant de bois en plus). Durées : en millisecondes (_MS) ou en
 // secondes (_S, _SECONDS). Distances : en mètres. Les textes `desc` (affichés au survol) ne se mettent PAS à jour tout seuls :
 // si tu changes un chiffre, pense à changer aussi la phrase qui l'annonce.
 // ============================================================================================================================
@@ -86,7 +87,7 @@ export const BOT_LEVELS = { easy: 'IA facile', normal: 'IA normale', hard: 'IA d
 /** Noms des joueurs IA, pris dans l'ordre (un nom déjà pris dans le salon est sauté). 16 caractères au plus. */
 export const BOT_NAMES = ['Molière', 'Victor Hugo', 'Marie Curie', 'Napoléon', 'Jeanne d\'Arc', 'Jules Verne', 'Voltaire', 'Louis Pasteur',
   'Charlemagne', 'Claude Monet', 'Rabelais', 'Descartes', 'Gustave Eiffel', 'Alexandre Dumas', 'Lafayette', 'George Sand'];
-/** MODE TEST : chaque joueur démarre avec cette quantité d'or, d'ouvriers et de chaque ressource (étape 165). null = partie
+/** MODE TEST : chaque joueur démarre avec cette quantité d'ouvriers et de chaque ressource (étape 165). null = partie
  *  normale (ex. 100000 pour tester). ⚠ À REMETTRE À null AVANT LA MISE EN LIGNE. */
 export const TEST_START = null;
 /** MODE TEST (étape 367) : avec TEST_START, le centre commence aussi au niveau maximum, avec une armée de chaque type (true) —
@@ -169,7 +170,7 @@ export const BUILD_TIMES = {
   center: 1 * MIN,
 };
 /** Étape 448 : prix d'un centre de commandement reconstruit (niveau 0), depuis une tour d'influence, après la chute du sien. */
-export const CENTER_REBUILD_COST = { gold: 500 };
+export const CENTER_REBUILD_COST = { wood: 500 }; // (étape 500 : 500 or -> 500 bois)
 
 // ---------- Partie ----------
 // Étape 134 : un bâtiment en chantier (exploitation, tour, caserne, mine) commence à 10 % de ses PV et gagne le reste au
@@ -178,7 +179,7 @@ export const CENTER_REBUILD_COST = { gold: 500 };
 export const BUILD_HP_START = 0.1;
 export const PLACE_SECONDS = 3;   // départ sans écran de chargement (tests) ; étape 182 : en vrai, l'écran de chargement attend que tout le monde soit prêt
 export const START_WORKERS = 5; // ouvriers de chaque joueur au début de la partie
-export const START_GOLD = 50;         // or de départ de chaque joueur (étape 121)
+export const START_WOOD = 50;         // bois de départ de chaque joueur (étape 121 : 50 or ; étape 500 : plus d'or -> 50 bois)
 export const START_ARMY = null;  // armée offerte à chaque joueur au départ, devant son centre (null : aucune — étape 139 : il faut d'abord une caserne)
 
 // ---------- Économie : exploitations, vente, ouvriers ----------
@@ -188,7 +189,7 @@ export const EXPLOIT = {
   coal: { workers: 10, cost: { wood: 100 }, produces: 'coal', rate: 1 }, // mine de charbon : 10 ouvriers et 100 bois
   oil: { workers: 20, cost: { wood: 100, coal: 100 }, produces: 'oil', rate: 1 }, // extracteur de pétrole : 20 ouvriers, 100 bois, 100 charbon
   uranium: { workers: 50, cost: { coal: 200, oil: 150 }, produces: 'uranium', rate: 1 }, // centrale : 50 ouvriers, 200 charbon, 150 pétrole (étape 157)
-  crystal: { workers: 25, gold: 750, cost: { wood: 200 }, produces: 'crystal', rate: 1 }, // (étape 264) cristaux luminescents : 25 ouvriers, 750 or, 200 bois
+  crystal: { workers: 25, cost: { wood: 950 }, produces: 'crystal', rate: 1 }, // (étape 264) cristaux luminescents : 25 ouvriers, 950 bois (étape 500 : 750 or + 200 bois)
 };
 /**
  * Réserve de chaque ressource de la carte (étape 170) : une fois NODE_RESERVE unités exploitées, elle est épuisée. Étape 319 :
@@ -207,23 +208,15 @@ export const ROCK_HP = 1000;
 /** Étape 340 : les rochers qui bloquent les ponts (un par pont) : moins solides. */
 export const BRIDGE_ROCK_HP = 500;
 /**
- * Étape 321 : un rocher du décor (pas sur une node) détruit rapporte de l'or à celui qui l'a brisé — tiré entre ces deux valeurs.
- * Étape 340 : de 20 à 250 or, et plus souvent peu que beaucoup : or = min + (max - min) × u^ROCK_GOLD_SKEW (u au hasard entre 0 et 1)
- * — avec 2,5 : 85 or en moyenne, la moitié des rochers en donnent moins de 60, à peine 1 sur 11 plus de 200.
+ * Étape 321 : un rocher du décor (pas sur une node) détruit rapporte du bois (étape 500 : avant, de l'or) à celui qui l'a brisé —
+ * tiré entre ces deux valeurs. Étape 340 : de 20 à 250, et plus souvent peu que beaucoup : min + (max - min) × u^ROCK_WOOD_SKEW
+ * (u au hasard entre 0 et 1) — avec 2,5 : 85 en moyenne, la moitié des rochers en donnent moins de 60, à peine 1 sur 11 plus de 200.
  */
-export const ROCK_GOLD = [20, 250];
-export const ROCK_GOLD_SKEW = 2.5;
+export const ROCK_WOOD = [20, 250];
+export const ROCK_WOOD_SKEW = 2.5;
 export const BOULDER_NODES = { coal: 2, oil: 3, uranium: 5 }; // (étape 439 : plus de rocher sur les forêts — pas réaliste)
-/** Vente au centre de commandement : prix d'UNE unité, en or (on vend la quantité qu'on veut). */
-export const SELL = {
-  wood: 1,     // 1 bois = 1 or
-  coal: 2,     // 1 charbon = 2 or
-  oil: 3,      // 1 pétrole = 3 or
-  uranium: 5,  // 1 uranium = 5 or
-  crystal: 200,
-};
-export const SELL_MAX = 9999;   // vente maximale d'un coup, pour chaque ressource (panneau « Commerce »)
-export const WORKER_PRICE = 10; // prix d'un ouvrier, en or
+// (Étape 500 : plus d'or, donc plus de vente des ressources au centre de commandement.)
+export const WORKER_PRICE = 10; // prix d'un ouvrier, en bois (étape 500 : avant, en or)
 
 // ---------- Zone d'influence du centre de commandement ----------
 export const EXPLOIT_SHARE = 0.5;                // part minimale de la ressource qui doit être dans la zone
@@ -255,15 +248,15 @@ export const CENTER_HP = { 1: 1000, 2: 1500, 3: 2000, 4: 3000, 5: 4000 }; // niv
 /** Points de vie des bâtiments. Une armée a SOLDIER_HP points de vie par soldat. */
 export const HP = { center: 1000, forest: 100, coal: 200, oil: 300, uranium: 400, crystal: 250, default: 100 }; // (étape 264 : cristaux, très fragiles) // × 2 renforcées, × 4 blindées
 export const REPAIR_SPEED = 10;   // PV rendus par seconde
-export const REPAIR_GOLD_PER_HP = 1; // 1 PV = 1 or, payé au fur et à mesure ; sans or, la réparation s'arrête
+export const REPAIR_WOOD_PER_HP = 1; // 1 PV = 1 bois, payé au fur et à mesure ; sans bois, la réparation s'arrête (étape 500 : avant, en or)
 
 // ---------- Armées : nombre, prix, vitesse, combat ----------
 export const ARMY_MAX = 2; // armées de chaque type par joueur, au plus (sauf `max` du type) — étape 132 : 3 (au lieu de 5) ; étape 277 : 2 (autant que d'armées obscures)
-/** Prix de la 1re, 2e, … 5e armée de guerriers (en or) : de plus en plus cher. */
+/** Prix de la 1re, 2e, … 5e armée de guerriers (en bois) : de plus en plus cher. */
 export const ARMY_COSTS = [50, 200, 500, 500, 1000]; // (étape 157 : 50, 200, 500 — 3 armées au plus)
 export const ARMY_MEN = 1;        // soldats d'une armée à sa construction
 export const ARMY_SPEED = 1.7;      // mètres par seconde, vitesse constante (étape 157 : 1,5 → 1,7)
-export const SOLDIER_PRICE = 50;  // prix d'un soldat supplémentaire, en or (guerriers et canonniers ; voir recruitPrice)
+export const SOLDIER_PRICE = 50;  // prix d'un soldat supplémentaire, en bois (guerriers et canonniers ; voir recruitPrice)
 export const SOLDIER_HP = 40;     // points de vie d'un soldat de guerriers (étape 157 : 40) (canonniers : 40, saboteurs : 15 — `unitHp` de leur type)
 export const ARMY_MAX_MEN = 100; // soldats au plus dans une armée (guerriers, canonniers, saboteurs) : au-delà, plus de recrues
 export const ARMY_SPACING = 6.5;  // m : (ancien écart fixe entre deux armées — étape 255 : remplacé par armySpacing(a, b), selon leur taille)
@@ -360,7 +353,7 @@ export const NIGHT_RELICS = {
   },
 };
 /** Étape 287 : le butin d'un objet brisé (objets de la nuit et décor maudit) — DE L'OR SEULEMENT, tiré entre les deux valeurs `gold` de son type. */
-/** Étape 279 : Thibalde, « le butin de la nuit » — un bâtiment ennemi détruit pendant l'Obscurité lui rapporte cette part de ses PV max en or. */
+/** Étape 279 : Thibalde, « le butin de la nuit » — un bâtiment ennemi détruit pendant l'Obscurité lui rapporte cette part de ses PV max en bois (étape 500 : avant, en or). */
 export const NIGHT_PILLAGE = 0.25;
 /**
  * Étape 281 : le DÉCOR MAUDIT — pendant l'Obscurité (et seulement elle), le décor neutre de la carte devient destructible : les
@@ -387,30 +380,30 @@ export const NIGHT_DECOR = {
 };
 
 export const DARK_ARMY = { hp: 1.5, damage: 1.25, speed: 1.2, soldierCrystals: 1,
-  // Étape 276 : UNE seule caserne obscure (750 or, 5 cristaux ; étape 374 : DEUX au plus, comme les casernes) ; UNE armée obscure de chaque type (mines : 5) ; cristaux par armée
-  barracksMax: 2, barracksCost: { gold: 750, crystal: 5 }, armyMax: null /* (étape 277 : autant que les armées classiques — armyMax) */, armyCrystals: { turret: 10, troll: 20 },
+  // Étape 276 : UNE seule caserne obscure (750 bois, 5 cristaux ; étape 374 : DEUX au plus, comme les casernes) ; UNE armée obscure de chaque type (mines : 5) ; cristaux par armée
+  barracksMax: 2, barracksCost: { wood: 750, crystal: 5 }, armyMax: null /* (étape 277 : autant que les armées classiques — armyMax) */, armyCrystals: { turret: 10, troll: 20 },
   names: { infantry: 'Guerriers obscurs', saboteur: 'Pilleurs obscurs', archer: 'Canonniers obscurs', turret: 'Tourelle obscure', troll: 'Géant obscur', mine: 'Mine obscure' } };
 
 export const ARMY_TYPES = {
-  infantry: { name: 'Guerriers', tiers: { gold: ARMY_COSTS }, recruit: { gold: 50 }, damage: 5, cadence: 2,
-    desc: 'Armée de base, au corps à corps : 1 soldat (40 PV) à la construction, 5 dégâts par soldat toutes les 2 s. Recrute ensuite d\'autres soldats (50 or chacun), jusqu\'à 100 par armée.' },
-  saboteur: { name: 'Pilleurs', /* (étape 288 : les saboteurs s'appellent désormais les pilleurs) */ minLevel: 2, max: 2, /* (étape 277) */ tiers: { gold: [30, 100, 400], coal: [10, 50, 250] }, /* (étape 157 : prix progressif) */ recruit: { gold: 30, coal: 10 }, unitHp: 15, speedFactor: 3, damage: 3, cadence: 1.5,
+  infantry: { name: 'Guerriers', tiers: { wood: ARMY_COSTS }, recruit: { wood: 50 }, damage: 5, cadence: 2,
+    desc: 'Armée de base, au corps à corps : 1 soldat (40 PV) à la construction, 5 dégâts par soldat toutes les 2 s. Recrute ensuite d\'autres soldats (50 bois chacun), jusqu\'à 100 par armée.' },
+  saboteur: { name: 'Pilleurs', /* (étape 288 : les saboteurs s'appellent désormais les pilleurs) */ minLevel: 2, max: 2, /* (étape 277) */ tiers: { wood: [30, 100, 400], coal: [10, 50, 250] }, /* (étape 157 : prix progressif) */ recruit: { wood: 30, coal: 10 }, unitHp: 15, speedFactor: 3, damage: 3, cadence: 1.5,
     desc: '2 armées au plus : de petits soldats chargés d\'un sac à dos, 3 fois plus rapides que les guerriers. 15 PV chacun, 3 dégâts par soldat toutes les 1,5 s (au corps à corps). Ils DÉTOURNENT : clic droit sur une exploitation ennemie, « Détourner » — s\'ils restent 20 s à portée, elle devient la tienne (mort ou départ des pilleurs : le minuteur repart de zéro).' },
-  archer: { name: 'Canonniers', minLevel: 3, tiers: { gold: [75, 250, 750], oil: [25, 100, 350] }, /* (étape 157 : plus de charbon) */ recruit: { gold: 40, oil: 15 }, unitHp: 40, /* (étape 142 : un canonnier = 40 or + 15 pétrole ; étape 158 : 40 PV) */ damage: 5, cadence: 2,
+  archer: { name: 'Canonniers', minLevel: 3, tiers: { wood: [75, 250, 750], oil: [25, 100, 350] }, /* (étape 157 : plus de charbon) */ recruit: { wood: 40, oil: 15 }, unitHp: 40, /* (étape 142 : un canonnier = 40 bois + 15 pétrole ; étape 158 : 40 PV) */ damage: 5, cadence: 2,
     desc: 'Attaquent uniquement à distance, avec une grande zone d\'influence : une salve toutes les 2 s, 5 dégâts par canonnier (40 PV chacun). Comme les guerriers, ils attaquent tout seuls les armées et les bâtiments ennemis à leur portée. Attaqués au corps à corps, ils ne tirent plus mais se défendent au corps à corps (5 dégâts par canonnier toutes les 2 s).' },
-  turret: { name: 'Tourelle mécanique', minLevel: 4, tiers: { gold: [500, 800, 1250], oil: [100, 250, 500] }, recruit: null, // (étape 157 : plus de charbon)
+  turret: { name: 'Tourelle mécanique', minLevel: 4, tiers: { wood: [500, 800, 1250], oil: [100, 250, 500] }, recruit: null, // (étape 157 : plus de charbon)
     hp: 1500, speedFactor: 0.7, range: 30, // (étape 230 : 2500 → 1500 PV)
     desc: 'Une tourelle à deux canons posée sur une sphère qui roule : plus lente que les guerriers (0,7 fois sa vitesse), 1500 PV. Elle ne tire qu\'à l\'arrêt : une salve toutes les 3 s, sur les armées comme sur les bâtiments, jusqu\'à 30 m. 30 dégâts par salve au niveau 1, + 15 par niveau, jusqu\'au niveau 30 (son menu : « Augmenter le niveau de la tourelle »). Détecteur : à sa portée, les mines ennemies cachées sont révélées. Mécanique, elle ne craint pas les radiations du géant, mais son séisme l\'ébranle (et la foudre radioactive la touche).' },
   // Étape 462 : la TOURELLE ANCIENNE d'Atlasien — invoquée (pas construite : minLevel hors d'atteinte), lente (0,85 × la tourelle
   // mobile), elle tire même en marche (ANCIENT) ; sa portée : 1,25 × celle de la tourelle mobile (amélioration comprise).
   ancient: { name: 'Tourelle ancienne', minLevel: 99, max: 99, recruit: null, hp: 2250, speedFactor: 0.7 * 0.85, range: 30 * 1.25,
     desc: 'La machine de guerre d\'Atlasien : 2250 PV, elle tire même en marche — une salve de boulets regroupés qui explose et touche toutes les armées ennemies autour du point visé.' },
-  troll: { name: 'Géant irradié', minLevel: 5, max: 1, cost: { gold: 2000, uranium: 150 }, recruit: null, hp: 3000, speed: 2, range: 35, aura: 25, noAttack: true,
+  troll: { name: 'Géant irradié', minLevel: 5, max: 1, cost: { wood: 2000, uranium: 150 }, recruit: null, hp: 3000, speed: 2, range: 35, aura: 25, noAttack: true,
     desc: 'Un géant irradié de 3000 PV, rapide (vitesse d\'une armée améliorée). Il n\'attaque pas, mais ses radiations font perdre 25 PV par seconde à toutes les armées ennemies dans sa zone d\'influence (35 m) — sauf les géants irradiés et les tourelles mécaniques, insensibles à la radioactivité. Un seul à la fois : détruit, il peut être reconstruit.' },
   // Étape 234 : la mine d'exploration — une petite araignée mécanique, construite à la caserne (dès le centre ⭐⭐⭐), qui ne
   // fait que se déplacer (1,5 fois plus vite que les pilleurs) et voir (la moitié de la vision d'une armée). Avec l'amélioration
   // « Mine explosive », elle peut s'enterrer (invisible, elle explose au passage d'une armée ennemie) puis se déterrer.
-  mine: { name: 'Mine d\'exploration', minLevel: 4, max: 5, /* (étape 277 : 5, comme les mines obscures) */ cost: { gold: 250, oil: 100 }, recruit: null, hp: 50, speedFactor: 4.5, range: 0, noAttack: true,
+  mine: { name: 'Mine d\'exploration', minLevel: 4, max: 5, /* (étape 277 : 5, comme les mines obscures) */ cost: { wood: 250, oil: 100 }, recruit: null, hp: 50, speedFactor: 4.5, range: 0, noAttack: true,
     desc: 'Une petite araignée mécanique de bronze, très mobile (1,5 fois plus rapide que les pilleurs), qui sert au repérage : elle voit à 15 m (la moitié d\'une armée). Elle n\'attaque pas ; 50 PV, destructible. Avec l\'amélioration « Mine explosive », sélectionne-la : « Enterrer la mine » (panneau Unité / bâtiment) — invisible pour tes adversaires, elle explose quand une armée ennemie entre dans sa zone (10 m : 500 dégâts à chaque armée ennemie) ; « Déterrer » la fait réapparaître. 10 mines au plus (enterrées comprises).' },
   // Étape 144 : convoi d'ouvriers — quand on exploite une ressource, les ouvriers partent du centre de commandement et
   // marchent jusqu'à elle ; le chantier ne commence qu'à leur arrivée. Pas de bannière, 25 PV par ouvrier ; ils n'attaquent
@@ -418,7 +411,7 @@ export const ARMY_TYPES = {
   // Étape 285 : le MESSAGER — un homme à cheval, la bannière à la couleur de son joueur. Il se construit au centre de commandement
   // (`center`), un seul à la fois ; il ne fait que se déplacer (vitesse fixe : celle des pilleurs sans amélioration). Sa zone
   // d'influence (range) sert aux rencontres : deux messagers à portée l'un de l'autre peuvent proposer une alliance (MESSENGER).
-  messenger: { name: 'Messager', center: true, max: 1, cost: { gold: 120 }, recruit: null, hp: 75, speed: ARMY_SPEED * 3, range: 5, noAttack: true,
+  messenger: { name: 'Messager', center: true, max: 1, cost: { wood: 120 }, recruit: null, hp: 75, speed: ARMY_SPEED * 3, range: 5, noAttack: true,
     desc: 'Un cavalier qui porte ta bannière : il ne se bat pas (75 PV), mais il va aussi vite qu\'un pilleur. Quand il rencontre le messager d\'un autre joueur (à 5 m l\'un de l\'autre), vous pouvez vous proposer une alliance de 10 minutes : vision partagée, vos armées ne s\'attaquent plus. Un seul à la fois : détruit, il se reconstruit au centre de commandement.' },
   workers: { name: 'Ouvriers', convoy: true, recruit: null, unitHp: 25, speed: 3, range: 0, noAttack: true,
     desc: 'Des ouvriers en route vers une ressource à exploiter : le chantier commence à leur arrivée.' },
@@ -453,7 +446,7 @@ export const TURRET_SHELL_SPEED = 40;   // m/s (vol d'un obus : au moins 0,22 s)
 export const ANCIENT = { damage: 150, radius: 6, shotS: 3 / 0.85, shells: 6, gap: 0.06, rangeMult: 1.25, fly: 0 }; // (étape 465 : fly — le délai entre le tir et l'impact ; étape 469 : 0 — l'impact tout de suite, sans boulet)
 export const TURRET_DAMAGE = 30;                             // dégâts d'une salve au niveau 1 (équilibrage étape 111)
 export const TURRET_DAMAGE_PER_LEVEL = 15;                   // + 15 par niveau
-export const TURRET_LEVEL_COST = { gold: 50, oil: 50 }; // un niveau de plus (étape 157)
+export const TURRET_LEVEL_COST = { wood: 50, oil: 50 }; // un niveau de plus (étape 157)
 export const TURRET_MAX_LEVEL = 30;                          // niveau maximum d'une tourelle mécanique
 export const TURRET_RANGE_UP = 10;                           // « Portée de la tourelle mécanique » : + 10 m (30 → 40 m ; étape 468 — avant + 18 m)
 
@@ -463,7 +456,7 @@ export const TURRET_RANGE_UP = 10;                           // « Portée de la
  * pilleur à la fois ; plusieurs exploitations pillées s'additionnent). Plus de pillage des centres de commandement.
  * (`rate`, `kinds` : l'ancien pillage des centres, inutilisés.)
  */
-export const PILLAGE = { rate: 3, kinds: ['wood', 'coal', 'oil', 'uranium', 'crystal', 'gold'] };
+export const PILLAGE = { rate: 3, kinds: ['wood', 'coal', 'oil', 'uranium', 'crystal'] };
 /**
  * Étape 381 : « DÉTOURNER » remplace le pillage. Des pilleurs à portée d'une exploitation ennemie qu'ils détournent en prennent
  * le CONTRÔLE au bout de CAPTURE_MS sans interruption (un minuteur au-dessus d'elle) : elle devient la leur (sa production,
@@ -484,7 +477,7 @@ export const QUAKE_COOLDOWN_MS = 75000; // utilisable toutes les 1 min 15 s (ét
 
 // ---------- Améliorations (centre de commandement) ----------
 /**
- * Améliorations achetées au centre de commandement. `cost` : or (`gold`) et ressources des stocks.
+ * Améliorations achetées au centre de commandement. `cost` : ressources des stocks (étape 500 : plus d'or).
  *   cc2 / cc3 : niveau du centre (change son asset) ; reinforce : tous les PV des bâtiments du joueur × 2 (hors armées),
  *   y compris ceux construits plus tard.
  */
@@ -502,31 +495,31 @@ export const UPGRADES = {
   cc5: { name: 'Centre de commandement ⭐⭐⭐⭐', cost: { oil: 250, uranium: 250 }, fromLevel: 4,
     desc: 'Centre de commandement niveau 4 ⭐⭐⭐⭐ : 4000 PV, zone d\'influence de 83 m.' },
   // ----- Niveau 2 -----
-  reinforce: { name: 'Renforcer les exploitations', cost: { gold: 150, wood: 150 }, minLevel: 2, once: true, hpMult: 2, // hors centre
+  reinforce: { name: 'Renforcer les exploitations', cost: { wood: 300 }, minLevel: 2, once: true, hpMult: 2, // hors centre
     desc: 'Double les PV de tes exploitations.' },
-  armySpeed: { name: 'Augmentation vitesse des armées', cost: { gold: 400, coal: 150 }, minLevel: 2, once: true, speedMult: 2, // (speedMult : simple marqueur — le gain dépend du type, ARMY_SPEED_BOOST)
+  armySpeed: { name: 'Augmentation vitesse des armées', cost: { wood: 400, coal: 150 }, minLevel: 2, once: true, speedMult: 2, // (speedMult : simple marqueur — le gain dépend du type, ARMY_SPEED_BOOST)
     desc: 'Tes armées se déplacent plus vite : × 1,8 (tourelles et géant : × 1,5).' }, // (étape 468)
   // (étape 288 : plus d'amélioration « Sabotage » — les saboteurs sont devenus les PILLEURS, PILLAGE)
   // ----- Niveau 3 -----
-  archerRange: { name: 'Portée des canonniers', cost: { gold: 150, coal: 150, oil: 50 }, minLevel: 3, once: true, rangeMult: 2,
+  archerRange: { name: 'Portée des canonniers', cost: { wood: 150, coal: 150, oil: 50 }, minLevel: 3, once: true, rangeMult: 2,
     desc: 'Portée des canonniers : 15 m → 24 m.' },
-  towerRange: { name: 'Portée des tours d\'influence × 1,5', cost: { gold: 750, wood: 500, oil: 275 }, minLevel: 3, once: true, towerRangeMult: 1.5,
+  towerRange: { name: 'Portée des tours d\'influence × 1,5', cost: { wood: 1250, oil: 275 }, minLevel: 3, once: true, towerRangeMult: 1.5,
     desc: 'Zone des tours d\'influence : 40 m → 60 m.' },
-  towerArmor: { name: 'Renforcement des tours d\'influence', cost: { gold: 500, wood: 500 }, minLevel: 3, once: true, towerHpMult: 2,
+  towerArmor: { name: 'Renforcement des tours d\'influence', cost: { wood: 1000 }, minLevel: 3, once: true, towerHpMult: 2,
     desc: 'Double les PV des tours d\'influence (1000 → 2000).' },
   // ----- Niveau 4 -----
-  mines: { name: 'Mine explosive', cost: { gold: 150, oil: 75 }, minLevel: 4, once: true, // (étape 472 : 150 or + 75 pétrole, 1 min)
+  mines: { name: 'Mine explosive', cost: { wood: 150, oil: 75 }, minLevel: 4, once: true, // (étape 472 : 150 or + 75 pétrole, 1 min ; étape 500 : 150 bois)
     desc: 'Tes mines d\'exploration peuvent s\'enterrer : invisibles, elles explosent au passage d\'une armée ennemie (500 dégâts).' },
-  armor: { name: 'Blindage des exploitations avancées', cost: { gold: 750, wood: 250 }, minLevel: 4, once: true, hpMult: 2, requires: 'reinforce',
+  armor: { name: 'Blindage des exploitations avancées', cost: { wood: 1000 }, minLevel: 4, once: true, hpMult: 2, requires: 'reinforce',
     desc: 'Double encore les PV de tes exploitations (× 4 en tout).' },
-  turretRange: { name: 'Portée de la tourelle mécanique', cost: { gold: 750, wood: 500, oil: 250 }, minLevel: 4, once: true,
+  turretRange: { name: 'Portée de la tourelle mécanique', cost: { wood: 1250, oil: 250 }, minLevel: 4, once: true,
     desc: 'Portée des tourelles : + 10 m (tourelle mécanique : 30 m → 40 m).' }, // (étape 468)
   // ----- Niveau 5 -----
-  quake: { name: 'Séisme du géant irradié', cost: { gold: 850, uranium: 75 }, minLevel: 5, once: true,
+  quake: { name: 'Séisme du géant irradié', cost: { wood: 850, uranium: 75 }, minLevel: 5, once: true,
     desc: 'Le géant peut déclencher un séisme : 75 dégâts/s pendant 10 s à tous les bâtiments proches, les tiens compris.' }, // (étape 445)
-  nuke: { name: 'Foudre radioactive', cost: { gold: 3000, uranium: 150 }, minLevel: 5, once: true,
+  nuke: { name: 'Foudre radioactive', cost: { wood: 3000, uranium: 150 }, minLevel: 5, once: true,
     desc: 'Le géant peut jeter une foudre radioactive : 1000 dégâts sur 50 m.' },
-  antinuke: { name: 'Protection anti-foudre', cost: { gold: 2500, uranium: 150 }, minLevel: 5, once: true,
+  antinuke: { name: 'Protection anti-foudre', cost: { wood: 2500, uranium: 150 }, minLevel: 5, once: true,
     desc: 'Protège tes bâtiments contre la foudre radioactive.' },
 };
 
@@ -536,15 +529,15 @@ export const TOWER_HP = 1000;
 export const TOWER_RANGE = 40;       // m : rayon de sa zone d'influence (× 1,5 avec « Portée des tours d'influence » : 60 m)
 export const TOWER_LEVEL = 3;        // centre de commandement niveau 3 requis
 /** Prix d'une tour d'influence (étape 120 : fixe). */
-export const TOWER_COST = { gold: 250, wood: 250 }; // (étape 157)
+export const TOWER_COST = { wood: 500 }; // (étape 157 : 250 or + 250 bois ; étape 500 : 500 bois)
 export const TOWER_WORKERS = 10;    // étape 146 (étape 157 : 10) : ouvriers envoyés (en convoi) pour la construire — perdus (consommés) à l'arrivée
 
 // ---------- Casernes (étapes 133 et 135) ----------
 // Les armées se construisent dans une caserne (plus au centre de commandement) et apparaissent autour d'elle. Elle se pose
 // comme une tour d'influence (dans sa zone, hors de celle des autres) et a sa propre zone d'influence.
 // Étape 135 : une caserne suit l'évolution du centre de commandement de son joueur (niveaux 0 à 4) : son asset, ses PV max
-// et sa zone grandissent avec lui. Prix progressif : la 1re 100 or, la 2e 250 or… (5 au plus).
-export const BARRACKS_COSTS = [60, 250];      // or, selon le nombre de casernes déjà construites (étape 213 : la 1re 80 or ; étape 344 : 50 or ; puis 60 or ; étape 374 : deux casernes au plus — avant 5 : 500, 750, 1000 or ensuite)
+// et sa zone grandissent avec lui. Prix progressif (en bois).
+export const BARRACKS_COSTS = [60, 250];      // bois (étape 500 : avant, en or), selon le nombre de casernes déjà construites (étape 213 : la 1re 80 or ; étape 344 : 50 or ; puis 60 or ; étape 374 : deux casernes au plus — avant 5 : 500, 750, 1000 or ensuite)
 export const BARRACKS_MAX = BARRACKS_COSTS.length;            // casernes par joueur, au plus (étape 374 : 2, en mode test comme en partie normale)
 export const BARRACKS_HP_LEVELS = [750, 1000, 1250, 1500, 2000]; // PV max, selon le niveau du centre (0 à 4)
 export const BARRACKS_RANGE_LEVELS = [5, 5, 5, 5, 5];   // m : rayon de sa zone d'influence, selon le niveau du centre (étape 213 : 15 → 5 m)
@@ -559,18 +552,18 @@ export const BARRACKS_SPEED = 0.5;     // m/s (étape 166 : 1 → 0,5)
 // ---------- Mines explosives ----------
 export const MINE_MAX = 10;         // mines par joueur en même temps (prix constant)
 export const MINE_RANGE = 10;       // m : zone d'influence (de déclenchement et d'explosion)
-export const MINE_COST = { gold: 250, oil: 100 };
+export const MINE_COST = { wood: 250, oil: 100 };
 export const MINE_DAMAGE = 500;     // dégâts infligés à chaque armée ennemie dans sa zone quand elle explose (étape 98)
 export const BURY_MS = 5000;      // étape 236 : temps pour enterrer une mine d'exploration (elle creuse, encore visible)
 export const MINE_HP = 50;          // PV d'une mine : elle peut être détruite une fois détectée
 
 // ---------- Missile nucléaire et anti-missile ----------
-export const NUKE_COST = { gold: 1500, uranium: 300 };
+export const NUKE_COST = { wood: 1500, uranium: 300 };
 export const NUKE_DELAY_MS = BUILD_TIMES.nukeFlight; // il tombe 30 secondes après le lancement (temps « nuke »)
 export const NUKE_RADIUS = 50;          // m
 export const BOLT_MS = 10 * S;          // étape 221 : la foudre radioactive frappe pendant 10 s (NUKE_DAMAGE en tout, réparti)
 export const NUKE_DAMAGE = 1000;        // à chaque armée et chaque bâtiment dans la zone (étape 221 : en tout, sur les 10 s de la foudre)
-export const ANTINUKE_COST = { gold: 1250, uranium: 150 }; // un seul par bâtiment, rachetable une fois utilisé ou détruit
+export const ANTINUKE_COST = { wood: 1250, uranium: 150 }; // un seul par bâtiment, rachetable une fois utilisé ou détruit
 
 // ---------- Brouillard de guerre (étape 82) ----------
 export const FOG = true;               // false : pas de brouillard (tout le monde voit tout)

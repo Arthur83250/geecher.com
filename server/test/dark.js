@@ -12,7 +12,7 @@ const fakeWs = () => { const ws = { readyState: 1, sent: [], send(s) { ws.sent.p
 let n = 0;
 async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
 const MIN = 60000;
-const settleNow = (manager, room, p, t) => { room.game.economy[p.id].gold += 10; manager.buyWorker(room, p, { qty: 1 }, t); }; // (encaisse le stock)
+const settleNow = (manager, room, p, t) => { room.game.economy[p.id].stock.wood += 10; manager.buyWorker(room, p, { qty: 1 }, t); }; // (encaisse le stock)
 
 (async () => {
   const manager = new RoomManager({ batchEconomy: false, boulders: false, instantBuilds: true, placeMs: 100, closeDelayMs: 150, fog: false, cycle: true });

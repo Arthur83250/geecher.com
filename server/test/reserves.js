@@ -27,7 +27,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   let t = game.startAt + 1000;
   const tick = (s) => { for (let k = 0; k < s * 5; k++) { t += 200; manager.tick(t); } };
   const ea = game.economy[pa.id];
-  Object.assign(ea, { at: t, gold: 1e6, workers: 500, stock: { wood: 0, coal: 0, oil: 0, uranium: 0, crystal: 0 } });
+  Object.assign(ea, { at: t, workers: 500, stock: { wood: 0, coal: 0, oil: 0, uranium: 0, crystal: 0 } });
   const A = game.zones[pa.id];
   const forest = game.resources.findIndex((r) => r[0] === 'forest' && Math.hypot(r[1] - A[0], r[2] - A[1]) < zones.CENTER_ZONE_RADII[1] - 4);
   const [, fx, fz] = game.resources[forest];
@@ -66,8 +66,8 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(game.hp.exploits[forest] > 0);
     assert.ok(game.exhausted[forest], 'à l\'arrêt');
     assert.equal(ea.rates.wood, 0, 'plus de production');
-    manager.sell(room, pa, { resource: 'wood', qty: 1 }, t); // (stock encaissé)
-    assert.ok(Math.abs(ea.stock.wood + 1 - 5) < 0.01, `exactement la réserve : ${ea.stock.wood + 1}`);
+    ea.stock.wood += 10; manager.buyWorker(room, pa, { qty: 1 }, t); ea.workers -= 1; // (stock encaissé : un ouvrier acheté avec 10 bois donnés, puis retiré)
+    assert.ok(Math.abs(ea.stock.wood - 5) < 0.01, `exactement la réserve : ${ea.stock.wood}`);
     const home = game.armies.find((q) => q.owner === pa.id && q.convoy?.home);
     assert.ok(home && home.men === zones.EXPLOIT.forest.workers, 'un convoi d\'ouvriers rentre au centre');
     assert.equal(ea.workers, w0, 'pas encore comptés');

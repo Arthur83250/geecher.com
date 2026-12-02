@@ -29,7 +29,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   const run = (s) => { for (let k = 0; k < s * 5; k++) { t += 200; manager.tick(t); } };
   manager.tick(t);
   const ea = game.economy[pa.id], eb = game.economy[pb.id];
-  for (const e of [ea, eb]) { Object.assign(e, { at: t, gold: 5000, workers: 300 }); e.ccLevel = 3; }
+  for (const e of [ea, eb]) { Object.assign(e, { at: t, stock: { ...e.stock, wood: 5000 }, workers: 300 }); e.ccLevel = 3; }
   const cb = game.zones[pb.id];
   eb.zone.radius = 80; eb.zone.target = null;
   const forest = game.resources.map((r, i) => [r, i]).filter(([r, i]) => r && r[0] === 'forest' && game.exploited[i] === undefined)
@@ -68,15 +68,15 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     if (zones.centerSpotOk(x, z, spotArgs())) spot = [Math.round(x * 100) / 100, Math.round(z * 100) / 100];
   }
 
-  await step('reconstruire : 500 or, hors des obstacles, puis un chantier', () => {
+  await step('reconstruire : 500 bois, hors des obstacles, puis un chantier', () => {
     assert.ok(spot, 'une place libre');
-    eb.gold = 400; eb.at = t;
-    assert.equal(manager.rebuildCenter(room, pb, { x: spot[0], z: spot[1] }, t).code, 'not_enough_gold');
-    eb.gold = 600;
+    eb.at = t; eb.rates.wood = 0; eb.stock.wood = 400;
+    assert.equal(manager.rebuildCenter(room, pb, { x: spot[0], z: spot[1] }, t).code, 'not_enough_resources');
+    eb.stock.wood = 600;
     assert.equal(manager.rebuildCenter(room, pb, { x: 0, z: 0 }, t).code, 'bad_spot', 'pas dans le vide');
     assert.equal(manager.rebuildCenter(room, pa, { x: spot[0], z: spot[1] }, t).code, 'not_available', 'seulement sans centre');
     assert.ok(manager.rebuildCenter(room, pb, { x: spot[0], z: spot[1] }, t).ok);
-    assert.equal(eb.gold, 100, '500 or');
+    assert.equal(eb.stock.wood, 100, '500 bois');
     assert.equal(manager.rebuildCenter(room, pb, { x: spot[0], z: spot[1] }, t).code, 'building', 'un seul chantier');
     assert.ok(game.fallen[pb.id], 'encore sans centre pendant le chantier');
   });

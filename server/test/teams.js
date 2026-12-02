@@ -61,7 +61,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   const game = room.game;
   let t = game.startAt + 1000;
   const run = (s) => { for (let k = 0; k < s * 5; k++) { t += 200; manager.tick(t); } };
-  for (const p of [pa, pb, pc]) Object.assign(game.economy[p.id], { at: t, gold: 1e6, workers: 500 });
+  for (const p of [pa, pb, pc]) Object.assign(game.economy[p.id], { at: t, stock: { ...game.economy[p.id].stock, wood: 1e6 }, workers: 500 });
   const army = (p, x, z, men) => {
     if (!game.towers.some((q) => q.owner === p.id && zones.isBarracks(q))) giveBarracks(game, p.id);
     assert.ok(manager.buildArmy(room, p, t).ok);

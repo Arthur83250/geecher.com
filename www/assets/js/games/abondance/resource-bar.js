@@ -1,7 +1,7 @@
 // Barre des ressources du joueur, à droite de l'écran : ouvriers (dès le début), puis bois (dès la première forêt exploitée).
 // D'autres lignes s'ajouteront avec les paliers suivants (charbon, pétrole, uranium, cristaux).
 
-export const SVG = { // icônes des ressources (aussi pour le panneau « Commerce »)
+export const SVG = { // icônes des ressources (aussi pour le panneau « Ressources » ; `gold` : l'ancienne pièce d'or, étape 500 — plus utilisée)
   oil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c3.6 5 6 8.6 6 11.6a6 6 0 01-12 0c0-3 2.4-6.6 6-11.6z" fill="currentColor"/><path d="M9.2 14.5a2.9 2.9 0 002.8 2.8" fill="none" stroke="rgba(20,19,23,.5)" stroke-width="1.3" stroke-linecap="round"/></svg>',
   coal: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15l3-6 5-2 5 3 3 6-4 4H8z" fill="currentColor"/><path d="M7 9l5 3 5-2M12 12v7" fill="none" stroke="rgba(20,19,23,.5)" stroke-width="1.2"/></svg>',
   workers: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="3.6" fill="currentColor"/><path d="M4.5 21c.4-4.6 3.5-7.2 7.5-7.2s7.1 2.6 7.5 7.2z" fill="currentColor"/></svg>',
@@ -14,7 +14,6 @@ SVG.crystal = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 16.6
 
 export const ROWS = [
   { id: 'workers', label: 'Ouvriers', color: '#ffd84d' },
-  { id: 'gold', label: 'Or', color: '#ffc928' },
   { id: 'wood', label: 'Bois', color: '#d9a15a' },
   { id: 'coal', label: 'Charbon', color: '#a9adb8' },
   { id: 'oil', label: 'Pétrole', color: '#7c6cff' },
@@ -32,7 +31,7 @@ export function createResourceBar() {
     const row = document.createElement('div');
     row.className = 'res-row';
     row.style.setProperty('--res', r.color);
-    row.hidden = r.id !== 'workers' && r.id !== 'gold';
+    row.hidden = r.id !== 'workers';
     const icon = document.createElement('span');
     icon.className = 'res-icon';
     icon.innerHTML = SVG[r.id]; // contenu fixe défini ici, jamais venu du réseau
@@ -50,7 +49,7 @@ export function createResourceBar() {
   return {
     element,
     show(visible) { element.hidden = !visible; },
-    /** La ligne d'une valeur (« workers », « gold ») : étape 149, le bouton « + » des ouvriers s'y ajoute. */
+    /** La ligne d'une valeur (« workers ») : étape 149, le bouton « + » des ouvriers s'y ajoute. */
     rowOf(id) { return rows[id]?.row ?? null; },
 
     /** Met à jour les valeurs ; une ligne n'apparaît que si sa valeur est fournie. */

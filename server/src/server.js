@@ -174,9 +174,6 @@ function dispatch(ws, msg) {
     case 'stop_exploit':
       result = manager.stopExploit(room, player, msg);
       break;
-    case 'sell':
-      result = manager.sell(room, player, msg);
-      break;
     case 'sabotage':
       result = manager.sabotage(room, player, msg);
       break;

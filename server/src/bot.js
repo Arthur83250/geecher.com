@@ -137,46 +137,28 @@ class Bot {
     return Object.fromEntries(STOCKS.map((k) => [k, Math.max(0, stock[k] * spend - (reserve[k] ?? 0))]));
   }
 
-  /** Or disponible : une part de l'or, plus ce que rapporterait la vente de ce qu'on peut dépenser. */
-  goldAvail(eco, av) {
-    return eco.gold * (this.survival ? 1 : this.level.spend) + STOCKS.reduce((s, k) => s + Math.floor(av[k]) * zones.SELL[k], 0);
-  }
-
-  /** Peut-on payer `cost` avec ce qu'on peut dépenser ? Si oui, vend ce qu'il faut pour l'or et renvoie true. */
+  /** Peut-on payer `cost` avec ce qu'on peut dépenser (`av`) ? Si oui, le retire de `av` et renvoie true (étape 500 : plus d'or ni de vente). */
   pay(cost, eco, stock, av, now) {
-    const { gold = 0, ...res } = cost ?? {};
-    for (const [k, q] of Object.entries(res)) if ((av[k] ?? 0) < q) return false;
-    const spare = { ...av };
-    for (const [k, q] of Object.entries(res)) spare[k] -= q;
-    const goldOk = eco.gold * (this.survival ? 1 : this.level.spend) + STOCKS.reduce((s, k) => s + Math.floor(spare[k]) * zones.SELL[k], 0) - (this.holdGold ?? 0);
-    if (goldOk < gold) return false;
-    if (eco.gold < gold) this.sellFrom(gold - eco.gold, spare, stock, now);
-    if (eco.gold < gold) return false;
-    for (const [k, q] of Object.entries(res)) av[k] -= q; // (dépensé)
+    for (const [k, q] of Object.entries(cost ?? {})) if ((av[k] ?? 0) < q) return false;
+    for (const [k, q] of Object.entries(cost ?? {})) av[k] -= q; // (dépensé)
     return true;
   }
 
-  /** Vend (bois d'abord) dans `spare` jusqu'à obtenir `gold` or de plus. */
-  sellFrom(gold, spare, stock, now) {
-    let left = gold;
-    for (const k of STOCKS) {
-      if (left <= 0) break;
-      const qty = Math.min(Math.floor(spare[k] ?? 0), Math.ceil(left / zones.SELL[k]), zones.SELL_MAX);
-      if (qty < 1) continue;
-      if (this.m.sell(this.room, this.p, { resource: k, qty }, now).ok) { left -= qty * zones.SELL[k]; stock[k] -= qty; spare[k] -= qty; }
-    }
-    return left <= 0;
+  /** Peut-on payer `cost` avec TOUT le stock (progression : le centre, la tour qui va chercher l'uranium) ? */
+  payFull(cost, eco, stock, now) {
+    return !Object.entries(cost ?? {}).some(([k, q]) => (stock[k] ?? 0) < q);
   }
 
-  /** Paye `cost` avec tout le stock (progression : la tour qui va chercher l'uranium). */
-  payFull(cost, eco, stock, now) {
-    const { gold = 0, ...res } = cost ?? {};
-    if (Object.entries(res).some(([k, q]) => stock[k] < q)) return false;
-    const spare = Object.fromEntries(STOCKS.map((k) => [k, Math.max(0, stock[k] - (res[k] ?? 0))]));
-    // (étape 133 : on ne vend rien si même tout vendre ne suffirait pas — sinon le stock part pour rien, à chaque réflexion)
-    if (eco.gold + STOCKS.reduce((sum, k) => sum + Math.floor(spare[k]) * zones.SELL[k], 0) < gold) return false;
-    if (eco.gold < gold) this.sellFrom(gold - eco.gold, spare, stock, now);
-    return eco.gold >= gold;
+  /** Étape 500 : achète `qty` ouvriers (en bois) et met à jour `stock` (l'instantané de la réflexion). */
+  buyWorkers(qty, stock, now) {
+    const r = this.m.buyWorker(this.room, this.p, { qty }, now);
+    if (r.ok) stock.wood -= qty * zones.WORKER_PRICE;
+    return r;
+  }
+
+  /** Étape 500 : un prix, plus les ouvriers qui manquent (achetés en bois avant). */
+  withWorkers(cost, missingW) {
+    return missingW > 0 ? { ...cost, wood: (cost?.wood ?? 0) + missingW * zones.WORKER_PRICE } : { ...cost };
   }
 
   // ---------- Réflexion ----------
@@ -187,7 +169,6 @@ class Bot {
     const C = game.zones[pid];
     if (!eco || !C) return;
     this.budget = L.actions;
-    this.holdGold = 0; // or mis de côté pour la prochaine amélioration (étape 120)
     const did = (r) => { if (r?.ok) this.budget--; return !!r?.ok; };
     const lvl = eco.ccLevel ?? 1;
     if (lvl >= 2 && this.sabAt === null) this.sabAt = now;
@@ -218,7 +199,7 @@ class Bot {
     }
     // Réparer le centre abîmé
     const hpC = game.hp.centers[pid], maxC = zones.centerMaxHp(lvl);
-    if (this.budget > 0 && hpC !== undefined && hpC < maxC * L.repairAt && lvl >= 2 && eco.gold > 50) {
+    if (this.budget > 0 && hpC !== undefined && hpC < maxC * L.repairAt && lvl >= 2 && stock.wood > 50) { // (étape 500 : la réparation se paye en bois)
       did(this.m.repair(this.room, this.p, { target: { kind: 'center' } }, now));
     }
     // Commandement : une armée très blessée rentre se refaire (recrues) à la base
@@ -263,30 +244,29 @@ class Bot {
     // Le plafond d'exploitations ne bloque jamais la progression : une ressource que demande le prochain niveau du centre,
     // qu'on n'a pas et qu'on ne produit pas, s'exploite quand même
     const ccNext = Object.keys(zones.CENTER_LEVEL_UP).find((k) => zones.UPGRADES[k].fromLevel === lvl);
-    const missing = new Set(Object.entries(ccNext ? zones.UPGRADES[ccNext].cost : {}).filter(([k, q]) => k !== 'gold' && stock[k] < q && !(eco.rates[k] > 0)).map(([k]) => k));
+    const missing = new Set(Object.entries(ccNext ? zones.UPGRADES[ccNext].cost : {}).filter(([k, q]) => STOCKS.includes(k) && stock[k] < q && !(eco.rates[k] > 0)).map(([k]) => k));
     // (étape 146 : au-delà de 12 exploitations, l'expansion attend que les armées suivent — 1,5 soldat par exploitation)
     const soldiers = mine.filter((a) => !zones.isConvoy(a)).reduce((n, a) => n + a.men, 0);
     const allowed = ({ r }) => (owned.length < L.maxExploits && (owned.length < 12 || soldiers >= owned.length * 1.5)) || missing.has(RESOURCE_OF[r[0]]);
     const nextEx = cand.filter(allowed).find(({ r }) => Object.keys(zones.EXPLOIT[r[0]].cost ?? {}).every(producible));
     const ccId = Object.keys(zones.CENTER_LEVEL_UP).find((k) => zones.UPGRADES[k].fromLevel === lvl);
-    // (étape 344 : le niveau du centre peut demander des ouvriers — achetés au besoin : comptés en or)
+    // (étape 344 : le niveau du centre peut demander des ouvriers — achetés au besoin : étape 500, comptés en bois)
     const ccRaw = ccId && !building('upgrade', ccId) ? zones.UPGRADES[ccId].cost : null, ccWorkers = ccRaw?.workers ?? 0;
-    let ccCost = ccRaw ? (({ workers = 0, ...r }) => ({ ...r, gold: (r.gold ?? 0) + Math.max(0, workers - eco.workers) * zones.WORKER_PRICE }))(ccRaw) : null;
+    let ccCost = ccRaw ? (({ workers = 0, ...r }) => this.withWorkers(r, Math.max(0, workers - eco.workers)))(ccRaw) : null;
     const canGet = (k) => producible(k) || cand.some(({ r }) => RESOURCE_OF[r[0]] === k);
-    const ccReachable = ccCost && Object.entries(ccCost).every(([k]) => k === 'gold' || canGet(k));
+    const ccReachable = ccCost && Object.keys(ccCost).every(canGet);
     const reserve = { wood: 0, coal: 0, oil: 0, uranium: 0 };
-    if (ccCost && ccReachable) for (const [k, q] of Object.entries(ccCost)) { if (k !== 'gold') reserve[k] += q; else reserve.wood += Math.max(0, q - eco.gold) / zones.SELL.wood; } // (étape 344 : son or — du bois gardé pour le vendre)
+    if (ccCost && ccReachable) for (const [k, q] of Object.entries(ccCost)) reserve[k] = (reserve[k] ?? 0) + q;
     if (nextEx) {
       const rule = zones.EXPLOIT[nextEx.r[0]];
-      for (const [k, q] of Object.entries(rule.cost ?? {})) reserve[k] += q;
-      reserve.wood += Math.max(0, rule.workers - eco.workers) * zones.WORKER_PRICE / zones.SELL.wood;
+      for (const [k, q] of Object.entries(this.withWorkers(rule.cost, Math.max(0, rule.workers - eco.workers)))) reserve[k] = (reserve[k] ?? 0) + q;
     }
     if (!ccReachable) ccCost = null;
 
     // Améliorer le centre dès que possible (après quelques exploitations)
     if (this.budget > 0 && ccCost && owned.length >= Math.min(L.maxExploits, L.ccAfter + lvl)) {
-      if (this.payFull(ccCost, eco, stock, now)) { // (étape 344 : il vend au besoin de quoi payer son or)
-        if (eco.workers < ccWorkers) this.m.buyWorker(this.room, this.p, { qty: ccWorkers - eco.workers }, now);
+      if (this.payFull(ccCost, eco, stock, now)) { // (étape 344 : et les ouvriers qui manquent, en bois)
+        if (eco.workers < ccWorkers) this.buyWorkers(ccWorkers - eco.workers, stock, now);
         did(this.m.upgrade(this.room, this.p, { id: ccId }, now));
       }
     }
@@ -294,14 +274,9 @@ class Bot {
     if (this.budget > 0) {
       for (const { r, i } of cand.filter(allowed)) {
         const rule = zones.EXPLOIT[r[0]];
-        const cost = rule.cost ?? {};
-        if (Object.entries(cost).some(([k, q]) => stock[k] < q)) continue;
         const needWorkers = Math.max(0, rule.workers - eco.workers);
-        const goldNeed = needWorkers * zones.WORKER_PRICE;
-        const spare = Object.fromEntries(STOCKS.map((k) => [k, Math.max(0, stock[k] - (cost[k] ?? 0))]));
-        if (eco.gold + STOCKS.reduce((s, k) => s + Math.floor(spare[k]) * zones.SELL[k], 0) < goldNeed) continue;
-        if (eco.gold < goldNeed) this.sellFrom(goldNeed - eco.gold, spare, stock, now);
-        if (needWorkers > 0 && !this.m.buyWorker(this.room, this.p, { qty: needWorkers }, now).ok) break;
+        if (!this.payFull(this.withWorkers(rule.cost, needWorkers), eco, stock, now)) continue; // (étape 500 : les ouvriers en bois)
+        if (needWorkers > 0 && !this.buyWorkers(needWorkers, stock, now).ok) break;
         const res = this.m.exploit(this.room, this.p, { index: i }, now);
         if (res.ok) { this.budget--; break; }
         if (process.env.BOT_DEBUG) console.log('exploit refusé', this.p.bot, r[0], res.code);
@@ -332,9 +307,9 @@ class Bot {
       const paced = progression || now - (this.lastExpand ?? -Infinity) > 3 * MIN;
       if (targets.length && cost && paced && (myTowers < L.maxTowers || progression)) {
         const missingW = Math.max(0, zones.TOWER_WORKERS - eco.workers); // (étape 146 : 15 ouvriers, achetés avant)
-        const full = { ...cost, gold: (cost.gold ?? 0) + missingW * zones.WORKER_PRICE };
+        const full = this.withWorkers(cost, missingW);
         const ok = progression ? this.payFull(full, eco, stock, now) : this.pay(full, eco, stock, this.avail(stock, reserve), now);
-        if (ok && missingW > 0) this.m.buyWorker(this.room, this.p, { qty: missingW }, now);
+        if (ok && missingW > 0) this.buyWorkers(missingW, stock, now);
         if (ok) {
           const spot = this.towerSpot(targets.slice(0, 3), influence, eco, game);
           if (spot && this.m.buildTower(this.room, this.p, { x: spot[0], z: spot[1] }, now).ok) { this.budget--; this.lastExpand = now; }
@@ -354,9 +329,7 @@ class Bot {
       const id = L.upgrades.find((u) => !(eco.upgrades ?? []).includes(u) && zones.upgradeOffered(eco, u) && !building('upgrade', u));
       if (id && this.pay(zones.UPGRADES[id].cost, eco, stock, av, now)) did(this.m.upgrade(this.room, this.p, { id }, now));
       else if (id && mine.length >= 3 && !this.survival && soldiers >= mine.length * 8) { // (étape 146 : et des armées déjà remplies) // assez d'armées (3) : on met son prix de côté (les armées attendront)
-        const { gold = 0, ...res } = zones.UPGRADES[id].cost;
-        for (const [k, q] of Object.entries(res)) av[k] = Math.max(0, av[k] - q);
-        this.holdGold = gold;
+        for (const [k, q] of Object.entries(zones.UPGRADES[id].cost)) if (k !== 'workers') av[k] = Math.max(0, (av[k] ?? 0) - q);
       }
     }
     // Casernes (étape 133) : les armées s'y construisent. Payées sur la part libre (sans aucune armée : la première passe
@@ -368,14 +341,13 @@ class Bot {
     if (this.budget > 0 && myBarracks.length < wantBarracks && now - this.barracksFail > 15 * S && (owned.length >= 3 || mine.length === 0 || myBarracks.length > 0)) {
       const first = myBarracks.length === 0;
       // (la première : prioritaire, payée sur tout le stock, dès le centre niveau 1 ⭐ — ou tout de suite sans aucune armée)
-      // (payée avec l'or et le bois seulement : on ne vend pas le charbon, le pétrole ni l'uranium des armées pour elle)
-      // (étape 135 : prix progressif ; étape 146 : + les ouvriers qui manquent, achetés avant)
+      // (étape 135 : prix progressif ; étape 146 : + les ouvriers qui manquent, achetés avant ; étape 500 : tout en bois)
       const missingW = Math.max(0, zones.barracksWorkers(myBarracks.length) - eco.workers);
-      const need = (zones.barracksCost(myBarracks.length)?.gold ?? Infinity) + missingW * zones.WORKER_PRICE;
-      const wood = { wood: Math.floor(first && (mine.length === 0 || lvl >= 2) ? stock.wood : av.wood ?? 0) };
-      if (eco.gold + wood.wood * zones.SELL.wood >= need && (eco.gold >= need || this.sellFrom(need - eco.gold, wood, stock, now)) && eco.gold >= need) {
+      const need = (zones.barracksCost(myBarracks.length)?.wood ?? Infinity) + missingW * zones.WORKER_PRICE;
+      const wood = Math.floor(first && (mine.length === 0 || lvl >= 2) ? stock.wood : av.wood ?? 0);
+      if (wood >= need) {
         const spot = this.barracksSpot(influence, game, C);
-        if (spot && missingW > 0) this.m.buyWorker(this.room, this.p, { qty: missingW }, now);
+        if (spot && missingW > 0) this.buyWorkers(missingW, stock, now);
         if (spot && this.m.buildBarracks(this.room, this.p, { x: spot[0], z: spot[1] }, now).ok) this.budget--;
         else this.barracksFail = now;
       }
@@ -398,16 +370,14 @@ class Bot {
     if (this.budget > 0 && barracksReady && mine.length + queued.length < wantArmies) {
       const open = L.composition.filter(([k, n]) => countOf(k) < n && zones.armyTypeOffered(eco, k) && zones.armyPrice(k, countOf(k)));
       // (mode survie : la première qu'on peut payer tout de suite, plutôt que d'attendre la suivante du plan)
-      const canPay = ([k]) => Object.entries(zones.armyPrice(k, countOf(k))).every(([r, q]) => (r === 'gold' ? this.goldAvail(eco, av) : av[r] ?? 0) >= q);
+      const canPay = ([k]) => Object.entries(zones.armyPrice(k, countOf(k))).every(([r, q]) => (av[r] ?? 0) >= q);
       const next = (this.survival && open.find(canPay)) || open[0];
       if (next) {
         const [kind] = next;
         const price = zones.armyPrice(kind, countOf(kind));
         if (this.pay(price, eco, stock, av, now)) did(this.m.buildArmy(this.room, this.p, now, { kind }));
         else { // (étape 142 : pas encore de quoi la payer -> ses ressources sont mises de côté : les recrues attendront)
-          const { gold = 0, ...res } = price;
-          for (const [k, q] of Object.entries(res)) av[k] = Math.max(0, (av[k] ?? 0) - q);
-          this.holdGold = (this.holdGold ?? 0) + gold;
+          for (const [k, q] of Object.entries(price)) av[k] = Math.max(0, (av[k] ?? 0) - q);
         }
       }
     }
@@ -439,7 +409,7 @@ class Bot {
       if (a) {
         const unit = zones.recruitPrice(a.q.kind);
         let qty = Math.min(wantMen - a.men, zones.ARMY_MAX_MEN - a.men, 20);
-        for (const [k, q] of Object.entries(unit)) qty = Math.min(qty, Math.floor((k === 'gold' ? this.goldAvail(eco, av) - (this.holdGold ?? 0) : av[k]) / q));
+        for (const [k, q] of Object.entries(unit)) qty = Math.min(qty, Math.floor((av[k] ?? 0) / q));
         if (qty > 0 && this.pay(Object.fromEntries(Object.entries(unit).map(([k, q]) => [k, q * qty])), eco, stock, av, now)) did(this.m.recruit(this.room, this.p, { id: a.q.id, qty }, now));
       }
     }
