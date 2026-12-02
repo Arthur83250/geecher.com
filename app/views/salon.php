@@ -1,0 +1,77 @@
+<?php
+/**
+ * @var string $roomCode  code du salon, déjà validé par le routeur
+ * @var string $gameId    identifiant du jeu (déjà validé par le routeur)
+ * @var array  $game      fiche du jeu (app/games.php)
+ */
+$title = 'Salon ' . $roomCode . ' - ' . $game['title'] . ' - geecher.com';
+$noindex = true;
+$navCurrent = 'games';
+$importmap = [];
+if ($game['kind'] === '3d') { // les bibliothèques 3D ne sont déclarées que pour les jeux qui s'en servent
+    $importmap = [
+        'three' => '/assets/js/lib/three/three.module.js',
+        '@dimforge/rapier3d-compat' => '/assets/js/lib/rapier/rapier.mjs',
+    ];
+}
+$scripts = ['/assets/js/salon.js'];
+require __DIR__ . '/partials/head.php';
+?>
+<main class="card" id="salon" data-room-code="<?= e($roomCode) ?>" data-game="<?= e($gameId) ?>" data-kind="<?= e($game['kind']) ?>">
+  <h1>Salon <span class="code"><?= e($roomCode) ?></span></h1>
+  <p class="muted game-name"><?= e($game['title']) ?></p>
+
+  <p id="status" class="status" role="status" aria-live="polite">Connexion au serveur…</p>
+  <p id="message" class="error" role="alert" hidden></p>
+
+  <!-- Invité : choisit un pseudo (facultatif) puis rejoint -->
+  <section id="join-panel" hidden>
+    <form id="join-form" autocomplete="off">
+      <label for="join-name">Pseudo (facultatif)</label>
+      <input id="join-name" type="text" maxlength="16" placeholder="Un pseudo aléatoire sera choisi">
+      <button id="join-button" type="submit">Rejoindre le salon</button>
+    </form>
+  </section>
+
+  <!-- Lobby -->
+  <section id="lobby" hidden>
+    <p id="result" class="result" role="status" hidden></p>
+    <label for="share-link">Lien à partager</label>
+    <div class="row">
+      <input id="share-link" type="text" readonly value="">
+      <button id="copy-link" type="button">Copier</button>
+    </div>
+
+    <h2>Joueurs <span id="player-count" class="muted"></span></h2>
+    <ul id="players" class="players"></ul>
+
+    <form id="rename-form" class="row" autocomplete="off">
+      <input id="rename-input" type="text" maxlength="16" aria-label="Ton pseudo">
+      <button type="submit" class="secondary">Renommer</button>
+    </form>
+
+    <button id="start" type="button" hidden>Lancer la partie</button>
+    <p id="waiting" class="muted" hidden>En attente de l'hôte pour lancer la partie…</p>
+    <button id="leave" type="button" class="secondary">Quitter le salon</button>
+  </section>
+
+  <!-- Partie en cours, sans vue 3D (par exemple si WebGL est indisponible) -->
+  <section id="game" hidden>
+    <h2>Partie en cours</h2>
+    <p id="countdown" class="lead"></p>
+    <button id="end-game" type="button" class="secondary" hidden>Terminer la partie</button>
+  </section>
+
+  <p class="note"><a href="/<?= e($gameId) ?>">Créer un autre salon</a> · <a href="/#jeux">Tous les jeux</a></p>
+</main>
+
+<!-- Vue 3D plein écran, affichée pendant la partie -->
+<div id="game-view" class="game-view" hidden>
+  <div id="game-stage" class="game-stage"></div>
+  <div class="game-actions">
+    <button id="game-end" type="button" class="secondary" hidden>Terminer la partie</button>
+    <button id="game-leave" type="button" class="secondary">Quitter le salon</button>
+  </div>
+</div>
+<?php
+require __DIR__ . '/partials/foot.php';

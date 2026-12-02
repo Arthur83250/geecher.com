@@ -1,0 +1,22 @@
+# Dépendances (réinstallées sur le serveur par « npm ci » dans server/)
+node_modules/
+
+# Secrets et réglages locaux
+.env
+.env.*
+*.pem
+*.key
+.claude/settings.local.json
+
+# Journaux et fichiers temporaires
+*.log
+npm-debug.log*
+*.tmp
+*.bak
+
+# Systèmes et éditeurs
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

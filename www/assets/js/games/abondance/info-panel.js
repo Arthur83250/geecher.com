@@ -1,0 +1,126 @@
+// Panneau « Unité / bâtiment » (étape 198), en bas de l'écran entre « Armée » et « Production » : ce qui est sélectionné
+// (un de mes éléments, un bâtiment adverse inspecté, une ressource libre, un rocher). De haut en bas : son nom, son image
+// (fixe, carrée : unit-images.js — étape 201), ses PV et sa description.
+// Remplace l'étiquette qui s'affichait sur la carte à la sélection. Tout texte passe par textContent.
+
+import { panelHeader } from './panel-toggle.js';
+
+import { unitImageOf } from './unit-images.js';
+
+export function createInfoPanel({ parent }) {
+  const el = document.createElement('section');
+  el.className = 'dn-info';
+  el.setAttribute('aria-label', 'Unité / bâtiment');
+  const body = document.createElement('div');
+  body.className = 'dn-info-body';
+  const view = document.createElement('div');
+  view.className = 'dn-info-view';
+  const img = document.createElement('img');
+  img.alt = '';
+  img.decoding = 'async';
+  view.append(img);
+  const title = document.createElement('div');
+  title.className = 'dn-info-title';
+  const dot = document.createElement('i');
+  const name = document.createElement('span');
+  title.append(dot, name);
+  const owner = document.createElement('div');
+  owner.className = 'dn-info-owner';
+  const hpRow = document.createElement('div');
+  hpRow.className = 'dn-info-hp';
+  const hpText = document.createElement('b');
+  const hpBar = document.createElement('div');
+  hpBar.className = 'dn-info-bar';
+  const hpFill = document.createElement('i');
+  hpBar.append(hpFill);
+  hpRow.append(hpText, hpBar);
+  const lines = document.createElement('ul');
+  lines.className = 'dn-info-lines';
+  const note = document.createElement('p');
+  note.className = 'dn-info-note';
+  // Étape 200 : de haut en bas — le nom, l'image, les PV (et leur jauge), puis la description (rien n'est tronqué : le texte
+  // revient à la ligne ; ce qui ne tient pas dans la hauteur du panneau défile)
+  const desc = document.createElement('div');
+  desc.className = 'dn-info-desc';
+  // Étape 421 : la RÉSERVE d'une ressource — une jauge du vert au rouge, sans nombre
+  const resRow = document.createElement('div');
+  resRow.className = 'dn-info-hp dn-info-reserve';
+  const resText = document.createElement('b');
+  resText.textContent = 'Réserve';
+  const resBar = document.createElement('div');
+  resBar.className = 'dn-info-bar';
+  const resFill = document.createElement('i');
+  resBar.append(resFill);
+  resRow.append(resText, resBar);
+  resRow.hidden = true;
+  desc.append(lines, resRow, note);
+  // Étape 489 : des pastilles d'état sous les PV (ex. « 🔥 Brûlure »)
+  const status = document.createElement('div');
+  status.className = 'dn-info-status';
+  body.append(title, owner, view, hpRow, status, desc); // (étape 389 : le nom, le joueur, l'image, les PV — puis le reste) // (étape 204 : une seule colonne — nom, image 150 × 150, PV, puis le reste, qui défile)
+  const empty = document.createElement('p');
+  empty.className = 'dn-info-empty';
+  empty.textContent = 'Clic gauche sur une unité, un bâtiment ou une ressource : ses informations s\'affichent ici.';
+  // Étape 386 : le panneau s'étend à droite — les ACTIONS de l'élément sélectionné (panel-actions.js), à la place du menu du
+  // clic droit sur mes éléments (casernes : leur production en cours ; tourelle : ses niveaux…)
+  const col = document.createElement('div');
+  col.className = 'dn-info-col';
+  col.append(body, empty);
+  const side = document.createElement('div');
+  side.className = 'dn-info-side';
+  const main = document.createElement('div');
+  main.className = 'dn-info-main';
+  main.append(col, side);
+  el.append(panelHeader(el, 'Unité / bâtiment', [main], 'unit'), main);
+  parent.append(el);
+
+  let sig = '', statusSig = '';
+  const setText = (node, v) => { if (node.textContent !== v) node.textContent = v; };
+  return {
+    element: el,
+    actionsEl: side, // (étape 386 : la colonne des actions, à droite)
+    /**
+     * info : { title, image, owner, color, hp: { hp, max } | null, lines: [texte], note: { text, ok } | null } ou null (rien de
+     * sélectionné) ; image : la sorte d'élément (UNIT_IMAGES).
+     * (appelée à chaque image : seuls les changements touchent la page)
+     */
+    show(info) {
+      body.hidden = !info;
+      empty.hidden = !!info;
+      if (!info) { sig = ''; statusSig = ''; status.replaceChildren(); return; }
+      setText(name, info.title);
+      const src = unitImageOf(info.image);
+      if (img.getAttribute('src') !== src) img.src = src;
+      dot.style.display = info.color ? '' : 'none';
+      if (info.color) dot.style.background = info.color;
+      el.style.setProperty('--player', info.color ?? 'rgba(255, 255, 255, .5)');
+      owner.hidden = !info.owner;
+      setText(owner, info.owner ?? '');
+      hpRow.hidden = !info.hp;
+      if (info.hp) {
+        setText(hpText, `${Math.max(0, Math.ceil(info.hp.hp))} / ${Math.ceil(info.hp.max)} PV`);
+        const k = Math.max(0, Math.min(1, info.hp.hp / (info.hp.max || 1)));
+        hpFill.style.width = `${(k * 100).toFixed(1)}%`;
+        hpFill.style.background = `hsl(${Math.round(k * 120)}, 75%, 48%)`;
+      }
+      const st = (info.status ?? []).map((c) => `${c.tone}|${c.text}`).join('\n');
+      if (st !== statusSig) {
+        statusSig = st;
+        status.replaceChildren(...(info.status ?? []).map((c) => { const sp = document.createElement('span'); sp.className = `dn-info-chip is-${c.tone}`; sp.textContent = c.text; return sp; }));
+      }
+      const s = (info.lines ?? []).join('\n');
+      if (s !== sig) {
+        sig = s;
+        lines.replaceChildren(...(info.lines ?? []).map((t) => { const li = document.createElement('li'); li.textContent = t; return li; }));
+      }
+      resRow.hidden = !Number.isFinite(info.reserve);
+      if (!resRow.hidden) {
+        const k = Math.max(0, Math.min(1, info.reserve));
+        resFill.style.width = `${(k * 100).toFixed(1)}%`;
+        resFill.style.background = `hsl(${Math.round(k * 120)}, 75%, 48%)`;
+      }
+      note.hidden = !info.note;
+      if (info.note) { setText(note, info.note.text); note.classList.toggle('is-ko', !info.note.ok); }
+    },
+  };
+}

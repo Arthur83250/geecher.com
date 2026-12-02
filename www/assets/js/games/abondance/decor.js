@@ -1,0 +1,367 @@
+// Décors fixes (étape 167), low poly, inspirés d'un jardin antique envahi par la nature :
+//   - Guerrion, la statue du guerrier (STATUE) et les ruines antiques (RUINS) : assets importés, pierre moussue (étapes 314, 316) ;
+//   - les arcs de triomphe (ARCHES) et les temples (TEMPLES) : assets importés (étapes 307, 312) ;
+//   - des touffes de fleurs colorées, la moitié d'une ressource (FLOWERS) — elles se traversent, contrairement aux deux autres.
+// Tout est fusionné en trois maillages (couleurs par sommet, facettes nettes).
+
+import * as THREE from 'three';
+import { STATUE, RUINS, FLOWERS, DECOR, ARCHES, TEMPLES, mulberry32 } from './terrain.js';
+import { ARCH } from './arch-model.js';
+import { TEMPLE } from './temple-model.js';
+import { guerrionArrays } from './guerrion-model.js';
+import { ruinsArrays } from './ruins-model.js';
+import { PATTERN_HEAD } from './command-center.js';
+import { fowPatch } from './fog-of-war.js';
+import { makeBlob } from './building-blobs.js'; // (étape 437 : ombres diffuses)
+
+/**
+ * Étape 307 : l'ARC DE TRIOMPHE — l'asset importé (arch-model.js) : les bas-reliefs (texture et carte de normales) et la pierre
+ * grise lisse, deux groupes d'une même géométrie ; les ombres cuites (aoUv) sur les deux. Matériaux partagés par les six arcs.
+ */
+let archMats = null;
+function archMaterials() {
+  if (archMats) return archMats;
+  const L = new THREE.TextureLoader(), url = (n) => new URL(`../../../img/abondance/${n}`, import.meta.url).href;
+  const tex = (n, srgb) => { const t = L.load(url(n)); t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; };
+  const ao = tex('arc-ao.jpg', false);
+  const withAo = (mat, key) => {
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.bakedAo = { value: ao };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aoUv;\nvarying vec2 vAoUv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAoUv = aoUv;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D bakedAo;\nvarying vec2 vAoUv;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= texture2D(bakedAo, vAoUv).r;');
+      fowPatch(sh); // (le brouillard de guerre : ce onBeforeCompile remplace celui de tous les matériaux)
+    };
+    mat.customProgramCacheKey = () => `arch-${key}`;
+    return mat;
+  };
+  archMats = [
+    withAo(new THREE.MeshLambertMaterial({ map: tex('arc-ornements.jpg', true), normalMap: tex('arc-ornements-normal.jpg', false) }), 'ornament'),
+    withAo(new THREE.MeshLambertMaterial({ color: '#a7a8a8' }), 'castle'),
+  ];
+  return archMats;
+}
+/**
+ * Étape 314 : GUERRION — la statue du guerrier, l'asset importé : de la pierre grise veinée, un peu de MOUSSE par endroits (sur les
+ * faces tournées vers le ciel, par plaques, et au pied), ses ombres cuites. Étape 316 : les RUINES ANTIQUES (ruines.glb), même
+ * matériau avec leurs propres ombres cuites. Un matériau par sorte, partagé.
+ */
+const GUERRION_YAW = (20 * Math.PI) / 180;
+const mossMats = {};
+function mossMaterial(key, aoFile) {
+  if (mossMats[key]) return mossMats[key];
+  const ao = new THREE.TextureLoader().load(new URL(`../../../img/abondance/${aoFile}`, import.meta.url).href);
+  ao.flipY = false; ao.colorSpace = THREE.NoColorSpace;
+  const mat = new THREE.MeshLambertMaterial({ color: '#b9bab6' });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.bakedAo = { value: ao };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aoUv;\nattribute vec3 localP;\nattribute vec3 localN;\nvarying vec2 vAoUv;\nvarying vec3 vLP;\nvarying vec3 vLN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAoUv = aoUv;\nvLP = localP;\nvLN = localN;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+uniform sampler2D bakedAo;
+varying vec2 vAoUv;
+varying vec3 vLP;
+varying vec3 vLN;
+float gHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+float gNoise(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(gHash(i), gHash(i + vec3(1, 0, 0)), f.x), mix(gHash(i + vec3(0, 1, 0)), gHash(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(gHash(i + vec3(0, 0, 1)), gHash(i + vec3(1, 0, 1)), f.x), mix(gHash(i + vec3(0, 1, 1)), gHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+float gFbm(vec3 p) { return gNoise(p) * 0.55 + gNoise(p * 2.1) * 0.3 + gNoise(p * 4.3) * 0.15; }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+vec3 n = normalize(vLN);
+float v = gFbm(vLP * 0.9);
+vec3 stone = vec3(0.86 + 0.22 * v) * (0.94 + 0.08 * gNoise(vLP * 7.0));
+// la mousse : sur le dessus (n.y), par plaques (bruit), et un peu au pied
+float up = smoothstep(0.25, 0.85, n.y);
+float patches = smoothstep(0.52, 0.66, gFbm(vLP * 0.45 + 3.7));
+float foot = smoothstep(1.4, 0.2, vLP.y) * smoothstep(0.45, 0.6, gFbm(vLP * 0.8 + 9.1));
+float moss = clamp(max(up * patches, foot), 0.0, 1.0) * 0.9;
+vec3 mossCol = mix(vec3(0.24, 0.36, 0.14), vec3(0.36, 0.48, 0.2), gNoise(vLP * 5.0));
+diffuseColor.rgb = mix(diffuseColor.rgb * stone, mossCol, moss) * texture2D(bakedAo, vAoUv).r;`);
+    fowPatch(sh);
+  };
+  mat.customProgramCacheKey = () => `moss-${key}`;
+  return (mossMats[key] = mat);
+}
+/** Un asset de pierre moussue (positions, normales, uv des ombres cuites) en (x, z), tourné de `yaw`. */
+function mossMesh(d, key, aoFile, x, z, yaw) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(d.pos.slice(), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(d.nor.slice(), 3));
+  g.setAttribute('localP', new THREE.BufferAttribute(d.pos, 3)); // (motif et mousse dans le repère de l'asset)
+  g.setAttribute('localN', new THREE.BufferAttribute(d.nor, 3));
+  g.setAttribute('aoUv', new THREE.BufferAttribute(d.ao, 2));
+  g.applyMatrix4(new THREE.Matrix4().makeRotationY(yaw).setPosition(x, GROUND_Y, z));
+  const mesh = new THREE.Mesh(g, mossMaterial(key, aoFile));
+  mesh.name = key;
+  return mesh;
+}
+let guerrionData = null, ruinsData = null;
+const guerrionMesh = (x, z) => mossMesh(guerrionData ??= guerrionArrays(), 'guerrion', 'guerrion-ao.jpg', x, z, GUERRION_YAW);
+const ruinsMesh = (x, z, deg) => mossMesh(ruinsData ??= ruinsArrays(), 'ruines', 'ruines-ao.jpg', x, z, THREE.MathUtils.degToRad(deg));
+/** Étape 312 : le TEMPLE — pierre grise (le motif de pierre du centre de commandement), ombres cuites ; matériau partagé. */
+let templeMat = null;
+function templeMesh(x, z, yaw) {
+  if (!templeMat) {
+    const ao = new THREE.TextureLoader().load(new URL('../../../img/abondance/temple-ao.jpg', import.meta.url).href);
+    ao.flipY = false; ao.colorSpace = THREE.NoColorSpace;
+    templeMat = new THREE.MeshLambertMaterial({ color: '#c8cacc' });
+    templeMat.onBeforeCompile = (sh) => {
+      sh.uniforms.bakedAo = { value: ao };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aoUv;\nvarying vec2 vAoUv;\nattribute vec3 localP;\nvarying vec3 vLocalP;\nvarying vec3 vLocalN;\nattribute vec3 localN;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAoUv = aoUv;\nvLocalP = localP;\nvLocalN = localN;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${PATTERN_HEAD}\nuniform sampler2D bakedAo;\nvarying vec2 vAoUv;`)
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= brickTone(vLocalP, normalize(vLocalN)) * texture2D(bakedAo, vAoUv).r;');
+      fowPatch(sh);
+    };
+    templeMat.customProgramCacheKey = () => 'temple';
+  }
+  const parts = [TEMPLE.castle, TEMPLE.roof];
+  const n = parts.reduce((s, p) => s + p.pos.length / 3, 0);
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), ao = new Float32Array(n * 2);
+  let o = 0;
+  for (const p of parts) { pos.set(p.pos, o * 3); nor.set(p.nor, o * 3); ao.set(p.ao, o * 2); o += p.pos.length / 3; }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('localP', new THREE.BufferAttribute(pos.slice(), 3)); // (le motif suit l'asset, pas le monde)
+  g.setAttribute('localN', new THREE.BufferAttribute(nor.slice(), 3));
+  g.setAttribute('aoUv', new THREE.BufferAttribute(ao, 2));
+  g.applyMatrix4(new THREE.Matrix4().makeRotationY(yaw).setPosition(x, GROUND_Y, z));
+  const mesh = new THREE.Mesh(g, templeMat);
+  mesh.name = 'temple';
+  return mesh;
+}
+/** Un arc de triomphe en (x, z), tourné de `yaw` : une géométrie (deux groupes : bas-reliefs, pierre), en coordonnées du monde. */
+function archMesh(x, z, yaw) {
+  const g = new THREE.BufferGeometry(), parts = [ARCH.ornament, ARCH.castle];
+  const n = parts.reduce((s, p) => s + p.pos.length / 3, 0);
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), ao = new Float32Array(n * 2);
+  let o = 0;
+  parts.forEach((p, k) => {
+    const c = p.pos.length / 3;
+    pos.set(p.pos, o * 3); nor.set(p.nor, o * 3); if (p.uv.length) uv.set(p.uv, o * 2); ao.set(p.ao, o * 2);
+    g.addGroup(o, c, k);
+    o += c;
+  });
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setAttribute('aoUv', new THREE.BufferAttribute(ao, 2));
+  g.applyMatrix4(new THREE.Matrix4().makeRotationY(yaw).setPosition(x, GROUND_Y, z));
+  const mesh = new THREE.Mesh(g, archMaterials());
+  mesh.name = 'arc-de-triomphe';
+  return mesh;
+}
+import { GROUND_Y } from './island.js';
+import { mergeColored } from './rivers.js';
+
+const C = (hex) => new THREE.Color(hex);
+const STEM = C('#3c8a36'), LEAF = C('#2f6e2b');
+const PETALS = ['#ff5fa2', '#ff8a3d', '#ffd23f', '#4f9bff', '#b46cff', '#ff4d5e', '#ffffff', '#ff9ad5'].map(C);
+const HEART = [C('#ffd23f'), C('#5a3a1e'), C('#fff1a8')];
+
+/** Une pièce : géométrie non indexée, d'une couleur (légère nuance par facette), déjà placée. */
+function piece(g, color, rng = null, shade = 0.12) {
+  g = g.index ? g.toNonIndexed() : g;
+  if (g.attributes.uv) g.deleteAttribute('uv');
+  const n = g.attributes.position.count, c = new Float32Array(n * 3);
+  for (let f = 0; f < n; f += 3) {
+    const s = rng ? 1 - shade / 2 + rng() * shade : 1;
+    for (let v = 0; v < 3 && f + v < n; v++) c.set([color.r * s, color.g * s, color.b * s], (f + v) * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return g;
+}
+/** Une touffe de fleurs (≈ 2 m de rayon, la moitié d'une ressource) : feuilles, tiges, corolles à 5 pétales. */
+function flowerParts(x, z, seed) {
+  const rng = mulberry32(seed * 131 + 7);
+  const P = [];
+  const c1 = PETALS[Math.floor(rng() * PETALS.length)], c2 = PETALS[Math.floor(rng() * PETALS.length)];
+  for (let k = 0; k < 3; k++) { // feuilles au pied
+    const a = rng() * Math.PI * 2;
+    P.push(piece(new THREE.ConeGeometry(0.35, 1.2, 3).rotateZ(Math.PI / 2 - 0.35).rotateY(a).translate(Math.cos(a) * 0.5, 0.2, Math.sin(a) * 0.5), LEAF, rng));
+  }
+  const n = 6 + Math.floor(rng() * 5);
+  for (let k = 0; k < n; k++) {
+    const a = rng() * Math.PI * 2, r = rng() * 1.8, fx = Math.cos(a) * r, fz = Math.sin(a) * r, h = 0.7 + rng() * 1.2;
+    P.push(piece(new THREE.CylinderGeometry(0.05, 0.07, h, 3, 1, true).translate(fx, h / 2, fz), STEM));
+    const s = 1.0 + rng() * 0.5, col = rng() < 0.6 ? c1 : c2;
+    P.push(piece(new THREE.CylinderGeometry(0.48 * s, 0.12 * s, 0.22 * s, 5).rotateX((rng() - 0.5) * 0.5).translate(fx, h + 0.08, fz), col, rng, 0.2)); // corolle
+    P.push(piece(new THREE.TetrahedronGeometry(0.13 * s).translate(fx, h + 0.22, fz), HEART[Math.floor(rng() * HEART.length)]));
+  }
+  for (const g of P) g.translate(x, GROUND_Y, z);
+  return P;
+}
+
+/**
+ * Étape 281 : chaque monument est un maillage à part (DECOR, terrain.js : 0 = la statue, puis les ruines, les arcs, les temples) : ils se
+ * brisent pendant l'Obscurité (setGone) et, revenus pendant l'Abondance, émergent du sol en tremblant (EMERGE_S).
+ */
+const EMERGE_S = 6;
+/**
+ * Étape 320 : l'EFFONDREMENT d'un monument brisé — sa géométrie est découpée en blocs (une grille de COLLAPSE_CELL m sur le
+ * centre de chaque triangle) ; chaque bloc bascule et tombe (vers l'extérieur, plus fort en haut qu'en bas), roule au sol, puis
+ * tout s'enfonce dans la poussière. Les positions d'origine sont rendues ensuite (il pourra réémerger pendant l'Abondance).
+ */
+const COLLAPSE_S = 3.2, COLLAPSE_CELL = 1.6;
+function prepareCollapse(mesh, cx, cz) {
+  mesh.frustumCulled = false; // (les blocs sortent de son enveloppe)
+  const pos = mesh.geometry.attributes.position, n = pos.count, P0 = pos.array.slice();
+  let low = Infinity, high = -Infinity;
+  for (let v = 0; v < n; v++) { const y = P0[v * 3 + 1]; if (y < low) low = y; if (y > high) high = y; }
+  const h = Math.max(0.5, high - low), cell = Math.max(COLLAPSE_CELL, h / 5);
+  const chunks = new Map(), tri = new Int32Array(Math.floor(n / 3));
+  for (let f = 0; f < tri.length; f++) {
+    let x = 0, y = 0, z = 0;
+    for (let k = 0; k < 3; k++) { const o = (f * 3 + k) * 3; x += P0[o]; y += P0[o + 1]; z += P0[o + 2]; }
+    const key = `${Math.floor(x / 3 / cell)},${Math.floor(y / 3 / cell)},${Math.floor(z / 3 / cell)}`;
+    let c = chunks.get(key);
+    if (!c) { c = { id: chunks.size, x: 0, y: 0, z: 0, n: 0 }; chunks.set(key, c); }
+    c.x += x / 3; c.y += y / 3; c.z += z / 3; c.n++;
+    tri[f] = c.id;
+  }
+  const list = [...chunks.values()].map((c) => {
+    c.x /= c.n; c.y /= c.n; c.z /= c.n;
+    const up = Math.min(1, Math.max(0, (c.y - low) / h)); // (0 au pied, 1 au sommet)
+    let dx = c.x - cx, dz = c.z - cz; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+    const base = up < 0.18 ? 0 : 1; // (le socle reste en place : il se fend et s'enfonce à la fin)
+    const a = Math.random() * Math.PI * 2, out = (0.3 + Math.random() * 1.3) * up * base;
+    return { ...c, up, vx: dx * out + Math.cos(a) * 0.25 * base, vz: dz * out + Math.sin(a) * 0.25 * base, vy: Math.random() * 0.5 * up * base,
+      delay: (1 - up) * 0.3 + Math.random() * 0.45, axis: new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.3, Math.random() - 0.5).normalize(), spin: (0.4 + Math.random() * 1.4) * up * base };
+  });
+  return { P0, tri, list, low, h };
+}
+const _cq = new THREE.Quaternion(), _cv = new THREE.Vector3();
+function stepCollapse(mesh, c, t) {
+  const pos = mesh.geometry.attributes.position, A = pos.array, sink = Math.max(0, (t - COLLAPSE_S * 0.65) / (COLLAPSE_S * 0.35)) ** 2 * (c.h * 0.4 + 1.5);
+  const moves = c.list.map((k) => {
+    const tt = Math.max(0, t - k.delay);
+    let y = k.y + k.vy * tt - 4.9 * tt * tt, x = k.x + k.vx * tt, z = k.z + k.vz * tt, ang = k.spin * tt;
+    const floor = c.low + 0.25;
+    if (y < floor) { y = floor; ang = Math.min(ang, k.spin * 0.9); } // (au sol : il ne tombe plus plus bas)
+    return { dx: x - k.x, dy: y - k.y - sink, dz: z - k.z, q: _cq.setFromAxisAngle(k.axis, ang).clone() };
+  });
+  for (let f = 0; f < c.tri.length; f++) {
+    const k = c.list[c.tri[f]], m = moves[c.tri[f]];
+    for (let v = 0; v < 3; v++) {
+      const o = (f * 3 + v) * 3;
+      _cv.set(c.P0[o] - k.x, c.P0[o + 1] - k.y, c.P0[o + 2] - k.z).applyQuaternion(m.q);
+      A[o] = k.x + _cv.x + m.dx; A[o + 1] = k.y + _cv.y + m.dy; A[o + 2] = k.z + _cv.z + m.dz;
+    }
+  }
+  pos.needsUpdate = true;
+}
+export function createDecor() {
+  const group = new THREE.Group();
+  group.name = 'decor';
+  const meshes = [];
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const add = (parts, name) => {
+    if (!parts.length) return null;
+    const geo = mergeColored(parts);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.name = name;
+    group.add(mesh);
+    meshes.push(geo);
+    return mesh;
+  };
+  const items = []; // indice DECOR -> { mesh, top }
+  if (STATUE) { const m = guerrionMesh(STATUE[0], STATUE[1]); group.add(m); meshes.push(m.geometry); items.push(m); } // (étape 314 : Guerrion, l'asset importé — l'ancienne statue : statueParts)
+  for (const [x, z, , , deg] of RUINS ?? []) { const m = ruinsMesh(x, z, deg); group.add(m); meshes.push(m.geometry); items.push(m); } // (étape 316 : l'asset importé)
+  for (const [x, z, , yaw] of ARCHES) { const m = archMesh(x, z, yaw); group.add(m); meshes.push(m.geometry); items.push(m); } // (étape 307 : les arcs de triomphe, après les ruines — comme DECOR)
+  for (const [x, z, , yaw] of TEMPLES) { const m = templeMesh(x, z, yaw); group.add(m); meshes.push(m.geometry); items.push(m); } // (étape 312 : puis les temples)
+  // Étape 437 : une ombre diffuse au sol sous chaque monument neutre (Guerrion, ruines, arcs, temples) — cachée quand il est brisé
+  const blobs = DECOR.map((k, i) => { if (!items[i]) return null; const b = makeBlob(k.r * 1.3); b.position.set(k.x, GROUND_Y, k.z); group.add(b); return b; });
+  const info = items.map((mesh) => { mesh.geometry.computeBoundingBox(); return { mesh, top: mesh.geometry.boundingBox.max.y, low: mesh.geometry.boundingBox.min.y }; });
+  // Étape 344 : les touffes de fleurs se traversent ; un bâtiment posé dessus les fait disparaître (clearFlowers)
+  const FLOWER_R = 2.3; // m : le rayon d'une touffe (fleurs et feuilles)
+  const flowerList = (FLOWERS ?? []).map(([x, z, seed]) => ({ x, z, parts: flowerParts(x, z, seed) }));
+  let flowerMesh = null, flowersHidden = new Set();
+  const buildFlowers = () => {
+    if (flowerMesh) { group.remove(flowerMesh); flowerMesh.geometry.dispose(); flowerMesh = null; }
+    const parts = flowerList.flatMap((f, i) => (flowersHidden.has(i) ? [] : f.parts));
+    if (!parts.length) return;
+    flowerMesh = new THREE.Mesh(mergeColored(parts), mat);
+    flowerMesh.name = 'flowers';
+    group.add(flowerMesh);
+  };
+  buildFlowers();
+  let gone = new Set(), known = false;
+  const emerging = new Map(); // indice -> heure de début (ms)
+  const collapsing = new Map(); // (étape 320) indice -> { t0, data }
+  const _box = new THREE.Box3(), _hit = new THREE.Vector3();
+  function endCollapse(i, c) { // (sa forme d'origine, pour quand il réémergera)
+    const pos = info[i].mesh.geometry.attributes.position;
+    pos.array.set(c.data.P0); pos.needsUpdate = true;
+    collapsing.delete(i);
+  }
+  return {
+    group,
+    /** Les éléments brisés (indices dans DECOR) ; ceux qui reviennent émergent du sol (sauf au premier état reçu). */
+    setGone(indices) {
+      const next = new Set(indices);
+      for (const i of gone) if (!next.has(i) && known && info[i]) emerging.set(i, performance.now());
+      for (const i of next) emerging.delete(i);
+      // (étape 320 : il s'effondrait — étape 355 : il disparaît d'un coup, dans l'explosion d'un bâtiment détruit, comme un
+      // centre de commandement ; l'effondrement, prepareCollapse / stepCollapse, n'est plus utilisé)
+      for (const [i, c] of collapsing) if (!next.has(i)) { endCollapse(i, c); } // (revenu avant la fin : on rend sa forme)
+      gone = next; known = true;
+      info.forEach((it, i) => { it.mesh.visible = !gone.has(i) || collapsing.has(i); if (!emerging.has(i)) it.mesh.position.set(0, 0, 0); });
+      blobs.forEach((b, i) => { if (b) b.visible = !gone.has(i); }); // (étape 437)
+    },
+    update(nowMs = performance.now()) {
+      for (const [i, c] of collapsing) { // (étape 320 : l'effondrement)
+        const t = (performance.now() - c.t0) / 1000;
+        if (t >= COLLAPSE_S) { endCollapse(i, c); info[i].mesh.visible = !gone.has(i); continue; }
+        stepCollapse(info[i].mesh, c.data, t);
+      }
+      for (const [i, t0] of emerging) {
+        const it = info[i], k = Math.min(1, (nowMs - t0) / (EMERGE_S * 1000));
+        const e = 1 - (1 - k) ** 3, h = it.top - it.low;
+        const shake = (1 - k) * 0.12;
+        it.mesh.position.set(Math.sin(nowMs * 0.047) * shake, -h * (1 - e), Math.cos(nowMs * 0.039) * shake);
+        if (k >= 1) { it.mesh.position.set(0, 0, 0); emerging.delete(i); }
+      }
+    },
+    isEmerging: (i) => emerging.has(i),
+    collapsingList: () => [...collapsing.keys()],
+    emergingList: () => [...emerging.keys()],
+    /** L'élément sous un rayon : { index, x, z, r, distance } ou null. */
+    pick(raycaster) {
+      let best = null;
+      DECOR.forEach((k, index) => {
+        if (gone.has(index) || !info[index]) return;
+        _box.min.set(k.x - k.r, GROUND_Y, k.z - k.r);
+        _box.max.set(k.x + k.r, info[index].top, k.z + k.r);
+        if (!raycaster.ray.intersectBox(_box, _hit)) return;
+        const distance = raycaster.ray.origin.distanceTo(_hit);
+        if (!best || distance < best.distance) best = { index, x: k.x, z: k.z, r: k.r, distance };
+      });
+      return best;
+    },
+    topOf: (index) => info[index]?.top ?? GROUND_Y + 4,
+    /**
+     * Étape 344 : les bâtiments posés sur la carte — [{ x, z, r }] (disques) ou [{ x, z, hx, hz, yaw }] (rectangles) : les touffes
+     * de fleurs qu'ils touchent disparaissent (le maillage n'est refait que si la liste change).
+     */
+    clearFlowers(blockers) {
+      const next = new Set();
+      flowerList.forEach((f, i) => {
+        for (const b of blockers) {
+          if (b.hx !== undefined) { // (rectangle tourné de yaw : la touffe dans le repère du bâtiment)
+            const dx = f.x - b.x, dz = f.z - b.z, c = Math.cos(b.yaw ?? 0), s = Math.sin(b.yaw ?? 0);
+            const lx = dx * c - dz * s, lz = dx * s + dz * c;
+            const ex = Math.max(0, Math.abs(lx) - b.hx), ez = Math.max(0, Math.abs(lz) - b.hz);
+            if (Math.hypot(ex, ez) < FLOWER_R) { next.add(i); break; }
+          } else if (Math.hypot(f.x - b.x, f.z - b.z) < b.r + FLOWER_R) { next.add(i); break; }
+        }
+      });
+      if (next.size === flowersHidden.size && [...next].every((i) => flowersHidden.has(i))) return;
+      flowersHidden = next;
+      buildFlowers();
+    },
+    dispose() { for (const geo of meshes) geo.dispose(); flowerMesh?.geometry.dispose(); for (const f of flowerList) for (const g of f.parts) g.dispose(); mat.dispose(); },
+  };
+}

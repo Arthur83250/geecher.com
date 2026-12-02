@@ -1,0 +1,1602 @@
+/* Styles propres aux pages du site (accueil, salons, vues de jeu). Le thème commun est dans theme.css. */
+
+/* ---------- Vue 3D plein écran ---------- */
+
+.game-view {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: radial-gradient(120% 90% at 50% 0%, #1a1426, #07060b);
+}
+
+.game-stage { position: absolute; inset: 0; }
+/* Abondance (étape 178) : l'île flotte dans le vide, devant une image de fond (/assets/img/abondance/fond.jpg) ;
+   sans elle, un ciel étoilé sombre en dégradé */
+.dn-void {
+  background:
+    url('/assets/img/abondance/fond.jpg') center / cover no-repeat,
+    radial-gradient(ellipse at 30% 25%, rgba(70, 150, 160, .35), transparent 55%),
+    radial-gradient(ellipse at 75% 70%, rgba(150, 90, 170, .3), transparent 55%),
+    #0a0c18;
+}
+
+.game-canvas { display: block; width: 100%; height: 100%; cursor: pointer; }
+
+.game-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  padding: 1rem;
+  background: rgba(5, 7, 13, .55);
+  text-align: center;
+  pointer-events: none; /* les clics traversent : ils servent à capturer la souris */
+}
+.game-overlay-title { margin: 0; font-size: clamp(1.4rem, 4vw, 2.4rem); font-weight: 700; }
+.game-overlay-hint { margin: 0; max-width: 40rem; color: var(--muted); font-size: .95rem; }
+
+.game-hud {
+  position: absolute;
+  top: .75rem;
+  left: .75rem;
+  padding: .3rem .6rem;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, .55);
+  color: #cfe3ff;
+  font: .8rem ui-monospace, monospace;
+  pointer-events: none;
+}
+
+.game-crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .75);
+  pointer-events: none;
+}
+
+.game-actions {
+  position: absolute;
+  top: .75rem;
+  right: .75rem;
+  z-index: 12; /* (étape 206 : l'interface fixe passe au-dessus de tout ce qui suit la carte : jauges, pastilles, étiquettes…) */
+  display: flex;
+  gap: .5rem;
+}
+.game-actions button { margin: 0; width: auto; padding: .4rem .8rem; background: var(--glass-bg-dark); }
+
+/* Liste des joueurs, à droite de la vue 3D */
+.game-players {
+  position: relative; margin: 0; padding: .5rem .65rem; list-style: none;
+  display: flex; flex-direction: column; gap: .35rem;
+  min-width: 9.5rem; max-width: 18rem;
+  background: var(--glass-bg-dark); border: 1px solid var(--glass-border); border-radius: var(--r-md); box-shadow: var(--glass-shadow);
+  font-size: .9rem; pointer-events: none;
+}
+.game-players li { display: flex; align-items: center; gap: .55rem; }
+.game-players li:not(.game-me) .tag + .tag { margin-left: .1rem; } /* (étape 213 : un peu plus d'air entre pseudo, équipe, IA…) */
+.game-players li.offline { opacity: .5; }
+.game-player-dot { flex: none; width: .7rem; height: .7rem; border-radius: 50%; box-shadow: 0 0 6px currentColor; }
+.game-player-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.game-players .tag { margin-left: auto; flex: none; }
+/* Étape 189 : ma carte en haut de la liste (portrait de mon Dieu-roi, pseudo, équipe, hôte) ; les autres en dessous */
+.game-players li.game-me {
+  --me: #fff; flex-direction: column; align-items: center; gap: .45rem; padding-bottom: .55rem; margin-bottom: .15rem; /* (étape 190 : portrait deux fois plus grand, au-dessus) */
+  border-bottom: 1px solid rgba(255, 255, 255, .12);
+}
+.game-me-portrait {
+  flex: none; width: 9rem; height: 9rem; border-radius: 10px; /* (étape 213 : + 100 px ; étape 399 : divisé par deux) */
+  border: 2px solid var(--me); box-shadow: 0 0 10px color-mix(in srgb, var(--me) 45%, transparent);
+  background: linear-gradient(160deg, #1d2236, #0c0f1c);
+}
+.game-players li.game-me { cursor: pointer; } /* (étape 410 : clic : la caméra sur mon centre) */
+.game-me-portrait img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 8px; }
+/* Étape 191 : au survol du portrait, une courte description du Dieu-roi (à gauche du panneau, tronquée) */
+.game-me-portrait.has-tip { pointer-events: auto; cursor: help; }
+.game-me-tip {
+  position: absolute; right: calc(100% + .6rem); top: 0; width: 17rem; z-index: 20; pointer-events: none; /* (à gauche du panneau des joueurs) */
+  padding: .7rem .85rem; border-radius: var(--r-md); text-align: left;
+  background: rgba(12, 14, 26, .94); border: 1px solid color-mix(in srgb, var(--me) 50%, transparent);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .55); opacity: 0; transform: translateX(6px); transition: opacity .18s ease, transform .18s ease;
+}
+.game-me-tip strong { display: block; font-size: .95rem; letter-spacing: .05em; text-transform: uppercase; color: color-mix(in srgb, var(--me) 60%, #fff); margin-bottom: .3rem; }
+.game-me-tip p { white-space: pre-line; /* (étape 451 : une ligne par capacité) */
+  margin: 0; font-size: .82rem; line-height: 1.4; font-weight: 400; color: rgba(255, 255, 255, .88);
+  display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; /* (tronquée) */
+}
+.game-me-portrait.has-tip:hover .game-me-tip, .game-me-portrait.has-tip:focus-visible .game-me-tip { opacity: 1; transform: none; }
+.game-me-portrait.is-missing { display: flex; align-items: center; justify-content: center; font-size: 3.4rem; font-weight: 800; color: var(--me); }
+.game-me-info { display: flex; flex-direction: column; align-items: center; text-align: center; gap: .15rem; min-width: 0; max-width: 100%; } /* (étape 213 : l'équipe, puis le pseudo et « hôte » sur une ligne) */
+.game-me-line { display: flex; align-items: center; justify-content: center; gap: .45rem; min-width: 0; max-width: 100%; }
+.game-me-name { max-width: 11rem; }
+.game-me-name { font-weight: 800; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-me-team { font-size: .8rem; font-weight: 700; letter-spacing: .04em; color: color-mix(in srgb, var(--me) 60%, #fff); }
+.game-me-info .tag { margin-left: 0; align-self: center; padding-top: .05rem; padding-bottom: .05rem; }
+.game-players li.game-me.is-out .game-me-name { text-decoration: line-through; opacity: .6; }
+
+/* Colonne de droite : joueurs puis inventaire */
+.game-side { /* (étape 285 : z-index 13 — la box des alliances passe au-dessus des panneaux du bas) */
+  position: absolute; top: 3.6rem; right: .75rem; z-index: 13; /* (étape 206 : au-dessus de l'interface de la carte) */
+  display: flex; flex-direction: column; align-items: flex-end; gap: .5rem;
+  pointer-events: none;
+}
+.game-inventory {
+  display: flex; align-items: center; gap: .55rem;
+  padding: .45rem .7rem; border-radius: 10px;
+  background: var(--glass-bg-dark); border: 1px solid rgba(255, 200, 0, .55);
+  color: #ffc800; font-weight: 700; font-size: .9rem;
+  box-shadow: 0 0 14px rgba(255, 200, 0, .25);
+  animation: key-pop .5s ease-out;
+}
+.game-inventory[hidden] { display: none; }
+.game-key-icon { width: 1.9rem; height: 1.9rem; flex: none; }
+@keyframes key-pop { 0% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.15); } 100% { transform: scale(1); opacity: 1; } }
+
+/* Objectif en haut au centre et messages d'événements */
+.game-objective {
+  position: absolute; top: .75rem; left: 50%; transform: translateX(-50%); z-index: 3;
+  padding: .35rem .9rem; border-radius: 999px; white-space: nowrap;
+  background: var(--glass-bg-dark); border: 1px solid rgba(255, 255, 255, .15);
+  font-size: .9rem; font-weight: 600; pointer-events: none;
+}
+.game-objective.done { border-color: #1aff6a; color: #8dffb5; }
+.game-objective[hidden], .game-toast[hidden] { display: none; }
+.game-toast {
+  position: absolute; top: 22%; left: 50%; transform: translateX(-50%); z-index: 3;
+  padding: .6rem 1.2rem; border-radius: 12px; text-align: center;
+  background: var(--glass-bg-dark); border: 1px solid rgba(255, 200, 0, .6); color: #ffe27a;
+  font-size: 1.15rem; font-weight: 700; pointer-events: none;
+  animation: toast-in .35s ease-out;
+}
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, -12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+/* Résultat de la dernière partie, dans le salon */
+.result {
+  margin: 0 0 1rem; padding: .7rem .9rem; border-radius: 10px;
+  background: rgba(255, 200, 0, .12); border: 1px solid rgba(255, 200, 0, .5); color: #ffe27a; font-weight: 600;
+}
+.result[hidden] { display: none; }
+
+.game-players, .game-inventory, .game-objective, .game-toast, .game-hud {
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+.game-actions button { padding: .45rem 1rem; }
+
+/* ---------- Accueil : grille des jeux ---------- */
+
+.hub { width: 100%; max-width: var(--page-w); }
+.hub h1 { font-size: clamp(2rem, 5vw, 2.8rem); }
+.hub .lead { margin-bottom: 2rem; font-size: 1.05rem; }
+
+.games-grid { display: flex; flex-wrap: wrap; gap: 1.5rem; }
+
+.game-card {
+  flex: 1 1 260px; max-width: 340px;
+  display: flex; flex-direction: column;
+  background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: var(--r-lg);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  overflow: hidden; color: inherit; text-decoration: none;
+  transition: transform .18s, border-color .18s, background .18s, box-shadow .18s;
+}
+.game-card:hover, .game-card:focus-visible {
+  transform: translateY(-4px); color: inherit;
+  background: var(--glass-bg-hover); border-color: rgba(238, 154, 244, .6);
+  box-shadow: 0 16px 44px rgba(0, 0, 0, .45), 0 0 28px rgba(208, 70, 230, .3), inset 0 1px 0 rgba(255, 255, 255, .18);
+}
+.game-card h2 { margin: 0 0 .35rem; }
+.game-card p { margin: 0 0 .85rem; color: var(--muted); font-size: .9rem; }
+
+.game-thumb { height: 150px; border-bottom: 1px solid var(--glass-border); }
+.thumb-labyrinthe {
+  background:
+    repeating-linear-gradient(90deg, rgba(238, 154, 244, .5) 0 5px, transparent 5px 36px),
+    repeating-linear-gradient(0deg, rgba(238, 154, 244, .5) 0 5px, transparent 5px 36px),
+    radial-gradient(circle at 70% 30%, rgba(31, 199, 184, .35), transparent 60%),
+    rgba(20, 19, 23, .5);
+}
+.game-thumb-img { display: block; width: 100%; object-fit: cover; }
+
+.game-body { padding: 1.1rem 1.2rem 1.25rem; }
+.game-meta { display: flex; gap: .4rem; flex-wrap: wrap; }
+
+.back { display: inline-block; margin-bottom: .75rem; font-size: .9rem; }
+.game-name { margin: 0 0 .75rem; }
+
+
+/* ---------- Placement des joueurs sur la carte (jeu "abondance") ---------- */
+
+.place-hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .6rem;
+  pointer-events: none;
+  transition: opacity .8s ease;
+}
+.place-hud[hidden] { display: none; }
+/* Étape 181 : compte à rebours de début de partie (10 s), au centre, avec des ondes qui pulsent à chaque seconde */
+.dn-countdown {
+  position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); z-index: 40; pointer-events: none;
+  width: 16rem; height: 16rem; display: flex; align-items: center; justify-content: center;
+  --cd: #8fd8ff; transition: opacity .6s ease;
+}
+.dn-countdown[hidden] { display: none; }
+.dn-countdown.is-last { --cd: #ffb15c; }
+.dn-countdown.is-go { --cd: #ffe27a; }
+.dn-countdown.is-gone { opacity: 0; }
+.dn-countdown-label {
+  position: absolute; top: -1.6rem; left: 50%; transform: translateX(-50%); white-space: nowrap;
+  font-size: .95rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: rgba(255, 255, 255, .85);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .8);
+}
+.dn-countdown-num {
+  position: relative; font-size: 7.5rem; font-weight: 800; line-height: 1; color: #fff; font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 18px var(--cd), 0 0 42px var(--cd), 0 3px 10px rgba(0, 0, 0, .7);
+}
+.dn-countdown.is-go .dn-countdown-num { font-size: 3.6rem; white-space: nowrap; }
+.dn-countdown-num.is-beat { animation: dn-cd-beat .9s cubic-bezier(.2, .9, .3, 1.2); }
+.dn-countdown-rings { position: absolute; inset: 0; }
+.dn-countdown-rings > i {
+  position: absolute; inset: 22%; border-radius: 50%; border: 3px solid var(--cd); opacity: 0;
+  box-shadow: 0 0 16px var(--cd), inset 0 0 16px var(--cd);
+}
+.dn-countdown-rings.is-beat > i { animation: dn-cd-ring 1s ease-out forwards; }
+.dn-countdown-rings.is-beat > i:nth-child(2) { animation-delay: .14s; }
+.dn-countdown-rings.is-beat > i:nth-child(3) { animation-delay: .28s; }
+.dn-countdown::before { /* halo qui respire derrière le chiffre */
+  content: ''; position: absolute; inset: 28%; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--cd) 38%, transparent), transparent 70%);
+  animation: dn-cd-glow 1s ease-in-out infinite;
+}
+@keyframes dn-cd-beat { 0% { transform: scale(1.6); opacity: .35; } 35% { transform: scale(.94); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes dn-cd-ring { 0% { transform: scale(.55); opacity: .95; } 100% { transform: scale(2.1); opacity: 0; } }
+@keyframes dn-cd-glow { 0%, 100% { transform: scale(.9); opacity: .65; } 50% { transform: scale(1.15); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .dn-countdown-num.is-beat, .dn-countdown-rings.is-beat > i, .dn-countdown::before { animation: none; }
+}
+.place-hud.is-done { opacity: 0; }
+
+/* Barre collée en haut de l'écran : se remplit de gauche à droite pendant les 20 s */
+.place-bar { width: 100%; height: 6px; background: rgba(255, 255, 255, .08); }
+.place-bar > i {
+  display: block;
+  height: 100%;
+  transform: scaleX(0);
+  transform-origin: left;
+  background: linear-gradient(90deg, var(--violet), var(--indigo));
+  box-shadow: 0 0 12px rgba(208, 70, 230, .6);
+}
+
+.place-hint {
+  margin: 0;
+  padding: .45rem 1rem;
+  border-radius: var(--r-pill);
+  background: var(--glass-bg-dark);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  color: var(--text);
+  font-size: .95rem;
+  text-align: center;
+}
+
+/* ---------- Étiquette au survol d'un élément (jeu "abondance") ---------- */
+
+.hover-tip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .3rem .7rem;
+  border-radius: var(--r-pill);
+  background: var(--glass-bg-dark);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  color: var(--text);
+  font-size: .85rem;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 3;
+}
+.hover-tip[hidden] { display: none; }
+.hover-tip { flex-direction: column; gap: .25rem; border-radius: var(--r-md); }
+.hover-row { display: flex; align-items: center; gap: .45rem; }
+.hover-row i { width: .6rem; height: .6rem; border-radius: 50%; box-shadow: 0 0 6px currentColor; }
+.hover-hp {
+  padding: .05rem .5rem; border-radius: 999px; background: var(--player, #888); border: 2px solid rgba(255, 255, 255, .85);
+  color: #fff; font-size: .72rem; font-weight: 700; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0, 0, 0, .45);
+}
+.hover-hp[hidden] { display: none; }
+.hover-tip i { width: .6rem; height: .6rem; border-radius: 50%; box-shadow: 0 0 6px currentColor; }
+
+/* ---------- Barre des ressources du joueur (jeu "abondance") ---------- */
+
+.res-bar {
+  display: flex; flex-direction: column; gap: .15rem;
+  min-width: 9.5rem; padding: .4rem .55rem;
+  background: var(--glass-bg-dark); border: 1px solid var(--glass-border); border-radius: var(--r-md);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
+  pointer-events: none;
+}
+.res-bar[hidden], .res-row[hidden] { display: none; }
+
+/* Pastille du nombre d'hommes au-dessus de chaque armée (en permanence) */
+.army-badges { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
+.army-badge {
+  position: absolute; top: 0; left: 0; min-width: 1.85rem; height: 1.85rem; padding: 0 .3rem; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center; border-radius: 999px;
+  background: var(--player, #888); border: 2px solid rgba(255, 255, 255, .85); box-shadow: 0 2px 6px rgba(0, 0, 0, .35);
+  color: #fff; font-size: .72rem; font-weight: 700; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0, 0, 0, .45);
+}
+.res-row { display: flex; align-items: center; gap: .5rem; padding: .15rem .1rem; color: var(--text); font-size: .9rem; }
+.res-row.is-new { animation: res-pop .5s ease-out; }
+.res-icon { flex: none; display: inline-flex; width: 1.35rem; height: 1.35rem; color: var(--res, #fff); filter: drop-shadow(0 0 5px var(--res, #fff)); }
+.res-icon svg { width: 100%; height: 100%; }
+.res-label { flex: 1; color: var(--muted); }
+.res-value { min-width: 1.6rem; text-align: right; font-variant-numeric: tabular-nums; }
+.res-value.bump { animation: res-bump .35s ease-out; }
+@keyframes res-pop { 0% { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.06); } 100% { transform: scale(1); opacity: 1; } }
+@keyframes res-bump { 0% { transform: scale(1.35); color: var(--res, #fff); } 100% { transform: scale(1); } }
+
+/* « Main-d'œuvre » (étape 149) : bouton « + » au bout de la ligne « Ouvriers » et tiroir d'achat juste dessous */
+.dn-wf-toggle {
+  flex: none; width: 1.4rem; height: 1.4rem; margin-left: .15rem; padding: 0; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; pointer-events: auto; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--res, #ffd84d) 60%, transparent); background: color-mix(in srgb, var(--res, #ffd84d) 16%, transparent);
+  color: var(--text); font: 700 .95rem/1 inherit; transition: background .15s, transform .15s;
+}
+.dn-wf-toggle:hover { background: color-mix(in srgb, var(--res, #ffd84d) 32%, transparent); transform: scale(1.06); }
+.dn-wf-toggle.is-open { background: color-mix(in srgb, var(--res, #ffd84d) 34%, transparent); }
+.dn-wf {
+  --res: #ffd84d;
+  display: flex; flex-direction: column; gap: .35rem; width: 15rem; box-sizing: border-box; margin: .3rem 0 .15rem; padding: .5rem .55rem;
+  border-radius: 10px; border: 1px solid rgba(255, 216, 77, .28); background: rgba(255, 216, 77, .06);
+  pointer-events: auto; font-size: .8rem; color: var(--text);
+}
+.dn-wf[hidden] { display: none; }
+.dn-wf.is-disabled { opacity: .65; }
+.dn-wf.is-flash { animation: dn-wf-flash 1.2s ease-out; }
+@keyframes dn-wf-flash { 0%, 40% { box-shadow: 0 0 0 2px rgba(255, 216, 77, .9); } 100% { box-shadow: 0 0 0 0 rgba(255, 216, 77, 0); } }
+.dn-wf-title { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.dn-wf-title > span:first-child { font-size: .7rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .8; }
+.game-side:has(.dn-wf:not([hidden])) { z-index: 13; } /* tiroir ouvert : au-dessus des panneaux du bas */
+.dn-wf-price { color: var(--muted); font-size: .72rem; }
+.dn-wf-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: .25rem; }
+.dn-wf-btn {
+  display: flex; flex-direction: column; align-items: center; gap: .05rem; padding: .3rem .2rem; border-radius: 8px; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .07); color: var(--text); font: inherit;
+}
+.dn-wf-btn:hover:not(:disabled) { border-color: rgba(255, 255, 255, .45); background: rgba(255, 255, 255, .12); }
+.dn-wf-btn:disabled { opacity: .4; cursor: default; }
+.dn-wf-main { font-weight: 800; white-space: nowrap; }
+.dn-wf-sub { font-size: .66rem; font-weight: 600; opacity: .75; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dn-wf-btn.is-max { background: rgba(255, 216, 77, .16); border-color: rgba(255, 216, 77, .5); }
+
+/* ---------- Menu du clic droit et message ---------- */
+
+.ctx-menu {
+  position: absolute; top: 0; left: 0; z-index: 15; min-width: 12rem; padding: .3rem;
+  background: var(--glass-bg-dark); border: 1px solid var(--glass-border); border-radius: var(--r-md);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow); color: var(--text); font-size: .9rem;
+  box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; /* reste dans le cadre (voir context-menu.js) */
+}
+.ctx-menu[hidden] { display: none; }
+.ctx-title { padding: .3rem .6rem .35rem; color: var(--muted); font-size: .8rem; border-bottom: 1px solid var(--glass-border); margin-bottom: .25rem; }
+.ctx-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%;
+  margin: 0; padding: .45rem .6rem; border: 0; border-radius: var(--r-sm);
+  background: transparent; box-shadow: none; color: var(--text); font: inherit; font-weight: 500; text-align: left; cursor: pointer;
+}
+.ctx-item:hover:not(:disabled) { background: var(--glass-bg-hover); box-shadow: none; transform: none; color: var(--text); }
+.ctx-item small { color: var(--muted); }
+/* Étape 299 : pictogramme SVG devant le libellé ; coûts en icônes de ressources, séparés par « | » */
+.ctx-left { display: inline-flex; align-items: center; gap: .5rem; min-width: 0; }
+.ctx-ico { flex: none; display: inline-flex; width: 1.15rem; height: 1.15rem; color: var(--text); opacity: .9; }
+.ctx-ico[hidden] { display: none; }
+.ctx-ico svg { width: 100%; height: 100%; }
+.ctx-item small { display: inline-flex; align-items: center; gap: .3rem; white-space: nowrap; }
+.ctx-cost { display: inline-flex; align-items: center; gap: .15rem; color: var(--text); font-variant-numeric: tabular-nums; }
+.ctx-cost.is-short { color: #ff7a6b; }
+.ctx-res { display: inline-flex; width: .95rem; height: .95rem; color: var(--res, #fff); filter: drop-shadow(0 0 3px var(--res, #fff)); font-style: normal; }
+.ctx-res svg { width: 100%; height: 100%; }
+.ctx-cost-sep { display: inline-block; width: 1px; height: .8rem; margin: 0 .3rem; background: var(--muted); opacity: .7; font-size: 0; align-self: center; } /* (la barre « | », dessinée : centrée sur les chiffres) */
+.ally-ico { display: inline-flex; width: 1.05em; height: 1.05em; margin-right: .35em; vertical-align: -.15em; font-style: normal; flex: none; }
+.ally-ico svg { width: 100%; height: 100%; }
+.ctx-item:disabled { opacity: .4; cursor: not-allowed; }
+/* Ligne avec quantité : libellé cliquable + flèches haut / bas */
+.ctx-stepper { padding: 0 .25rem 0 0; gap: .25rem; cursor: default; }
+.ctx-stepper:hover { background: transparent; }
+.ctx-step-main {
+  flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  margin: 0; padding: .45rem .6rem; border: 0; border-radius: var(--r-sm);
+  background: transparent; box-shadow: none; color: var(--text); font: inherit; font-weight: 500; text-align: left; cursor: pointer;
+}
+.ctx-step-main:hover:not(:disabled) { background: var(--glass-bg-hover); box-shadow: none; transform: none; color: var(--text); }
+.ctx-step-main small { color: var(--muted); }
+.ctx-step-main:disabled { opacity: .4; cursor: not-allowed; }
+.ctx-arrows { display: flex; flex-direction: column; gap: 1px; }
+.ctx-arrow {
+  margin: 0; padding: 0 .35rem; min-width: 0; height: .95rem; line-height: 1; font-size: .55rem;
+  border: 0; border-radius: 3px; background: var(--glass-bg-hover); box-shadow: none; color: var(--text); cursor: pointer;
+}
+.ctx-arrow:hover:not(:disabled) { background: var(--glass-border); box-shadow: none; transform: none; }
+.ctx-arrow:disabled { opacity: .3; cursor: default; }
+.ctx-sep { height: 1px; margin: .25rem .3rem; background: var(--glass-border); }
+
+
+/* ---------- Abondance : fin de partie ---------- */
+.dn-topleft { position: absolute; top: 1rem; left: 1rem; z-index: 12; display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; pointer-events: none; }
+.dn-alive {
+  margin: 0; padding: .4rem .7rem; list-style: none; display: flex; flex-direction: column; gap: .2rem;
+  background: var(--glass-bg-dark); border: 1px solid var(--glass-border); border-radius: var(--r-md);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); font-size: .85rem; color: var(--text);
+}
+.dn-alive:empty { display: none; }
+.dn-alive li { display: flex; align-items: center; gap: .45rem; }
+.dn-alive i { width: .55rem; height: .55rem; border-radius: 50%; background: var(--player, #888); }
+.dn-alive li.is-out { color: var(--muted); opacity: .6; text-decoration: line-through; }
+.dn-alive li.is-out i { filter: grayscale(1); }
+.dn-toast {
+  position: absolute; left: 50%; bottom: 1.5rem; transform: translateX(-50%); z-index: 14;
+  padding: .5rem 1rem; border-radius: var(--r-pill); max-width: 90vw; text-align: center;
+  background: var(--glass-bg-dark); border: 1px solid var(--glass-border); color: var(--text); font-size: .9rem;
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); pointer-events: none;
+}
+.dn-toast[hidden] { display: none; }
+/* Étape 153 / 158 : refus de construction (zone ennemie, hors zone) : au centre de l'écran, avec une secousse.
+   Étape 380 : plus élégant — verre sombre, liseré et halo ambrés (au lieu du fond rouge vif), toujours bien visible. */
+.dn-toast.is-error { top: 30%; bottom: auto; transform: translate(-50%, -50%); z-index: 31; /* (au-dessus de la fenêtre du didacticiel) */ max-width: min(34rem, 90vw); padding: .85rem 1.4rem .85rem 1.5rem; border-radius: 14px;
+  background: linear-gradient(180deg, rgba(28, 24, 22, .88), rgba(14, 12, 12, .9)); border: 1px solid rgba(255, 190, 120, .45); color: #fff4e6;
+  font-size: 1.02rem; font-weight: 600; line-height: 1.4; letter-spacing: .01em; text-shadow: 0 1px 2px rgba(0, 0, 0, .5);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2); backdrop-filter: blur(10px) saturate(1.2);
+  box-shadow: inset 3px 0 0 #ffb35c, 0 12px 34px rgba(0, 0, 0, .5), 0 0 26px rgba(255, 160, 70, .28); }
+.dn-toast.is-error:not([hidden]) { animation: dn-warn-in .28s cubic-bezier(.2, .9, .3, 1.3); }
+.dn-toast.is-shake { animation: dn-shake .45s ease-in-out, dn-warn-glow 1.4s ease-out; }
+@keyframes dn-warn-in { from { opacity: 0; transform: translate(-50%, calc(-50% + 8px)) scale(.96); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@keyframes dn-warn-glow { 0% { box-shadow: inset 3px 0 0 #ffb35c, 0 12px 34px rgba(0, 0, 0, .5), 0 0 0 4px rgba(255, 179, 92, .35), 0 0 44px rgba(255, 160, 70, .55); }
+  100% { box-shadow: inset 3px 0 0 #ffb35c, 0 12px 34px rgba(0, 0, 0, .5), 0 0 0 0 rgba(255, 179, 92, 0), 0 0 26px rgba(255, 160, 70, .28); } }
+@keyframes dn-shake { 0%, 100% { transform: translate(-50%, -50%); } 20% { transform: translate(calc(-50% - 10px), -50%); } 40% { transform: translate(calc(-50% + 10px), -50%); } 60% { transform: translate(calc(-50% - 6px), -50%); } 80% { transform: translate(calc(-50% + 6px), -50%); } }
+.dn-cursor-warn { position: absolute; top: 0; left: 0; z-index: 7; pointer-events: none; padding: .35rem .7rem; border-radius: 8px; white-space: nowrap;
+  background: rgba(20, 17, 16, .86); border: 1px solid rgba(255, 190, 120, .45); color: #fff4e6; font-size: .8rem; font-weight: 600; /* (étape 380 : même style que l'avertissement) */
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: inset 3px 0 0 #ffb35c, 0 6px 18px rgba(0, 0, 0, .4), 0 0 16px rgba(255, 160, 70, .22); }
+.dn-cursor-warn[hidden] { display: none; }
+.spectator-badge {
+  padding: .35rem .8rem; border-radius: var(--r-pill);
+  background: var(--glass-bg-dark); border: 1px solid var(--glass-border); color: var(--text); font-size: .85rem; font-weight: 600;
+  letter-spacing: .04em; text-transform: uppercase; pointer-events: none;
+}
+.spectator-badge[hidden], .end-box[hidden] { display: none; }
+.end-box {
+  position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); z-index: 14; text-align: center;
+  padding: 1.4rem 2.4rem; border-radius: var(--r-md); box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  animation: end-in .45s ease-out;
+}
+@keyframes end-in { from { opacity: 0; transform: translate(-50%, -50%) scale(.85); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+.end-box-lost {
+  background: rgba(20, 8, 10, .72); border: 2px solid rgba(255, 90, 90, .75); color: #ff8080;
+  font-size: clamp(1.6rem, 5vw, 3rem); font-weight: 800; letter-spacing: .06em; pointer-events: none;
+  transition: opacity 1.2s ease;
+}
+.end-box-lost.is-fading { opacity: 0; }
+.end-box-final {
+  display: flex; flex-direction: column; align-items: center; gap: .6rem; min-width: min(90vw, 26rem);
+  background: rgba(30, 26, 10, .78); border: 1px solid rgba(255, 200, 0, .5); color: #ffe27a;
+}
+.end-box-final p { margin: 0; font-size: clamp(1.2rem, 3.4vw, 1.9rem); font-weight: 700; }
+.end-box-final.is-winner { background: rgba(60, 48, 0, .82); border: 2px solid rgba(255, 210, 40, .9); }
+.end-box-final small { color: rgba(255, 226, 122, .75); font-variant-numeric: tabular-nums; }
+
+
+/* Abondance : jauge de vie au survol, gains et pertes flottants */
+.hover-bar { flex: none; width: 4rem; height: .25rem; border-radius: 999px; background: rgba(255, 255, 255, .15); overflow: hidden; } /* même largeur partout, compacte */
+.hover-bar[hidden] { display: none; }
+.hover-bar i { display: block; height: 100%; border-radius: 999px; transition: width .2s linear, background .2s linear; }
+.dn-floats { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+.dn-float {
+  position: absolute; top: 0; left: 0; display: flex; flex-direction: column; align-items: center; gap: .1rem;
+  font-size: .9rem; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .85), 0 0 6px rgba(0, 0, 0, .6);
+}
+
+/* Abondance : réparation (note au survol, « +10 PV » discret) */
+.hover-note { display: block; margin-top: .2rem; font-size: .72rem; font-weight: 700; color: #b9f0a0; white-space: nowrap; }
+.hover-note.is-ko { color: #ffb0a0; }
+.hover-note[hidden] { display: none; }
+.dn-float.is-small { font-size: .72rem; font-weight: 700; opacity: .9; }
+
+/* Abondance : pause (bouton en haut à gauche, encadré au centre pour tout le monde) */
+.dn-pause-btn {
+  pointer-events: auto; padding: .28rem .8rem; border-radius: var(--r-pill); cursor: pointer; line-height: 18px;
+  background: var(--glass-bg-dark); border: 1px solid var(--glass-border); color: var(--text); font: inherit; font-size: .85rem; font-weight: 700;
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
+.dn-pause-btn:hover:not(:disabled) { border-color: rgba(255, 255, 255, .45); }
+.dn-pause-btn:disabled { opacity: .6; cursor: default; }
+.dn-pause-btn.is-paused { background: rgba(70, 160, 90, .85); }
+.dn-pause-btn[hidden] { display: none; }
+/* Étape 229 : icônes SVG (pause, reprise) à côté du texte ; le plein écran : une simple icône, à gauche de la pause */
+.dn-pause-btn, .dn-icon-label { display: inline-flex; align-items: center; gap: .4rem; }
+.dn-pause-btn[hidden] { display: none; }
+.dn-pause-btn svg, .dn-icon-label svg { flex: none; }
+.dn-fs-btn[hidden] { display: none; }
+.dn-fs-btn.is-on { color: var(--accent, #ffd84d); }
+/* Abondance : bouton du son (étape 175), à droite de la pause */
+.dn-topleft-row { display: flex; align-items: center; gap: .5rem; pointer-events: none; }
+/* Étape 375 : les statistiques de performance, discrètes (comme dans Blender) — sous les boutons, en haut à gauche ; F3 : masquer */
+.dn-perf {
+  min-width: 12.5rem; padding: .45rem .65rem .5rem; border-radius: 8px; pointer-events: auto; user-select: none;
+  background: rgba(10, 10, 14, .42); color: rgba(255, 255, 255, .82); font: 500 .72rem/1.45 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .6);
+}
+.dn-perf[hidden] { display: none; }
+.dn-perf-row { display: flex; justify-content: space-between; gap: 1.2rem; }
+.dn-perf-val { color: #fff; font-variant-numeric: tabular-nums; text-align: right; }
+.dn-perf-val.is-warn { color: #ffc35a; }
+.dn-perf-val.is-bad { color: #ff6b6b; }
+.dn-perf-gap { height: .45rem; }
+/* Étape 376 : la console de développement (F4) — sous les statistiques ; même allure discrète */
+.dn-console {
+  width: 21rem; max-width: calc(100vw - 2rem); padding: .4rem .55rem .45rem; border-radius: 8px; pointer-events: auto;
+  background: rgba(10, 10, 14, .62); color: rgba(255, 255, 255, .85); font: 500 .72rem/1.45 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .6); border: 1px solid rgba(255, 255, 255, .08);
+}
+.dn-console[hidden] { display: none; }
+.dn-console-log { max-height: 9.5rem; overflow-y: auto; margin-bottom: .3rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+.dn-console-line.is-cmd { color: rgba(255, 255, 255, .55); }
+.dn-console-line.is-cmd::before { content: '> '; }
+.dn-console-line.is-ok { color: #8ff08a; }
+.dn-console-line.is-err { color: #ff8f8f; }
+.dn-console-line.is-info { color: rgba(255, 255, 255, .6); font-style: italic; }
+.dn-console-form { display: flex; align-items: center; gap: .35rem; margin: 0; }
+.dn-console-prompt { color: #8ff08a; }
+.dn-console-input {
+  flex: 1; min-width: 0; padding: .15rem .3rem; border: 0; border-radius: 4px; outline: none;
+  background: rgba(255, 255, 255, .08); color: #fff; font: inherit;
+}
+.dn-console-input:focus { background: rgba(255, 255, 255, .14); }
+.dn-volume-btn {
+  pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; padding: .28rem .6rem; border-radius: var(--r-pill); cursor: pointer;
+  background: var(--glass-bg-dark); border: 1px solid var(--glass-border); color: var(--text); line-height: 0;
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
+.dn-volume-btn:hover { border-color: rgba(255, 255, 255, .45); }
+.dn-volume-btn.is-muted { color: var(--muted); }
+/* Étape 179 : le curseur de volume se déplie vers la droite du bouton */
+.dn-volume {
+  pointer-events: auto; display: inline-flex; align-items: center; border-radius: var(--r-pill);
+  background: var(--glass-bg-dark); border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
+.dn-volume .dn-volume-btn { background: transparent; border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.dn-volume:hover, .dn-volume.is-open { border-color: rgba(255, 255, 255, .45); }
+.dn-volume-slide { width: 0; height: 26px; overflow: hidden; display: flex; align-items: center; transition: width .22s ease, padding .22s ease; padding: 0; }
+.dn-volume.is-open .dn-volume-slide { width: 112px; padding: 0 .7rem 0 .1rem; }
+.dn-volume-slide input[type="range"] {
+  --fill: 100%; -webkit-appearance: none; appearance: none; width: 100%; height: 4px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 2px;
+  cursor: pointer; outline: none; box-shadow: none; font: inherit;
+  background: linear-gradient(to right, var(--text) var(--fill), rgba(255, 255, 255, .22) var(--fill));
+}
+.dn-volume-slide input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 13px; height: 13px; border-radius: 50%; background: var(--text); border: none; box-shadow: 0 0 0 3px rgba(0, 0, 0, .25);
+}
+.dn-volume-slide input[type="range"]::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; background: var(--text); border: none; }
+.dn-volume-slide input[type="range"]:focus { border: 0; box-shadow: none; }
+.dn-volume-slide input[type="range"]:focus-visible { box-shadow: 0 0 0 2px rgba(255, 255, 255, .35); }
+.dn-paused {
+  position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); z-index: 14;
+  display: flex; flex-direction: column; align-items: center; gap: .45rem; padding: 1rem 1.6rem; text-align: center;
+  background: var(--glass-bg-dark); border: 1px solid var(--glass-border); border-radius: var(--r-md); color: var(--text);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-shadow);
+}
+.dn-paused[hidden] { display: none; }
+.dn-paused strong { font-size: 1.3rem; letter-spacing: .04em; }
+.dn-paused small { color: var(--muted); font-size: .85rem; }
+.dn-paused button {
+  margin-top: .2rem; padding: .4rem 1.1rem; border-radius: var(--r-pill); border: 0; cursor: pointer;
+  background: rgba(70, 160, 90, .9); color: #fff; font: inherit; font-weight: 700;
+}
+.dn-paused button[hidden] { display: none; }
+.dn-paused button:disabled { opacity: .6; cursor: default; }
+
+/* Menu du clic droit : description au survol d'une ligne (améliorations, types d'armées…) */
+.ctx-hint {
+  position: absolute; top: 0; left: 0; z-index: 15; max-width: 16rem; padding: .5rem .7rem; pointer-events: none;
+  display: flex; flex-direction: column; gap: .3rem; line-height: 1.35;
+  background: var(--glass-bg-dark); border: 1px solid var(--glass-border); border-radius: var(--r-md);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-shadow);
+  color: var(--text); font-size: .8rem;
+}
+.ctx-hint[hidden] { display: none; }
+.ctx-hint small { color: #ffb0a0; font-size: .75rem; }
+/* Étiquette de l'élément sélectionné : affichée en permanence */
+.hover-tip.is-pinned { z-index: 3; border-color: rgba(255, 255, 255, .5); pointer-events: auto; cursor: grab; touch-action: none; user-select: none; }
+.hover-tip.is-pinned.is-dragging { cursor: grabbing; border-color: rgba(255, 255, 255, .85); }
+.hover-leader {
+  position: absolute; top: 0; left: 0; height: 2px; margin-top: -1px; transform-origin: 0 50%; pointer-events: none; z-index: 2;
+  background: var(--player, #fff); opacity: .75; border-radius: 1px; box-shadow: 0 0 3px rgba(0, 0, 0, .6);
+}
+.hover-leader[hidden] { display: none; }
+/* Abondance : nombre de canons de la tourelle automatique, au-dessus du centre et des tours (pastille carrée) */
+.army-badge.is-cannon { border-radius: .35rem; }
+.army-badge.is-mine { min-width: 1.5rem; height: 1.5rem; font-size: .66rem; }
+.army-badge.is-dark { background: linear-gradient(180deg, #2a1846, #150c24); box-shadow: 0 0 0 2px var(--player, #fff), 0 0 10px 2px rgba(154, 108, 246, .75); color: #e6d8ff; } /* (étape 272 : armée obscure) */
+.army-badge.is-dark::before { content: '✦'; margin-right: .15rem; color: #c9a2ff; }
+/* (étape 279 : marquée par un esprit — un œil violet ; prise de folie — une spirale qui tourne ; révélée par la garde de Thibalde) */
+.army-badge.is-marked::after { content: '👁'; position: absolute; top: -1.05rem; left: 50%; transform: translateX(-50%); font-size: .8rem; filter: drop-shadow(0 0 4px #b07cff) hue-rotate(250deg); }
+.army-badge.is-mad { animation: army-mad 0.9s ease-in-out infinite; box-shadow: 0 0 0 2px #ff7ad9, 0 0 12px 3px rgba(255, 122, 217, .7); }
+@keyframes army-mad { 0%, 100% { rotate: -8deg; } 50% { rotate: 8deg; } }
+.army-badge.is-guarded { outline: 2px dashed #ffb347; outline-offset: 2px; }
+
+/* Abondance : alerte au missile nucléaire, tout en haut de l'écran, pour tous les joueurs */
+.dn-nuke-alert {
+  position: absolute; top: .9rem; left: 50%; transform: translateX(-50%); z-index: 8; pointer-events: none;
+  padding: .5rem 1.2rem; border-radius: var(--r-pill); background: rgba(40, 120, 20, .92); /* (étape 221 : la foudre est verte) */
+  color: #fff; font-weight: 800; font-size: 1rem; letter-spacing: .02em; white-space: nowrap; text-shadow: 0 1px 2px rgba(0, 0, 0, .5);
+  box-shadow: 0 0 18px rgba(140, 255, 50, .6); animation: dn-nuke-blink 1s ease-in-out infinite;
+}
+.dn-nuke-alert[hidden] { display: none; }
+@keyframes dn-nuke-blink { 50% { background: rgba(15, 70, 10, .92); } }
+
+/* Abondance : minuteurs au-dessus des éléments (exploitation sabotée, tour replacée qui regagne sa zone) */
+.dn-timer {
+  position: absolute; top: 0; left: 0; display: flex; align-items: center; gap: .3rem; pointer-events: none; z-index: 2;
+  padding: .15rem .4rem; border-radius: var(--r-pill); background: rgba(10, 14, 20, .78); color: #fff;
+  font-size: .72rem; font-weight: 700; white-space: nowrap; box-shadow: 0 1px 4px rgba(0, 0, 0, .45);
+}
+.dn-timer i { position: relative; display: block; width: 3.2rem; height: .38rem; border-radius: .2rem; background: rgba(255, 255, 255, .18); overflow: hidden; }
+.dn-timer s { position: absolute; inset: 0 auto 0 0; background: var(--player, #6fd3ff); border-radius: .2rem; }
+.dn-timer.is-warn { background: rgba(60, 40, 0, .82); }
+.dn-timer.is-warn b { color: #ffd23d; font-size: .9rem; line-height: 1; }
+.dn-timer.is-warn s { background: #ffb020; }
+
+/* Pendant la partie : pas de sélection de texte (un glisser ne surligne plus les menus, étiquettes et panneaux) */
+.game-view, .game-view * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.game-view input, .game-view textarea { -webkit-user-select: text; user-select: text; }
+
+/* Abondance : cadre de sélection (clic gauche maintenu, étape 87) */
+.dn-select-box {
+  position: absolute; z-index: 4; pointer-events: none; box-sizing: border-box;
+  border: 1.5px solid var(--player, #fff);
+  background: color-mix(in srgb, var(--player, #fff) 18%, transparent);
+  border-radius: 2px;
+}
+.dn-select-box[hidden] { display: none; }
+
+/* Abondance : bouton plein écran, en haut à droite avant « Terminer la partie » (étape 89) */
+.game-actions .dn-fullscreen { font-weight: 700; border-color: rgba(255, 255, 255, .55); }
+.dn-fullscreen.is-floating { position: absolute; top: .75rem; right: .75rem; z-index: 8; margin: 0; width: auto; padding: .45rem 1rem; }
+.dn-fullscreen[hidden] { display: none; }
+
+/* Abondance : panneau « Commerce », permanent en bas à gauche (étapes 90-91) : une colonne par ressource */
+.dn-commerce {
+  max-height: calc(100vh - 8rem); overflow: auto;
+  padding: .65rem .75rem .75rem; box-sizing: border-box; display: flex; flex-direction: column; gap: .55rem;
+  background: var(--glass-bg-dark); border: 1px solid var(--glass-border); border-radius: var(--r-md); color: var(--text);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); font-size: .85rem;
+}
+.dn-commerce[hidden], .dn-commerce-grid[hidden], .dn-commerce-col[hidden], .dn-commerce-empty[hidden] { display: none; }
+.dn-commerce.is-disabled { opacity: .7; }
+.dn-panel-title, .dn-commerce-title { margin: 0; font-size: .78rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .8; }
+.dn-commerce-empty { margin: 0; max-width: 16rem; opacity: .7; font-size: .8rem; }
+.dn-commerce-grid { display: flex; gap: .5rem; }
+/* Étape 206 : à droite des ventes, l'achat des ouvriers — en bleu (on achète, on ne vend pas) */
+.dn-commerce-row { display: flex; align-items: stretch; gap: .5rem; }
+.dn-commerce-sell { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.dn-commerce-buy { display: flex; }
+.dn-wf.is-inline {
+  --buy: #5fb4ff; width: 8rem; margin: 0; padding: .5rem; gap: .32rem; /* (étape 208 : une colonne, comme les ressources) */
+  border: 1px solid color-mix(in srgb, var(--buy) 38%, transparent); border-top: 2px solid var(--buy);
+  background: color-mix(in srgb, var(--buy) 10%, transparent);
+}
+.dn-wf.is-inline .dn-wf-title { flex-direction: column; align-items: flex-start; gap: .1rem; }
+.dn-wf.is-inline .dn-wf-title > span:first-child { color: color-mix(in srgb, var(--buy) 70%, #fff); opacity: 1; }
+.dn-wf.is-inline .dn-wf-grid { grid-template-columns: 1fr; gap: .3rem; }
+/* Étape 213 : l'or et les ouvriers disponibles en tête de la colonne « Or & ouvriers » */
+.dn-wf-stat { display: flex; align-items: center; gap: .35rem; font-size: .8rem; color: var(--text); }
+.dn-wf-stat .res-icon { width: 1rem; height: 1rem; flex: none; color: var(--res); display: inline-flex; }
+.dn-wf-stat .res-icon svg { width: 100%; height: 100%; }
+.dn-wf-stat > span:nth-child(2) { opacity: .8; }
+.dn-wf-stat > b { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--res); }
+.dn-wf-buylabel { margin-top: .2rem; padding-top: .3rem; border-top: 1px solid rgba(255, 255, 255, .1); font-size: .68rem; font-weight: 700; color: color-mix(in srgb, var(--buy) 70%, #fff); }
+.dn-wf-buylabel > span { display: block; font-weight: 600; color: var(--muted); }
+.dn-wf.is-inline .dn-wf-btn.is-max { background: color-mix(in srgb, var(--buy) 20%, transparent); border-color: color-mix(in srgb, var(--buy) 55%, transparent); }
+.dn-wf.is-inline .dn-wf-btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--buy) 70%, transparent); background: color-mix(in srgb, var(--buy) 18%, transparent); }
+.dn-commerce-col {
+  width: 8rem; display: flex; flex-direction: column; gap: .32rem; padding: .5rem; box-sizing: border-box;
+  background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .08); border-top: 2px solid var(--res, #fff); border-radius: 10px;
+}
+.dn-commerce-head { display: flex; align-items: center; gap: .4rem; }
+.dn-commerce-name { font-weight: 800; }
+.dn-commerce-have { font-weight: 800; font-variant-numeric: tabular-nums; }
+.dn-commerce-price { margin-bottom: .15rem; opacity: .65; font-size: .75rem; }
+.dn-commerce-free { display: flex; align-items: center; gap: .25rem; }
+.dn-commerce button {
+  margin: 0; width: 100%; min-width: 0; padding: .25rem .4rem; border-radius: 8px; cursor: pointer; font: inherit; font-size: .78rem; font-weight: 700;
+  background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .16); color: var(--text);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2;
+}
+.dn-commerce button:hover:not(:disabled) { border-color: rgba(255, 255, 255, .45); }
+.dn-commerce button:disabled { opacity: .4; cursor: default; }
+.dn-commerce .dn-commerce-step { flex: none; width: 1.85rem; height: 1.85rem; padding: 0; font-size: 1rem; line-height: 1; }
+.dn-commerce-btn-main { white-space: nowrap; }
+.dn-commerce-btn-sub { font-size: .7rem; font-weight: 600; opacity: .75; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dn-commerce .is-free { background: color-mix(in srgb, #ffc928 22%, transparent); border-color: rgba(255, 201, 40, .55); }
+.dn-commerce .is-max { background: color-mix(in srgb, var(--res, #fff) 18%, transparent); border-color: color-mix(in srgb, var(--res, #fff) 55%, transparent); }
+.dn-commerce-qty {
+  flex: 1; min-width: 0; height: 1.85rem; box-sizing: border-box; margin: 0; padding: 0 .2rem; border-radius: 8px; text-align: center; font: inherit; font-size: .8rem; font-weight: 700;
+  background: rgba(0, 0, 0, .3); border: 1px solid rgba(255, 255, 255, .16); color: var(--text); -moz-appearance: textfield; appearance: textfield;
+}
+.dn-commerce-qty::-webkit-inner-spin-button, .dn-commerce-qty::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* Abondance : bas à gauche, « Commerce » et « Améliorations » côte à côte, de la même hauteur (étape 92) */
+.dn-bottom-left { position: absolute; left: 1rem; bottom: 1rem; z-index: 12; display: flex; align-items: flex-end; gap: .6rem; max-width: calc(100vw - 2rem); pointer-events: none; }
+.dn-bottom-left > * { pointer-events: auto; }
+/* Étape 207 : hauteur FIXE des panneaux du bas, mesurée au début de la partie (« Commerce » avec une ressource à vendre) :
+   ils ne se redimensionnent plus (repliés : seulement leur titre) ; leur contenu défile s'il le faut */
+.dn-bottom-left > .dn-commerce:not(.is-collapsed), .dn-bottom-left > .dn-upgrades:not(.is-collapsed),
+.dn-bottom-left > .dn-info:not(.is-collapsed), .dn-bottom-left > .dn-production:not(.is-collapsed) { height: var(--dn-panel-h, auto); max-height: var(--dn-panel-h, calc(100vh - 8rem)); }
+.dn-bottom-left > .dn-production:not(.is-collapsed) .dn-pp-list, .dn-bottom-left > .dn-upgrades:not(.is-collapsed) .dn-upgrades-grid { min-height: 0; }
+.dn-upgrades {
+  max-height: calc(100vh - 8rem); overflow: hidden; box-sizing: border-box; padding: .65rem .75rem .75rem; box-sizing: border-box; display: flex; flex-direction: column; gap: .55rem;
+  background: var(--glass-bg-dark); border: 1px solid var(--glass-border); border-radius: var(--r-md); color: var(--text);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); font-size: .85rem;
+}
+.dn-upgrades[hidden] { display: none; }
+.dn-upgrades.is-disabled { opacity: .7; }
+.dn-upgrades-grid { flex: 1; min-height: 0; overflow-y: auto; display: flex; align-items: flex-start; gap: .45rem; }
+.dn-upgrades-col { min-height: 100%; } /* colonnes pleine hauteur, plus hautes si besoin (le panneau défile) */
+.dn-upgrades-col {
+  width: 7.4rem; display: flex; flex-direction: column; gap: .32rem; padding: .5rem; box-sizing: border-box;
+  background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .08); border-top: 2px solid rgba(255, 201, 40, .7); border-radius: 10px;
+}
+.dn-upgrades-head { font-weight: 800; margin-bottom: .15rem; white-space: nowrap; }
+.dn-up-btn {
+  position: relative; margin: 0; width: 100%; min-height: 2.35rem; padding: .3rem .4rem; border-radius: 8px; cursor: pointer; overflow: hidden;
+  font: inherit; font-size: .74rem; font-weight: 700; line-height: 1.2; text-align: center; color: var(--text);
+  background: color-mix(in srgb, #ffc928 20%, transparent); border: 1px solid rgba(255, 201, 40, .6);
+}
+.dn-up-btn:hover[data-state="ready"] { border-color: #ffe27a; background: color-mix(in srgb, #ffc928 32%, transparent); }
+.dn-up-btn[data-state="missing"] { cursor: default; background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .14); color: rgba(255, 255, 255, .45); }
+.dn-up-btn[data-state="bought"] { cursor: default; background: rgba(90, 200, 110, .14); border-color: rgba(90, 200, 110, .45); color: rgba(220, 255, 225, .75); }
+.dn-up-btn[data-state="bought"] .dn-up-name::before { content: '✓ '; color: #7fe08c; }
+.dn-up-btn[data-state="locked"] { cursor: default; background: rgba(255, 255, 255, .05); border-color: rgba(255, 255, 255, .1); }
+.dn-up-btn[data-state="locked"] .dn-up-name { filter: blur(2.5px); opacity: .55; }
+.dn-up-lock { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; color: rgba(255, 255, 255, .85); }
+.dn-up-lock svg { width: 1.05rem; height: 1.05rem; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .6)); }
+.dn-up-btn[data-state="locked"] .dn-up-lock { display: flex; }
+.dn-up-tip {
+  position: fixed; z-index: 20; width: 16rem; padding: .55rem .7rem; box-sizing: border-box; pointer-events: none;
+  background: rgba(14, 12, 20, .96); border: 1px solid var(--glass-border); border-radius: 10px; color: var(--text); font-size: .8rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+}
+.dn-up-tip[hidden] { display: none; }
+.dn-up-tip strong { display: block; margin-bottom: .2rem; }
+.dn-up-tip-cost { color: #ffd84d; font-weight: 700; margin-bottom: .3rem; }
+.dn-up-tip p { margin: 0; opacity: .85; line-height: 1.35; }
+.dn-up-tip-why { margin-top: .35rem; color: #ffb0a0; font-weight: 600; }
+
+/* Vente : une pièce qui tourne et l'or gagné, au-dessus du centre de commandement */
+.dn-coin-float { display: flex; flex-direction: row; align-items: center; gap: .3rem; color: #ffd84d; font-size: 1.05rem; font-weight: 800; }
+.dn-coin { display: inline-flex; width: 1.4rem; height: 1.4rem; color: #ffc928; filter: drop-shadow(0 0 6px rgba(255, 201, 40, .8)); animation: dn-coin-spin .6s linear infinite; }
+.dn-coin svg { width: 100%; height: 100%; }
+@keyframes dn-coin-spin { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
+
+/* Abondance : panneaux du bas pliables (flèche en haut à droite, au niveau du titre) (étape 93) */
+.dn-panel-head { display: flex; align-items: center; gap: .6rem; }
+.dn-panel-head .dn-panel-title { flex: 1; }
+.dn-panel-toggle {
+  flex: none; margin: 0; width: 1.6rem; height: 1.6rem; padding: 0; border-radius: 6px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .16); color: var(--text);
+}
+.dn-panel-toggle:hover { border-color: rgba(255, 255, 255, .45); }
+.dn-panel-toggle svg { width: 1rem; height: 1rem; transition: transform .2s; transform: rotate(180deg); } /* déplié : flèche vers le bas (plier) */
+.is-collapsed .dn-panel-toggle svg { transform: none; }                                                   /* plié : vers le haut (déplier) */
+.dn-folded { display: none !important; }
+.dn-stars { display: block; margin-top: .1rem; font-size: .62rem; letter-spacing: -.05em; line-height: 1.1; }
+.dn-commerce .dn-panel-toggle { width: 1.6rem; height: 1.6rem; padding: 0; flex-direction: row; } /* (pas le style des boutons de vente) */
+
+/* Abondance : capacité spéciale sous le nom dans les étiquettes (« 📡 Détecteur ») (étape 99) */
+.hover-tag { display: block; margin-top: .15rem; font-size: .72rem; font-weight: 700; color: #8fd8ff; white-space: nowrap; }
+.hover-tag[hidden] { display: none; }
+
+/* Abondance : améliorations en construction (étape 106) — le bouton se remplit de gauche à droite */
+.dn-up-btn[data-state="building"] {
+  cursor: default; color: #fff;
+  background: linear-gradient(90deg, color-mix(in srgb, #ffc928 55%, transparent) var(--p, 0%), rgba(255, 255, 255, .06) var(--p, 0%));
+  border-color: rgba(255, 201, 40, .8);
+}
+.dn-timer .dn-timer-icon { font-size: .78rem; line-height: 1; white-space: nowrap; }
+.dn-timer .dn-timer-icon:empty { display: none; }
+
+/* Abondance : panneau « Armée » (étape 107) — production en cours en haut, une colonne par armée (5 visibles au plus) */
+.dn-armies {
+  flex: 0 1 auto; min-width: 12rem; max-height: calc(100vh - 8rem); overflow: hidden; box-sizing: border-box; padding: .65rem .75rem .75rem;
+  display: flex; flex-direction: column; gap: .5rem;
+  background: var(--glass-bg-dark); border: 1px solid var(--glass-border); border-radius: var(--r-md); color: var(--text);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); font-size: .85rem;
+}
+.dn-armies[hidden], .dn-armies [hidden] { display: none; }
+.dn-armies-empty { margin: 0; max-width: 15rem; opacity: .7; font-size: .8rem; }
+.dn-armies-grid {
+  flex: 1; min-height: 0; max-width: calc(5 * 7.6rem + 4 * .45rem); overflow-x: auto; overflow-y: auto;
+  display: flex; align-items: stretch; gap: .45rem; scrollbar-width: thin;
+}
+.dn-army-col {
+  flex: none; width: 8.8rem; /* (étape 154 : place pour « PV / PV max ») */ margin: 0; padding: .45rem .5rem; box-sizing: border-box; cursor: pointer; text-align: left;
+  display: flex; flex-direction: column; gap: .2rem; font: inherit; font-size: .74rem; color: var(--text);
+  background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .08); border-top: 2px solid var(--player, #fff); border-radius: 10px;
+}
+.dn-army-col:hover { border-color: rgba(255, 255, 255, .3); border-top-color: var(--player, #fff); }
+.dn-army-col.is-selected { background: color-mix(in srgb, var(--player, #fff) 16%, transparent); border-color: color-mix(in srgb, var(--player, #fff) 60%, transparent); }
+.dn-army-head { font-weight: 800; font-size: .78rem; margin-bottom: .1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dn-army-stat { position: relative; display: flex; align-items: center; gap: .35rem; white-space: nowrap; }
+.dn-army-stat > span:first-child { width: 1.1rem; text-align: center; flex: none; }
+.dn-army-val { font-weight: 700; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.dn-army-hpbar { position: absolute; left: 1.45rem; right: 0; bottom: -2px; height: 2px; max-width: calc(100% - 1.45rem); border-radius: 1px; background: #5ac86e; }
+.dn-bottom-left > .dn-commerce { flex: none; }
+/* Étape 198 : « Améliorations » rétrécit sur un écran étroit (ses colonnes défilent de côté) pour laisser la place à « Unité / bâtiment » */
+.dn-bottom-left > .dn-upgrades { flex: 0 1 auto; min-width: 14rem; }
+.dn-upgrades-grid { overflow-x: auto; scrollbar-width: thin; }
+.dn-upgrades-col { flex: none; }
+.dn-bottom-left > .dn-info { flex: none; } /* (étape 200 : panneau étroit, en colonne) */
+/* ---------- Étape 198 : panneau « Unité / bâtiment » (entre « Armée » et « Production ») ---------- */
+.dn-info {
+  --player: rgba(255, 255, 255, .5); width: auto; /* (étape 215 : 16,6 rem pour l'image de 200 px ; étape 386 : + la colonne des actions, à droite) */ max-width: none; /* (étape 393 : pas de largeur limite — les miniatures décident de la largeur du panneau) */ max-height: calc(100vh - 8rem); overflow: hidden;
+  box-sizing: border-box; padding: .65rem .75rem .75rem; display: flex; flex-direction: column; gap: .45rem;
+  background: var(--glass-bg-dark); border: 1px solid var(--glass-border); border-radius: var(--r-md); color: var(--text);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); font-size: .85rem;
+}
+.dn-info.is-collapsed { width: auto; min-width: 0; }
+/* Étape 386 : deux colonnes — l'élément sélectionné (nom, image, PV, texte) et, à droite, ses actions */
+.dn-info-main { flex: 1 1 auto; min-height: 0; display: flex; align-items: stretch; gap: .75rem; }
+.dn-info-main.dn-folded { display: none; }
+.dn-info-col { flex: none; width: 15.1rem; min-height: 0; display: flex; flex-direction: column; }
+.dn-info-side { flex: none; width: 17.5rem; min-height: 0; display: flex; flex-direction: column; padding-left: .75rem; border-left: 1px solid rgba(255, 255, 255, .1); }
+.dn-info-side:not(.has-actions) { display: none; }
+.dn-acts { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: .4rem; }
+.dn-acts[hidden] { display: none; }
+.dn-acts-title { flex: none; font-weight: 800; font-size: .82rem; letter-spacing: .04em; color: color-mix(in srgb, var(--player) 55%, #fff); }
+.dn-acts-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: .3rem; padding-right: .15rem; scrollbar-width: thin; }
+.dn-act-head { flex: none; margin-top: .3rem; font-size: .68rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.dn-act-head:first-child { margin-top: 0; }
+.dn-act {
+  position: relative; flex: none; margin: 0; width: 100%; padding: .38rem .55rem; box-sizing: border-box; overflow: hidden; border-radius: 8px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: stretch; gap: .12rem; text-align: left; font: inherit; font-size: .78rem; color: var(--text);
+  background: color-mix(in srgb, var(--player) 14%, rgba(255, 255, 255, .03)); border: 1px solid color-mix(in srgb, var(--player) 45%, transparent);
+  transition: background .15s, border-color .15s;
+}
+.dn-act:hover:not(:disabled) { background: color-mix(in srgb, var(--player) 26%, rgba(255, 255, 255, .04)); border-color: color-mix(in srgb, var(--player) 75%, transparent); }
+.dn-act:disabled { cursor: default; background: rgba(255, 255, 255, .04); border-color: rgba(255, 255, 255, .1); color: rgba(255, 255, 255, .5); }
+.dn-act.is-info, .dn-act.is-info:disabled { cursor: default; background: rgba(255, 255, 255, .035); border-color: rgba(255, 255, 255, .08); color: rgba(255, 255, 255, .78); }
+.dn-act.is-busy:disabled { color: rgba(255, 255, 255, .85); }
+/* Étape 418 : les CAPACITÉS des unités (Faire alliance, Enterrer la mine, Séisme…) — des boutons à la largeur de leur texte,
+   les uns sous les autres ; grisés tant que le jeu ne les permet pas */
+.dn-act.is-pill {
+  align-self: flex-start; width: auto; max-width: 100%; flex-direction: row; align-items: center; gap: .5rem; padding: .4rem .95rem;
+  border-radius: 999px; font-weight: 700; color: #fff;
+  background: color-mix(in srgb, var(--player) 55%, #2a2a2a); border-color: color-mix(in srgb, var(--player) 70%, #fff);
+}
+.dn-act.is-pill:hover:not(:disabled) { background: color-mix(in srgb, var(--player) 70%, #2a2a2a); border-color: color-mix(in srgb, var(--player) 50%, #fff); }
+.dn-act.is-pill:disabled { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .14); color: rgba(255, 255, 255, .45); }
+.dn-act.is-pill .dn-act-label { position: relative; flex: none; white-space: nowrap; }
+/* Étape 428 : le bouton ne porte que l'action (et son petit symbole, à droite) ; le coût ou l'état est écrit juste en dessous */
+/* Étape 431 : les capacités du géant, chacune sa couleur — la foudre verte, le séisme marron (la barre qui défile aussi) */
+.dn-act.is-pill[data-tone="bolt"] { --tone: #4fae1c; }
+.dn-act.is-pill[data-tone="quake"] { --tone: #8a5a2b; }
+.dn-act.is-pill[data-tone] { background: color-mix(in srgb, var(--tone) 80%, #1e1e1e); border-color: color-mix(in srgb, var(--tone) 60%, #fff); }
+.dn-act.is-pill[data-tone]:hover:not(:disabled) { background: var(--tone); border-color: color-mix(in srgb, var(--tone) 40%, #fff); }
+.dn-act.is-pill[data-tone]:disabled { background: color-mix(in srgb, var(--tone) 22%, rgba(255, 255, 255, .04)); border-color: color-mix(in srgb, var(--tone) 45%, transparent); color: rgba(255, 255, 255, .6); }
+.dn-act.is-pill[data-tone].is-busy:disabled { color: #fff; }
+.dn-act.is-pill[data-tone] .dn-act-fill { background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 55%, transparent), color-mix(in srgb, var(--tone) 95%, transparent)); box-shadow: inset -2px 0 0 color-mix(in srgb, var(--tone) 60%, #fff); }
+/* Étape 434 : le géant — des boutons un peu plus grands ; la tourelle — gris sombre, sa file d'attente dans une case à côté */
+.dn-act.is-pill { font-size: .9rem; padding: .48rem 1.1rem; } /* (étape 435 : tous les boutons de capacité des armées, la taille de ceux du géant) */
+.dn-act.is-pill[data-tone="turret"] { --tone: #3f9a52; } /* (étape 435 : vert, comme les améliorations acquises) */
+.dn-pill-line { display: flex; align-items: stretch; gap: .35rem; }
+.dn-pill-queue { display: inline-flex; align-items: center; justify-content: center; min-width: 1.9rem; padding: 0 .35rem; border-radius: 8px; font-weight: 800; font-size: .8rem; font-variant-numeric: tabular-nums; color: #fff; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .22); }
+.dn-acts-list.is-tiles .dn-chip-wrap { grid-column: 1 / -1; } /* (étape 481 : la pastille « Détecteur » au-dessus des miniatures) */
+.dn-chip-wrap { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; max-width: 15rem; }
+.dn-chip-desc { font-size: .74rem; line-height: 1.3; color: rgba(255, 255, 255, .72); }
+.dn-chip { align-self: flex-start; flex: none; padding: .18rem .65rem; border-radius: 999px; font-size: .74rem; font-weight: 700; color: #fff; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .25); cursor: default; }
+.dn-pill { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: .18rem; }
+.dn-pill + .dn-pill { margin-top: .25rem; }
+.dn-pill-sym { position: relative; flex: none; font-size: .9rem; line-height: 1; }
+.dn-pill-under { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .45rem; padding-left: .6rem; font-size: .72rem; color: rgba(255, 255, 255, .7); font-variant-numeric: tabular-nums; }
+.dn-pill-under svg { width: .85rem; height: .85rem; vertical-align: -2px; }
+/* la jauge de production : le bouton se remplit, en temps réel */
+.dn-act-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; pointer-events: none; background: linear-gradient(90deg, color-mix(in srgb, var(--player) 18%, transparent), color-mix(in srgb, var(--player) 42%, transparent)); box-shadow: inset -2px 0 0 color-mix(in srgb, var(--player) 85%, #fff); transition: width .25s linear; }
+.dn-act-top { position: relative; display: flex; align-items: center; gap: .4rem; min-width: 0; font-weight: 700; }
+.dn-act-label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+.dn-act-ico { flex: none; display: inline-flex; width: 1rem; height: 1rem; }
+.dn-act-ico svg { width: 100%; height: 100%; }
+.dn-act-badge { flex: none; padding: .05rem .38rem; border-radius: 999px; font-size: .7rem; font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--player) 70%, #000); color: #fff; }
+.dn-act-detail { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .4rem; font-size: .7rem; color: rgba(255, 255, 255, .62); font-variant-numeric: tabular-nums; }
+.dn-act-detail svg { width: .85rem; height: .85rem; vertical-align: -2px; }
+.dn-act-time { font-weight: 700; color: color-mix(in srgb, var(--player) 45%, #fff); }
+.dn-act-step { flex-direction: row; align-items: stretch; gap: .35rem; padding: 0; cursor: default; }
+.dn-act-step .dn-act-main { position: relative; flex: 1 1 auto; min-width: 0; margin: 0; padding: .38rem .55rem; overflow: hidden; display: flex; flex-direction: column; gap: .12rem; text-align: left; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.dn-act-step .dn-act-main:disabled { cursor: default; }
+.dn-act-step.is-disabled { background: rgba(255, 255, 255, .04); border-color: rgba(255, 255, 255, .1); color: rgba(255, 255, 255, .5); }
+.dn-act-qty { flex: none; display: flex; align-items: center; gap: .15rem; padding-right: .35rem; }
+.dn-act-qty button { width: 1.35rem; height: 1.35rem; padding: 0; border-radius: 6px; border: 1px solid rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .08); color: #fff; font: 700 .85rem/1 inherit; cursor: pointer; }
+.dn-act-qty button:hover:not(:disabled) { background: rgba(255, 255, 255, .18); }
+.dn-act-qty button:disabled { opacity: .35; cursor: default; }
+.dn-act-qty-val { min-width: 1.7rem; text-align: center; font-weight: 800; font-variant-numeric: tabular-nums; }
+/* Étape 387 : des cases sur UNE ligne (libellé à gauche, compteur, temps et coût à droite) — le moins de hauteur possible */
+.dn-info-side { width: 25rem; }
+.dn-acts-list { gap: .22rem; }
+.dn-act-head { margin-top: .2rem; font-size: .64rem; line-height: 1.1; }
+.dn-act, .dn-act-step .dn-act-main { flex-direction: row; align-items: center; gap: .5rem; min-height: 1.85rem; padding: .18rem .5rem; box-shadow: none; transform: none; }
+.dn-act:hover:not(:disabled), .dn-act:active { box-shadow: none; transform: none; }
+.dn-act-step { padding: 0; gap: 0; }
+.dn-act-step .dn-act-main { border-radius: 0; background: none !important; }
+.dn-act-step .dn-act-main:hover, .dn-act-step .dn-act-main:active { box-shadow: none; transform: none; background: none; }
+.dn-act-step:hover:not(.is-disabled) { background: color-mix(in srgb, var(--player) 26%, rgba(255, 255, 255, .04)); border-color: color-mix(in srgb, var(--player) 75%, transparent); }
+.dn-act-top { flex: 1 1 auto; min-width: 0; gap: .35rem; }
+.dn-act-label { flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dn-act-detail { flex: none; margin-left: auto; flex-wrap: nowrap; white-space: nowrap; gap: .4rem; }
+.dn-act-qty { padding: 0 .3rem 0 .1rem; }
+.dn-act-qty button { width: 1.2rem; height: 1.2rem; font-size: .8rem; }
+.dn-act-qty-val { min-width: 1.5rem; }
+/* Étape 388 : les constructions du centre de commandement en MINIATURES (3 par ligne), le coût en dessous */
+.dn-acts-list.is-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem .5rem; align-content: start; }
+.dn-tile { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
+.dn-tile-btn {
+  position: relative; margin: 0; padding: 0; width: 100%; aspect-ratio: 1 / 1; overflow: hidden; cursor: pointer; border-radius: 12px;
+  background: #222129; border: 1px solid color-mix(in srgb, var(--player) 40%, rgba(255, 255, 255, .12)); box-shadow: none; transform: none;
+  transition: border-color .15s, filter .15s;
+}
+.dn-tile-btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--player) 85%, #fff); filter: brightness(1.12); box-shadow: 0 0 0 2px color-mix(in srgb, var(--player) 35%, transparent); transform: none; }
+.dn-tile-btn img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.dn-tile-ico { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: rgba(255, 255, 255, .88); }
+.dn-tile-ico svg { width: 46%; height: 46%; }
+.dn-tile-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; pointer-events: none; background: linear-gradient(0deg, color-mix(in srgb, var(--player) 55%, transparent), color-mix(in srgb, var(--player) 22%, transparent)); box-shadow: inset 0 2px 0 color-mix(in srgb, var(--player) 85%, #fff); transition: height .25s linear; }
+.dn-tile-count { position: absolute; right: .3rem; bottom: .25rem; padding: .05rem .35rem; border-radius: 999px; font-size: .72rem; font-weight: 800; font-variant-numeric: tabular-nums; background: rgba(0, 0, 0, .62); color: #fff; }
+.dn-tile-time { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: .1rem .4rem; border-radius: 6px; font-size: .78rem; font-weight: 800; font-variant-numeric: tabular-nums; background: rgba(0, 0, 0, .6); color: #fff; }
+.dn-tile.is-disabled .dn-tile-btn { cursor: default; }
+/* Étape 442 : une case terminée (la protection anti-foudre active) — verte, l'éclair en blanc, « Protection active » dessous */
+.dn-tile.is-done .dn-tile-btn { background: #2f8f4e; border-color: #7fe0a0; }
+.dn-tile.is-done .dn-tile-ico { filter: none !important; color: #fff; }
+.dn-tile.is-done .dn-tile-cost { color: #9be3a8; font-weight: 700; }
+.dn-tile.is-disabled:not(.is-busy) .dn-tile-btn img, .dn-tile.is-disabled:not(.is-busy) .dn-tile-ico { filter: grayscale(1) brightness(.5); }
+.dn-tile-cost { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .1rem .3rem; min-height: 1rem; font-size: .7rem; line-height: 1.2; text-align: center; color: rgba(255, 255, 255, .75); font-variant-numeric: tabular-nums; }
+.dn-tile-cost svg { width: .8rem; height: .8rem; vertical-align: -2px; }
+.dn-tile-cost .ctx-cost-sep { margin: 0 .15rem; }
+.dn-act-tip strong { display: block; margin-bottom: .2rem; }
+/* Étape 404 : « +1 » sur la miniature (ajouter un soldat) ; les onglets du panneau (niveaux du centre) */
+.dn-tile-over { position: absolute; left: .3rem; top: .25rem; padding: .02rem .4rem; border-radius: 8px; font-size: 1.05rem; font-weight: 900; line-height: 1.2; color: #fff; background: color-mix(in srgb, var(--player) 70%, rgba(0, 0, 0, .55)); box-shadow: 0 1px 6px rgba(0, 0, 0, .55); text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
+.dn-acts-tabs { margin-bottom: .1rem; width: 0; min-width: 100%; } /* (étape 405 : les onglets prennent la largeur des miniatures, sans l'agrandir) */
+.dn-acts-tabs .dn-up-tab { min-width: 0; }
+.dn-acts-tabs[hidden] { display: none; }
+.dn-acts-tabs .dn-up-tab.is-active { color: #fff; background: color-mix(in srgb, var(--player) 70%, #000); border-color: color-mix(in srgb, var(--player) 85%, #fff); }
+/* Étape 389 : la grille 3 × 3 des miniatures tient entièrement — la colonne a juste sa largeur ; le coût, aligné à gauche */
+.dn-info-side:has(.dn-acts-list.is-tiles) { width: auto; }
+/* Étape 391 : la taille des miniatures (--tile) est calculée d'après la hauteur du panneau (panel-actions.js) : les 3 rangées tiennent toujours */
+.dn-acts-list.is-tiles { grid-template-columns: repeat(var(--cols, 3), var(--tile, 9.8rem)); overflow-x: hidden; overflow-y: auto; padding-right: .3rem; scrollbar-width: thin; } /* (étape 395 : les rangées qui ne tiennent pas défilent) */
+.dn-acts-list.is-tiles .dn-tile-btn { width: var(--tile, 9.8rem); height: var(--tile, 9.8rem); aspect-ratio: auto; }
+.dn-acts-list.is-tiles .dn-tile-cost { height: 1rem; min-height: 0; overflow: hidden; flex-wrap: nowrap; white-space: nowrap; }
+.dn-acts-list.is-tiles { overflow-y: auto; gap: .45rem .45rem; }
+.dn-tile-cost { justify-content: flex-start; text-align: left; }
+/* Étape 389 : « Améliorations » — un onglet par niveau du centre, une seule colonne */
+.dn-up-tabs { flex: none; display: flex; gap: .25rem; }
+.dn-up-tabs.dn-folded { display: none !important; }
+.dn-up-tab {
+  position: relative; flex: 1 1 0; min-width: 1.6rem; margin: 0; padding: .2rem 0; border-radius: 7px; cursor: pointer; box-shadow: none; transform: none;
+  font: inherit; font-size: .78rem; font-weight: 800; color: rgba(255, 255, 255, .7); background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .12);
+}
+.dn-up-tab:hover { background: rgba(255, 255, 255, .12); color: #fff; box-shadow: none; transform: none; }
+.dn-up-tab.is-active { color: #1a1606; background: #ffc928; border-color: #ffc928; }
+.dn-up-tab.is-locked:not(.is-active) { opacity: .5; }
+.dn-up-tab.has-ready::after { content: ''; position: absolute; top: -3px; right: -3px; width: 7px; height: 7px; border-radius: 50%; background: #7fe08c; box-shadow: 0 0 6px #7fe08c; }
+.dn-upgrades-col[hidden] { display: none; }
+.dn-bottom-left > .dn-upgrades { min-width: 0; }
+.dn-upgrades .dn-upgrades-col { width: 9rem; }
+/* Étape 397 : la caserne — par type d'unité, sa miniature et ses deux boutons (2 types par ligne) */
+.dn-info-side:has(.dn-acts-list.is-pills) { width: max-content; max-width: 25rem; } /* (étape 427 : seulement des boutons — la mine, le géant… : la colonne prend leur largeur) */
+.dn-info-side:has(.dn-acts-list.is-units) { width: auto; } /* (étape 398 : la colonne prend la largeur de ses 3 types par ligne — plus coupée) */
+.dn-acts-list.is-units { display: grid; grid-template-columns: repeat(3, auto); gap: .8rem 1.4rem; align-content: start; overflow-y: auto; overflow-x: hidden; padding-right: .3rem; }
+.dn-unit { display: flex; align-items: flex-start; gap: .45rem; }
+/* Étape 400 : la miniature est le bouton « nouvelle armée » (aucun texte dessus, sauf « n/max ») ; « +1 » : une petite case carrée */
+.dn-unit-main, .dn-unit-onebox { display: flex; flex-direction: column; gap: .22rem; }
+.dn-unit-pic {
+  position: relative; flex: none; margin: 0; padding: 0; width: 6.6rem; height: 6.6rem; border-radius: 12px; overflow: hidden; cursor: pointer;
+  background: #222129; border: 1px solid color-mix(in srgb, var(--player) 40%, rgba(255, 255, 255, .12)); box-shadow: none; transform: none; transition: border-color .15s, filter .15s;
+}
+.dn-unit-pic:hover:not(:disabled) { border-color: color-mix(in srgb, var(--player) 85%, #fff); filter: brightness(1.12); box-shadow: 0 0 0 2px color-mix(in srgb, var(--player) 35%, transparent); transform: none; }
+.dn-unit-pic:disabled { cursor: default; }
+.dn-unit-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.dn-unit-main.is-disabled:not(.is-busy) .dn-unit-pic img, .dn-unit.is-locked .dn-unit-pic img { filter: grayscale(1) brightness(.45); }
+.dn-unit-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; pointer-events: none; background: linear-gradient(0deg, color-mix(in srgb, var(--player) 55%, transparent), color-mix(in srgb, var(--player) 22%, transparent)); box-shadow: inset 0 2px 0 color-mix(in srgb, var(--player) 85%, #fff); transition: height .25s linear; }
+.dn-unit-count { position: absolute; right: .3rem; bottom: .25rem; padding: .05rem .35rem; border-radius: 999px; font-size: .72rem; font-weight: 800; font-variant-numeric: tabular-nums; background: rgba(0, 0, 0, .62); color: #fff; }
+.dn-unit-time { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: .08rem .35rem; border-radius: 6px; font-size: .72rem; font-weight: 800; font-variant-numeric: tabular-nums; background: rgba(0, 0, 0, .6); color: #fff; white-space: nowrap; }
+.dn-unit-one {
+  position: relative; flex: none; margin: 0; padding: 0; width: 2.6rem; height: 2.6rem; border-radius: 9px; overflow: hidden; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; font: inherit; font-size: .95rem; font-weight: 800; color: #fff;
+  background: #222129; border: 1px solid color-mix(in srgb, var(--player) 55%, rgba(255, 255, 255, .12)); box-shadow: none; transform: none; transition: border-color .15s, background .15s;
+}
+.dn-unit-one:hover:not(:disabled) { background: #2d2b36; border-color: color-mix(in srgb, var(--player) 85%, #fff); box-shadow: none; transform: none; }
+.dn-unit-one:disabled { cursor: default; color: rgba(255, 255, 255, .4); border-color: rgba(255, 255, 255, .1); }
+.dn-unit-one .dn-unit-time { top: auto; bottom: .1rem; transform: translateX(-50%); font-size: .55rem; padding: 0 .2rem; }
+.dn-unit-one-label { position: relative; }
+.dn-unit-cap { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .25rem; min-height: .95rem; max-width: 6.6rem; font-size: .66rem; line-height: 1.25; color: rgba(255, 255, 255, .72); font-variant-numeric: tabular-nums; }
+.dn-unit-onebox .dn-unit-cap { display: block; max-width: 5.2rem; }
+.dn-unit-cap svg { width: .78rem; height: .78rem; vertical-align: -2px; }
+.dn-unit-cap .ctx-cost-sep { margin: 0 .2rem; }
+.dn-act-tip {
+  position: fixed; left: 0; top: 0; z-index: 40; width: 17rem; padding: .55rem .7rem; box-sizing: border-box; pointer-events: none;
+  background: rgba(14, 12, 20, .96); border: 1px solid var(--glass-border); border-radius: 10px; color: var(--text); font-size: .78rem; line-height: 1.38;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+}
+.dn-act-tip[hidden] { display: none; }
+.dn-act-tip p { margin: 0; }
+.dn-act-tip p + p { margin-top: .35rem; }
+.dn-act-tip-why { color: #ffb0a0; font-weight: 600; }
+.dn-info[hidden] { display: none; }
+.dn-info [hidden] { display: none !important; }
+.dn-info-empty { margin: 0; max-width: 13rem; opacity: .7; font-size: .8rem; }
+/* Étape 204 : une seule colonne — le nom, l'image (150 × 150 px), les PV et leur jauge, puis les statistiques et le texte, qui
+   défilent si la hauteur du panneau ne suffit pas ; le texte revient à la ligne (rien n'est tronqué) */
+.dn-info-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: .4rem; scrollbar-width: thin; }
+.dn-info-title { flex: none; display: flex; align-items: baseline; gap: .4rem; font-weight: 800; font-size: .95rem; line-height: 1.25; overflow-wrap: anywhere; }
+.dn-info-title i { flex: none; width: .65rem; height: .65rem; border-radius: 50%; transform: translateY(.05rem); }
+.dn-info-view {
+  flex: none; width: 200px; height: 200px; /* (étape 215 : + 50 px) */ align-self: flex-start; /* (étape 390 : à gauche, comme le texte) */ border-radius: 10px; overflow: hidden;
+  background: radial-gradient(circle at 50% 40%, #2a3350, #0c0f1c 75%);
+  border: 1px solid color-mix(in srgb, var(--player) 55%, transparent); box-shadow: 0 0 12px color-mix(in srgb, var(--player) 22%, transparent);
+}
+.dn-info-view img { width: 100%; height: 100%; object-fit: cover; display: block; } /* (étape 201 : image fixe, carrée) */
+.dn-info-hp { flex: none; display: flex; flex-direction: column; gap: .2rem; width: 200px; max-width: 100%; align-self: flex-start; } /* (étape 403 : la largeur de l'image au-dessus — jamais plus) */
+.dn-info-hp b { font-size: .78rem; font-variant-numeric: tabular-nums; }
+.dn-info-bar { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .12); overflow: hidden; }
+.dn-info-bar i { display: block; height: 100%; border-radius: 3px; }
+.dn-info-desc { flex: none; display: flex; flex-direction: column; gap: .3rem; scrollbar-width: thin; overflow-wrap: anywhere; }
+.dn-info-status { flex: none; display: flex; flex-wrap: wrap; gap: .3rem; } /* (étape 489 : les pastilles d'état — la brûlure) */
+.dn-info-status:empty { display: none; }
+.dn-info-chip { font-size: .72rem; font-weight: 800; line-height: 1.2; padding: .12rem .5rem; border-radius: 999px; font-variant-numeric: tabular-nums; }
+.dn-info-chip.is-burn { background: rgba(255, 110, 30, .2); border: 1px solid rgba(255, 150, 70, .7); color: #ffbb85; }
+.dn-info-owner { font-size: .76rem; color: var(--muted); }
+.dn-info-lines { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: .15rem; font-size: .78rem; line-height: 1.3; color: rgba(255, 255, 255, .88); }
+.dn-info-note { margin: 0; font-size: .74rem; color: #8ff08a; line-height: 1.3; }
+.dn-info-note.is-ko { color: #ff9a8a; } /* (« Armée » rétrécit et défile, les deux autres non) */
+/* Joueur éliminé (étape 108) : son nom est barré dans la liste de droite */
+.game-players li.is-out .game-player-name { text-decoration: line-through; text-decoration-thickness: 2px; opacity: .6; }
+.game-players li.is-out .game-player-dot { opacity: .45; }
+
+/* Abondance : alerte d'attaque (étape 121) — bord de l'écran rouge qui clignote et bandeau en haut, 5 s au début d'une attaque */
+.dn-attack-edge {
+  position: absolute; inset: 0; z-index: 7; pointer-events: none; border-radius: inherit;
+  box-shadow: inset 0 0 0 4px rgba(255, 45, 35, .9), inset 0 0 70px rgba(255, 20, 10, .55);
+  opacity: 0;
+}
+.dn-attack-edge[hidden] { display: none; }
+.dn-attack-edge.is-on { animation: dn-attack-blink .7s ease-in-out 7; }
+@keyframes dn-attack-blink { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+.dn-attack-alert {
+  position: absolute; top: 3.6rem; left: 50%; transform: translateX(-50%); z-index: 8; margin: 0; width: auto; cursor: pointer;
+  padding: .45rem 1.1rem; border-radius: var(--r-pill); border: 1px solid rgba(255, 140, 120, .7); background: rgba(150, 18, 14, .92);
+  color: #fff; font: inherit; font-weight: 800; font-size: .95rem; white-space: nowrap; text-shadow: 0 1px 2px rgba(0, 0, 0, .5);
+  box-shadow: 0 0 18px rgba(255, 60, 40, .55); animation: dn-attack-pop .25s ease-out;
+}
+/* (étape 199 : au survol, rien ne bouge — le survol global des boutons ne doit pas écraser le centrage) : un léger éclaircissement */
+button.dn-attack-alert:hover:not(:disabled), button.dn-attack-alert:active:not(:disabled) { transform: translateX(-50%); box-shadow: 0 0 18px rgba(255, 60, 40, .55); filter: brightness(1.12); }
+.dn-attack-alert[hidden] { display: none; }
+@keyframes dn-attack-pop { from { transform: translateX(-50%) scale(.85); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+
+/* Abondance : didacticiel (étape 123) — une fenêtre au milieu de l'écran */
+.dn-onboard {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 11; /* (étape 206 : sous l'interface fixe) */ cursor: grab; touch-action: none; user-select: none; width: min(26rem, calc(100% - 2rem));
+  box-sizing: border-box; padding: 1.1rem 1.25rem 1rem; border-radius: var(--r-md);
+  background: rgba(16, 22, 18, .9); border: 1px solid rgba(70, 227, 107, .45); color: var(--text);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .45), 0 0 0 1px rgba(70, 227, 107, .12); animation: dn-onboard-in .3s ease-out;
+}
+.dn-onboard[hidden] { display: none; }
+.dn-onboard.is-dragging { cursor: grabbing; }
+.dn-onboard button { cursor: pointer; }
+.dn-onboard-title { margin: 0 0 .45rem; font-size: 1.05rem; font-weight: 800; color: #8ff0a6; }
+.dn-onboard-text { margin: 0 0 1rem; line-height: 1.45; font-size: .95rem; }
+.dn-onboard-actions { display: flex; gap: .6rem; justify-content: flex-end; flex-wrap: wrap; }
+.dn-onboard-actions button { margin: 0; width: auto; padding: .45rem 1rem; }
+.dn-onboard-ok { min-width: 5.5rem; }
+@keyframes dn-onboard-in { from { opacity: 0; transform: translate(-50%, -46%); } to { opacity: 1; transform: translate(-50%, -50%); } }
+
+/* Abondance : panneau « Production » (étape 128) — à droite de « Armée » : tout ce qui se construit, et les notifications « prêt » */
+.dn-production {
+  position: relative; flex: 0 1 15.5rem; width: 15.5rem; min-width: 11rem; max-height: calc(100vh - 8rem); box-sizing: border-box; padding: .65rem .75rem .75rem;
+  display: flex; flex-direction: column; gap: .5rem;
+  background: var(--glass-bg-dark); border: 1px solid var(--glass-border); border-radius: var(--r-md); color: var(--text);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); font-size: .85rem;
+}
+.dn-production[hidden], .dn-production [hidden] { display: none; }
+.dn-production.is-collapsed { width: auto; min-width: 10rem; }
+.dn-pp-empty { margin: 0; opacity: .7; font-size: .8rem; }
+.dn-pp-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: .3rem; padding-right: .15rem; scrollbar-width: thin; }
+.dn-pp-row { flex: none; padding: .3rem .45rem .35rem; border-radius: 7px; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .1); }
+.dn-pp-row.is-waiting { opacity: .55; }
+.dn-pp-line { display: flex; align-items: center; gap: .5rem; font-size: .76rem; font-weight: 700; }
+.dn-pp-txt { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dn-pp-time { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; opacity: .85; }
+.dn-pp-detail { margin-top: .1rem; font-size: .68rem; opacity: .65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dn-pp-bar { margin-top: .25rem; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+.dn-pp-bar i { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--player, #5ac86e); transition: width .2s linear; }
+.dn-pp-notes { position: absolute; top: 3.6rem; left: 50%; transform: translateX(-50%); z-index: 7; width: max-content; max-width: calc(100% - 2rem); display: flex; flex-direction: column; align-items: center; gap: .35rem; pointer-events: none; }
+:has(> .dn-attack-alert:not([hidden])) > .dn-pp-notes { top: 6.6rem; } /* (sous l'alerte d'attaque quand elle est là) */
+.dn-pp-note {
+  padding: .4rem .7rem; border-radius: 9px; font-size: .8rem; font-weight: 700; white-space: nowrap;
+  background: rgba(16, 26, 18, .92); border: 1px solid rgba(90, 200, 110, .55); color: #d9ffe0; box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+  animation: dn-pp-note-in .25s ease-out; transition: opacity .4s, transform .4s;
+}
+.dn-pp-note.is-leaving { opacity: 0; transform: translateY(-6px); }
+@keyframes dn-pp-note-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* Abondance (étape 129) : « Production », nombre de soldats en attente (encadré jaune) ; « Armée », ses améliorations */
+.dn-pp-badge {
+  flex: none; min-width: 1.1rem; padding: 0 .3rem; box-sizing: border-box; border-radius: 5px; text-align: center; line-height: 1.1rem;
+  font-size: .7rem; font-weight: 800; font-variant-numeric: tabular-nums; color: #ffe27a; background: rgba(255, 201, 40, .14); border: 1px solid rgba(255, 201, 40, .75);
+}
+.dn-army-ups {
+  margin-top: .3rem; padding: .25rem .35rem; display: flex; flex-direction: column; gap: .1rem; border-radius: 6px;
+  font-size: .68rem; font-weight: 700; white-space: nowrap; color: #ffe9a6; background: rgba(255, 201, 40, .1); border: 1px solid rgba(255, 201, 40, .4);
+}
+.dn-army-ups > div { overflow: hidden; text-overflow: ellipsis; }
+
+/* Abondance (étape 130) : « Production », une couleur par secteur — améliorations en vert, armées en rouge, constructions en bleu */
+.dn-pp-row[data-cat="upgrade"] { --cat: #4fd26a; }
+.dn-pp-row[data-cat="army"] { --cat: #ff5a52; }
+.dn-pp-row[data-cat="center"] { --cat: #ffc928; } /* améliorations du centre de commandement (étape 131) */
+.dn-pp-row[data-cat="build"] { --cat: #4aa8ff; }
+.dn-pp-row[data-cat] { border-left: 3px solid var(--cat); background: color-mix(in srgb, var(--cat) 9%, rgba(255, 255, 255, .03)); }
+.dn-pp-row[data-cat] .dn-pp-bar i { background: var(--cat); }
+
+/* Abondance (étape 134) : survol d'une armée — la jauge de vie seule, sans cadre ni texte */
+.hover-tip.is-bar-only { padding: 0; border: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; gap: .2rem; }
+.hover-tip.is-bar-only .hover-row { display: none; }
+.hover-tip.is-bar-only .hover-bar { width: 3.2rem; height: .3rem; background: rgba(0, 0, 0, .45); box-shadow: 0 0 0 1px rgba(255, 255, 255, .25); }
+.hover-tip.is-bar-only .hover-note { padding: .15rem .45rem; border-radius: 6px; background: var(--glass-bg-dark); }
+.hover-tip.is-always { z-index: 2; } /* étape 147 : jauges permanentes, sous les étiquettes et les panneaux */
+
+/* Abondance (étape 137) : au-dessus de mes casernes, les soldats prêts à récupérer (icône du type + nombre en pastille) */
+.dn-bk-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }
+.dn-bk-bar {
+  position: absolute; top: 0; left: 0; display: flex; gap: .3rem; padding: .2rem .35rem; border-radius: 999px;
+  background: rgba(16, 22, 18, .78); border: 1px solid rgba(255, 255, 255, .18); box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
+}
+.dn-bk-chip { display: inline-flex; align-items: center; gap: .2rem; font-size: .8rem; line-height: 1; }
+.dn-bk-chip i { font-style: normal; }
+.dn-bk-chip b {
+  min-width: 1.15rem; padding: .12rem .3rem; box-sizing: border-box; border-radius: 999px; text-align: center;
+  font-size: .7rem; font-weight: 800; font-variant-numeric: tabular-nums; color: #1d1d1d; background: #ffd84d;
+}
+.dn-bk-chip.is-dark b { color: #e2d0ff; background: #1e1130; box-shadow: inset 0 0 0 1px #8f5cff; } /* (étape 276 : soldats obscurs prêts — chiffres violets sur fond violet très sombre) */
+
+/* Abondance (étape 143) : élément mis en évidence par le didacticiel (panneau « Commerce ») — une lueur verte qui pulse */
+.dn-onboard-focus { position: relative; z-index: 6; animation: dn-onboard-focus 1.3s ease-in-out infinite; }
+@keyframes dn-onboard-focus {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(70, 227, 107, .9), 0 0 14px 2px rgba(70, 227, 107, .45); }
+  50% { box-shadow: 0 0 0 3px rgba(70, 227, 107, 1), 0 0 26px 8px rgba(70, 227, 107, .6); }
+}
+
+/* ---------- Étape 182 : compte à rebours du salon et écran de chargement (Abondance) ---------- */
+.lobby-countdown {
+  position: fixed; inset: 0; z-index: 60; pointer-events: auto; cursor: default; /* (étape 184 : bloque tout le salon, sauf « Annuler ») */
+  background: radial-gradient(circle at 50% 46%, rgba(10, 14, 28, .35), rgba(5, 6, 12, .78));
+  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+}
+.lobby-countdown[hidden] { display: none; }
+.lobby-countdown-cancel {
+  position: absolute; left: 0; right: 0; bottom: 12vh; width: fit-content; margin: 0 auto; pointer-events: auto; cursor: pointer; /* (centré sans transform : le survol des boutons en change un) */
+  padding: .6rem 1.4rem; border-radius: var(--r-pill); font: inherit; font-weight: 700; color: var(--text);
+  background: rgba(20, 22, 34, .8); border: 1px solid var(--glass-border);
+}
+.lobby-countdown-cancel:hover { border-color: rgba(255, 255, 255, .5); }
+.lobby-countdown-cancel[hidden] { display: none; }
+
+.dn-loading { --teams: 2;
+  position: fixed; inset: 0; z-index: 55; display: flex; flex-direction: column; overflow: hidden;
+  background: linear-gradient(180deg, rgba(6, 8, 18, .55), rgba(6, 8, 18, .25) 40%, rgba(6, 8, 18, .85)), var(--bg) center / cover no-repeat, #0a0c18;
+  color: var(--text); animation: dn-load-in .5s ease; transition: opacity .6s ease;
+}
+.dn-loading[hidden] { display: none; }
+.dn-loading.is-leaving { opacity: 0; }
+@keyframes dn-load-in { from { opacity: 0; } to { opacity: 1; } }
+.dn-loading-title { text-align: center; padding: 3vh 1rem 0; text-shadow: 0 2px 14px rgba(0, 0, 0, .8); }
+.dn-loading-title strong { display: block; font-size: clamp(1.8rem, 4.2vw, 3.2rem); letter-spacing: .18em; text-transform: uppercase; font-weight: 800; font-family: var(--font-title); }
+.dn-loading-title span { display: block; margin-top: .3rem; font-size: clamp(.8rem, 1.4vw, 1rem); letter-spacing: .18em; text-transform: uppercase; color: rgba(255, 255, 255, .7); }
+.dn-loading-arena {
+  flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; flex-wrap: nowrap;
+  gap: .7vw; padding: 2vh 2vw;
+}
+.dn-loading-vs {
+  flex: none; font-size: clamp(1.3rem, calc(9vw / var(--teams) + .6rem), 4rem); font-weight: 900; font-style: italic; letter-spacing: .05em; color: #fff;
+  text-shadow: 0 0 22px rgba(255, 210, 120, .7), 0 3px 12px rgba(0, 0, 0, .8);
+}
+/* Étape 193 : une colonne par équipe (portrait du Dieu-roi, nom, joueurs), sa largeur s'adapte au nombre d'équipes */
+.dn-loading-team-block {
+  --team: #fff; flex: none; container-type: inline-size;
+  /* toutes les équipes sur une ligne, séparées par un VS : la place restante se partage ; jamais plus haut que l'écran */
+  width: clamp(6.5rem, calc((94vw - (var(--teams) - 1) * 3.8rem) / var(--teams)), min(15rem, 46vh));
+  border-radius: 14px; overflow: hidden; background: rgba(8, 10, 20, .74);
+  border: 1px solid color-mix(in srgb, var(--team) 55%, transparent); box-shadow: 0 10px 30px rgba(0, 0, 0, .55);
+  animation: dn-card-in .6s cubic-bezier(.2, .9, .3, 1.1) both; transition: box-shadow .4s ease;
+}
+.dn-loading-team-block.is-mine { border-color: color-mix(in srgb, var(--me) 75%, transparent); }
+.dn-loading-team-block.is-ready { box-shadow: 0 10px 30px rgba(0, 0, 0, .55), 0 0 20px color-mix(in srgb, var(--team) 45%, transparent); }
+@keyframes dn-card-in { from { opacity: 0; transform: translateY(18px) scale(.96); } to { opacity: 1; transform: none; } }
+.dn-loading-portrait { aspect-ratio: 1 / 1; background: linear-gradient(160deg, #1d2236, #0c0f1c); position: relative; }
+.dn-loading-portrait img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dn-loading-portrait.is-missing::after {
+  content: attr(data-initial); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 4rem; font-weight: 800; color: color-mix(in srgb, var(--team) 70%, #fff);
+}
+.dn-loading-portrait::before { /* fondu du portrait vers le nom de l'équipe */
+  content: ''; position: absolute; inset: auto 0 0 0; height: 35%; z-index: 1; pointer-events: none;
+  background: linear-gradient(transparent, rgba(8, 10, 20, .95));
+}
+.dn-loading-team {
+  position: relative; z-index: 2; margin-top: -1.7rem; padding: 0 .7rem;
+  font-size: clamp(.95rem, 1.5vw, 1.25rem); font-weight: 800; letter-spacing: .07em; text-transform: uppercase;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, .9);
+}
+.dn-loading-team-block.is-mine .dn-loading-team { color: var(--me); }
+.dn-loading-members { list-style: none; margin: .45rem 0 0; padding: 0 .7rem .65rem; display: flex; flex-direction: column; gap: .3rem; }
+.dn-loading-members li { display: flex; align-items: center; gap: .4rem; font-size: .85rem; min-width: 0; }
+.dn-loading-members i { flex: none; width: .6rem; height: .6rem; border-radius: 50%; background: var(--player); }
+.dn-loading-player { color: rgba(255, 255, 255, .9); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.dn-loading-state { margin-left: auto; flex: none; font-size: .66rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.dn-loading-members li.is-ready .dn-loading-state { color: #8ff08a; }
+/* carte étroite (beaucoup d'équipes) : l'état devient un signe (✓ prêt, … en cours) */
+@container (max-width: 10.5rem) {
+  .dn-loading-team { font-size: .9rem; padding: 0 .5rem; }
+  .dn-loading-members { padding: 0 .5rem .55rem; }
+  .dn-loading-members li { font-size: .76rem; }
+  .dn-loading-state { font-size: 0; }
+  .dn-loading-state::after { content: '…'; font-size: .8rem; letter-spacing: 0; }
+  .dn-loading-members li.is-ready .dn-loading-state::after { content: '✓'; }
+}
+.dn-loading-foot { padding: 0 0 2.2vh; }
+.dn-loading-status { text-align: center; font-size: .85rem; letter-spacing: .06em; margin-bottom: .6rem; color: rgba(255, 255, 255, .85); text-shadow: 0 1px 6px rgba(0, 0, 0, .9); font-variant-numeric: tabular-nums; }
+.dn-loading-bar { width: 100%; height: 8px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+.dn-loading-bar > i {
+  display: block; height: 100%; transform-origin: left center; transform: scaleX(0); transition: transform .5s ease;
+  background: linear-gradient(90deg, #44d6c8, #8fd8ff 60%, #ffe27a); box-shadow: 0 0 14px rgba(143, 216, 255, .8);
+}
+@media (max-width: 720px) {
+  .dn-loading-arena { overflow-y: auto; align-content: flex-start; flex-wrap: wrap; }
+  .dn-loading-team-block { width: 8.5rem; }
+  .dn-loading-vs { font-size: 1.4rem; }
+}
+
+/* ---------- Étape 192 : salon d'Abondance : le salon à gauche, l'aperçu des équipes (portraits) à droite ---------- */
+.salon-layout { display: flex; gap: 1.5rem; align-items: flex-start; justify-content: center; width: 100%; max-width: 1480px; }
+.salon-layout > #salon { flex: 0 1 520px; }
+.team-preview { flex: 0 1 400px; max-width: 400px; padding: 1.5rem; }
+.team-preview[hidden] { display: none; }
+.team-preview h2 { margin: 0 0 .2rem; }
+.team-preview-hint { margin: 0 0 1rem; font-size: .85rem; }
+.team-preview-list { display: flex; flex-direction: column; gap: .75rem; }
+.team-card {
+  display: flex; gap: .85rem; align-items: stretch; padding: .6rem; border-radius: var(--r-md);
+  background: rgba(255, 255, 255, .05); border: 1px solid var(--glass-border);
+  animation: team-card-in .35s ease both;
+}
+.team-card.is-mine { border-color: color-mix(in srgb, var(--me) 60%, transparent); box-shadow: 0 0 16px color-mix(in srgb, var(--me) 18%, transparent); }
+@keyframes team-card-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.team-card-portrait {
+  flex: none; width: 5.6rem; height: 5.6rem; border-radius: 10px; overflow: hidden;
+  background: linear-gradient(160deg, #1d2236, #0c0f1c); border: 1px solid rgba(255, 255, 255, .15);
+}
+.team-card-portrait img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.team-card-portrait.is-missing { display: flex; align-items: center; justify-content: center; font-size: 2.2rem; font-weight: 800; color: var(--muted); }
+.team-card-body { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+.team-card-body strong { font-size: 1.02rem; letter-spacing: .06em; text-transform: uppercase; }
+.team-card.is-mine .team-card-body strong { color: var(--me); }
+.team-card-desc {
+  margin: 0; font-size: .78rem; line-height: 1.35; color: var(--muted);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.team-card-members { margin: .2rem 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: .25rem .7rem; font-size: .82rem; }
+.team-card-members li { display: flex; align-items: center; gap: .35rem; }
+.team-card-members i { width: .55rem; height: .55rem; border-radius: 50%; flex: none; }
+
+/* ---------- Étape 194 : panneau « Toi » : le portrait en grand de son Dieu-roi et sa fiche ---------- */
+.me-panel { flex: 0 1 440px; max-width: 440px; padding: 1.25rem 1.25rem 1.5rem; }
+.me-panel[hidden] { display: none; }
+.me-panel-kicker { margin: 0 0 .6rem; font-size: .72rem; letter-spacing: .22em; text-transform: uppercase; color: var(--me); font-weight: 700; }
+.me-panel-portrait {
+  display: block; width: 100%; aspect-ratio: 1 / 1; padding: 0; border-radius: 14px; overflow: hidden; cursor: zoom-in;
+  background: linear-gradient(160deg, #1d2236, #0c0f1c); border: 1px solid color-mix(in srgb, var(--me) 55%, transparent);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .45), 0 0 22px color-mix(in srgb, var(--me) 14%, transparent);
+  animation: team-card-in .45s ease both;
+}
+.me-panel .me-panel-portrait:hover:not(:disabled) { transform: none; filter: brightness(1.06); box-shadow: 0 14px 34px rgba(0, 0, 0, .45), 0 0 26px color-mix(in srgb, var(--me) 30%, transparent); }
+.me-panel-portrait:disabled { cursor: default; }
+.me-panel-portrait img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.me-panel-portrait.is-missing { display: flex; align-items: center; justify-content: center; font-size: 5rem; font-weight: 800; color: var(--muted); }
+.me-panel-head { margin: 1rem 0 .5rem; }
+.me-panel-head h2 { margin: 0; font-size: 1.6rem; letter-spacing: .1em; text-transform: uppercase; color: var(--me); }
+.me-panel-epithet { margin: .1rem 0 0; font-style: italic; color: var(--muted); }
+.me-panel-lead { margin: 0 0 .9rem; line-height: 1.5; }
+.me-panel-lead.is-pitch { white-space: pre-line; } /* (étape 460 : une ligne pour « Passif », une pour « Actif ») */
+.me-panel-surname { margin: .2rem 0 0; font-style: italic; font-weight: 600; color: color-mix(in srgb, var(--me) 55%, #fff); } /* (étape 459) */
+.me-panel-facts { margin: 0 0 1rem; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.me-panel-facts > div { padding: .45rem .55rem; border-radius: 10px; background: rgba(255, 255, 255, .05); border: 1px solid var(--glass-border); min-width: 0; }
+.me-panel-facts dt { font-size: .66rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.me-panel-facts dd { margin: .15rem 0 0; font-size: .84rem; line-height: 1.3; }
+.me-panel-story h3 { margin: .9rem 0 .2rem; font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; color: var(--me); }
+.me-panel-story p { margin: 0; font-size: .9rem; line-height: 1.55; color: rgba(255, 255, 255, .82); }
+/* le portrait en plein écran */
+.portrait-zoom {
+  position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem;
+  background: rgba(4, 6, 14, .88); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); cursor: zoom-out;
+  animation: team-card-in .25s ease both;
+}
+.portrait-zoom img { width: min(92vw, 88vh); height: auto; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0, .7); }
+.portrait-zoom p { margin: 0; letter-spacing: .14em; text-transform: uppercase; font-weight: 700; color: var(--me); }
+/* écran moyen : la fiche passe sous le salon et les équipes, portrait à gauche, texte à droite */
+@media (max-width: 1360px) {
+  .salon-layout { flex-wrap: wrap; max-width: 960px; }
+  .me-panel { order: 3; flex: 1 1 100%; max-width: none; display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); column-gap: 1.5rem; align-items: start; }
+  .me-panel-kicker { grid-column: 1 / -1; }
+  .me-panel-portrait { grid-row: 2 / span 5; }
+  .me-panel-head { margin-top: 0; }
+}
+@media (max-width: 900px) {
+  .salon-layout { flex-direction: column; align-items: center; }
+  .salon-layout > #salon, .team-preview, .me-panel { flex: none; width: 100%; max-width: 520px; }
+  .me-panel { display: block; }
+  .me-panel-head { margin-top: 1rem; }
+}
+
+/* ---------- Étape 197 : fenêtre de confirmation (quitter le salon, quitter / terminer la partie) ---------- */
+.confirm-backdrop {
+  position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 1rem;
+  background: rgba(4, 6, 14, .62); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+  animation: team-card-in .2s ease both;
+}
+.confirm-box { max-width: 420px; padding: 1.5rem; text-align: center; }
+.confirm-box h2 { margin: 0 0 .5rem; font-size: 1.25rem; }
+.confirm-box p { margin: 0 0 1.25rem; color: var(--muted); line-height: 1.45; }
+.confirm-actions { display: flex; gap: .6rem; justify-content: center; flex-wrap: wrap; }
+.confirm-actions button { min-width: 9rem; }
+button.confirm-danger { background: linear-gradient(135deg, #f0566b, #c4283c); }
+button.confirm-danger:hover:not(:disabled) { box-shadow: 0 10px 28px rgba(220, 50, 70, .45), inset 0 1px 0 rgba(255, 255, 255, .3); }
+
+/* Étape 251 : messages entre joueurs — au-dessus des panneaux du bas, à gauche (Entrée : écrire, Tab : aux alliés / à tous) */
+.dn-chat { position: absolute; left: 1rem; bottom: 16rem; z-index: 14; width: min(34rem, calc(100vw - 2rem)); display: flex; flex-direction: column; gap: .4rem; pointer-events: none; font-size: .88rem; }
+.dn-chat-log { display: flex; flex-direction: column; gap: .2rem; max-height: 11rem; overflow: hidden; }
+.dn-chat-line { align-self: flex-start; max-width: 100%; padding: .22rem .55rem; border-radius: 8px; background: rgba(14, 12, 20, .55); color: var(--text); line-height: 1.35; overflow-wrap: anywhere; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); transition: opacity .8s; }
+.dn-chat-line.is-old { opacity: 0; }
+.dn-chat-tag { margin-right: .35rem; font-weight: 800; font-size: .75rem; color: #8fe39a; }
+.dn-chat-tag.is-all { color: #ffd27a; }
+.dn-chat-name { margin-right: .35rem; font-weight: 700; }
+.dn-chat.is-open .dn-chat-log { max-height: 15rem; overflow-y: auto; pointer-events: auto; padding: .4rem; border-radius: 10px; background: rgba(14, 12, 20, .35); }
+.dn-chat.is-open .dn-chat-line.is-old { opacity: 1; }
+.dn-chat-log:empty { display: none; }
+.dn-chat-bar { display: flex; align-items: stretch; gap: .4rem; pointer-events: auto; padding: .35rem; border-radius: 12px; background: var(--glass-bg-dark); border: 1px solid var(--glass-border); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.dn-chat-bar[hidden] { display: none; }
+.dn-chat-scope { flex: none; margin: 0; padding: .35rem .7rem; border-radius: 8px; border: 1px solid rgba(143, 227, 154, .55); background: rgba(143, 227, 154, .14); color: #8fe39a; font: inherit; font-weight: 800; font-size: .8rem; cursor: pointer; white-space: nowrap; box-shadow: none; min-width: 0; }
+.dn-chat-scope.is-all { border-color: rgba(255, 210, 122, .6); background: rgba(255, 210, 122, .14); color: #ffd27a; }
+.dn-chat-input { flex: 1; min-width: 0; margin: 0; padding: .4rem .6rem; border-radius: 8px; border: 1px solid rgba(255, 255, 255, .16); background: rgba(0, 0, 0, .3); color: var(--text); font: inherit; outline: none; }
+.dn-chat-input:focus { border-color: rgba(255, 255, 255, .4); }
+
+/* Étape 253 : réglages du son — roue crantée en haut à droite de la partie, après « Quitter le salon » */
+.snd-settings { position: relative; display: flex; }
+.game-actions .snd-settings-btn { display: inline-flex; align-items: center; justify-content: center; padding: .45rem .6rem; }
+.snd-settings-btn svg { transition: transform .35s ease; }
+.snd-settings.is-open .snd-settings-btn { border-color: rgba(255, 255, 255, .55); }
+.snd-settings.is-open .snd-settings-btn svg { transform: rotate(60deg); }
+.snd-settings-panel {
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 60; width: 19.5rem; max-height: calc(100vh - 2rem); overflow-y: auto; box-sizing: border-box; /* (étape 303 : au centre de l'écran, au premier plan) */
+  display: flex; flex-direction: column; gap: .7rem; padding: .9rem 1rem 1rem; color: var(--text); font-size: .88rem;
+  background: var(--glass-bg-dark); border: 1px solid var(--glass-border); border-radius: var(--r-md);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-shadow);
+}
+.snd-settings-panel[hidden] { display: none; }
+.snd-settings-panel.is-below { transform: translateX(-50%); } /* (sous le panneau « Partie en pause » : top posé par sound-settings.js) */
+.snd-settings-section { margin: .2rem 0 -.2rem; font-size: .72rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); border-top: 1px solid var(--glass-border); padding-top: .6rem; }
+.snd-settings-title + .snd-settings-section { border-top: 0; padding-top: 0; }
+.snd-settings-check { display: flex; align-items: flex-start; gap: .6rem; margin: 0; cursor: pointer; }
+.snd-settings-check input { margin: .15rem 0 0; width: 1rem; height: 1rem; accent-color: #ffd27a; flex: none; cursor: pointer; }
+.snd-settings-check span { display: flex; flex-direction: column; gap: .1rem; }
+.snd-settings-check small { color: var(--muted); font-size: .76rem; }
+.snd-settings-title { margin: 0; font-size: .78rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .8; }
+.snd-settings-row { display: grid; grid-template-columns: 6.6rem 1fr 3rem; align-items: center; gap: .6rem; margin: 0; cursor: default; }
+.snd-settings-value { text-align: right; font-variant-numeric: tabular-nums; opacity: .85; }
+.snd-settings-row input[type="range"] {
+  --fill: 100%; -webkit-appearance: none; appearance: none; width: 100%; height: 4px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 2px;
+  cursor: pointer; outline: none; box-shadow: none; font: inherit;
+  background: linear-gradient(to right, var(--text) var(--fill), rgba(255, 255, 255, .22) var(--fill));
+}
+.snd-settings-row input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--text); border: none; box-shadow: 0 0 0 3px rgba(0, 0, 0, .25); }
+.snd-settings-row input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--text); border: none; }
+.snd-settings-row input[type="range"]:focus { border: 0; box-shadow: none; }
+.snd-settings-row input[type="range"]:focus-visible { box-shadow: 0 0 0 2px rgba(255, 255, 255, .35); }
+.snd-settings-note { margin: 0; font-size: .78rem; color: var(--muted); line-height: 1.35; }
+.snd-settings-reset { align-self: flex-start; margin: 0; width: auto; padding: .3rem .7rem; font-size: .8rem; border-radius: var(--r-pill); background: rgba(255, 255, 255, .08); border: 1px solid var(--glass-border); color: var(--text); cursor: pointer; }
+.snd-settings-reset:hover { background: rgba(255, 255, 255, .15); }
+
+/* Étape 258 : le cycle du temps — un voile coloré sur la scène (sous l'interface) et le titre de chaque nouvelle phase */
+.dn-cycle-veil { position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0; }
+.dn-cycle-veil.is-warm { background: linear-gradient(180deg, #ff9a3c 0%, #ff6a2a 55%, #c83a3a 100%); mix-blend-mode: soft-light; }
+.dn-cycle-veil.is-dark { background: #0a1030; mix-blend-mode: multiply; }
+.dn-storm-flash { position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at 50% 20%, #e2c4ff 0%, #9a5bff 45%, transparent 80%); mix-blend-mode: screen; } /* (étape 264 : lueurs de l orage, tonnerre du chaos) */
+.dn-cycle-banner {
+  position: absolute; left: 50%; top: 42%; z-index: 20; transform: translate(-50%, -50%); pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: .35rem; text-align: center; white-space: nowrap; opacity: 0;
+  color: #fff6e6; text-shadow: 0 3px 22px rgba(0, 0, 0, .85), 0 0 40px rgba(0, 0, 0, .5);
+}
+.dn-cycle-banner[hidden] { display: none; }
+.dn-cycle-banner.is-on { animation: dn-cycle-in 5s ease forwards; }
+.dn-cycle-num { font-family: var(--font-title); font-weight: 700; font-size: clamp(1rem, 2.2vw, 1.6rem); letter-spacing: .5em; text-transform: uppercase; opacity: .85; padding-left: .5em; }
+.dn-cycle-name { font-family: var(--font-title); font-weight: 800; font-size: clamp(2.8rem, 8vw, 6.5rem); letter-spacing: .14em; text-transform: uppercase; line-height: 1; padding-left: .14em; }
+.dn-cycle-banner[data-phase="abondance"] .dn-cycle-name { color: #fff1c9; }
+.dn-cycle-banner[data-phase="crepuscule"] .dn-cycle-name { color: #ffb36b; }
+.dn-cycle-banner[data-phase="obscurite"] .dn-cycle-name { color: #b9c8ff; }
+@keyframes dn-cycle-in {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.94); letter-spacing: .1em; }
+  14% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  62% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.03); }
+}
+
+/* Étape 259 : joueur déconnecté en pleine partie — compte à rebours, puis « Exclure » */
+.dn-dropped {
+  position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); z-index: 15; min-width: min(26rem, calc(100vw - 2rem)); box-sizing: border-box;
+  display: flex; flex-direction: column; align-items: center; gap: .6rem; padding: 1rem 1.4rem 1.1rem; text-align: center;
+  background: var(--glass-bg-dark); border: 1px solid rgba(255, 140, 120, .45); border-radius: var(--r-md); color: var(--text);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-shadow);
+}
+.dn-dropped[hidden] { display: none; }
+.dn-dropped > strong { font-size: 1.2rem; letter-spacing: .04em; color: #ffb3a6; }
+.dn-dropped small { color: var(--muted); font-size: .8rem; line-height: 1.4; max-width: 24rem; }
+.dn-dropped-list { display: flex; flex-direction: column; gap: .45rem; width: 100%; }
+.dn-dropped-row { display: flex; align-items: center; gap: .7rem; padding: .45rem .6rem; border-radius: 10px; background: rgba(0, 0, 0, .25); }
+.dn-dropped-name { font-weight: 800; }
+.dn-dropped-time { flex: 1; text-align: left; font-size: .85rem; opacity: .85; font-variant-numeric: tabular-nums; }
+.dn-dropped .dn-dropped-kick { margin: 0; width: auto; padding: .35rem .9rem; font-size: .85rem; }
+.dn-dropped .dn-dropped-kick:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Étape 260 : butin d'un centre détruit — le nom de chaque bénéficiaire, puis une case par ressource, qui apparaissent et montent */
+.dn-float.dn-loot { gap: .3rem; }
+.dn-loot-who { font-size: .82rem; font-weight: 800; letter-spacing: .03em; }
+.dn-loot-row { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem; max-width: 32rem; }
+.dn-loot-chip {
+  display: inline-flex; align-items: center; gap: .3rem; padding: .22rem .55rem .22rem .4rem; border-radius: 8px;
+  background: rgba(12, 10, 18, .78); border: 1px solid color-mix(in srgb, var(--c) 70%, transparent); color: var(--c);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .45), inset 0 0 12px color-mix(in srgb, var(--c) 18%, transparent);
+  font-size: .85rem; text-shadow: none; opacity: 0; animation: dn-loot-in .45s ease-out forwards;
+}
+.dn-loot-chip i { display: inline-flex; width: 1rem; height: 1rem; }
+.dn-loot-chip i svg { width: 100%; height: 100%; }
+.dn-loot-chip b { font-weight: 800; }
+@keyframes dn-loot-in { from { opacity: 0; transform: translateY(14px) scale(.9); } to { opacity: 1; transform: none; } }
+
+/* Étape 261 : accueil — chaque jeu dans un grand cadre 16:9, centré ; l'image le remplit, le nom et la description par-dessus ;
+   au survol, un grand bouton « Jouer » au milieu */
+.games-grid { justify-content: center; }
+/* Carte du jeu : l'image 16:9 à gauche (cliquable, « Jouer » au survol) et l'encadré d'infos à droite, dans le même bloc */
+.game-card.game-feature {
+  flex: 1 1 100%; max-width: 980px;
+  display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+}
+.game-card.game-feature:hover, .game-card.game-feature:focus-within { transform: none; }
+.game-feature-media { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; border-right: 1px solid var(--glass-border); }
+.game-hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .5s ease, filter .3s; }
+.game-feature-media:hover .game-hero-img, .game-feature-media:focus-visible .game-hero-img { transform: scale(1.04); filter: brightness(.7); }
+.game-hero-play {
+  position: absolute; left: 50%; top: 50%; z-index: 2; transform: translate(-50%, -50%) scale(.92); opacity: 0; pointer-events: none;
+  padding: .6rem 2.2rem .7rem; border-radius: var(--r-pill); font-family: var(--font-title); font-weight: 800; font-size: clamp(1.2rem, 3vw, 2rem);
+  letter-spacing: .16em; text-transform: uppercase; color: #fff;
+  background: linear-gradient(135deg, rgba(208, 70, 230, .92), rgba(120, 80, 255, .92)); border: 1px solid rgba(255, 255, 255, .45);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .55), 0 0 40px rgba(208, 70, 230, .45);
+  transition: opacity .22s ease, transform .22s ease;
+}
+.game-feature-media:hover .game-hero-play, .game-feature-media:focus-visible .game-hero-play { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+.game-feature-info { display: flex; flex-direction: column; gap: .8rem; padding: 1.5rem 1.5rem 1.3rem; }
+.game-feature-info h2 { margin: 0; font-family: var(--font-title); font-weight: 800; font-size: clamp(1.5rem, 3vw, 2.1rem); letter-spacing: .08em; text-transform: uppercase; }
+.game-feature-info h2 a { color: inherit; text-decoration: none; }
+.game-card .game-feature-summary { margin: 0; color: rgba(255, 255, 255, .85); font-size: .95rem; line-height: 1.5; }
+.game-feature-play { align-self: flex-start; margin-top: .2rem; }
+.game-card .game-credit {
+  margin: auto 0 0; padding-top: .8rem; border-top: 1px solid var(--glass-border);
+  font-size: .8rem; line-height: 1.45; color: var(--muted);
+}
+.game-credit a { color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+
+@media (max-width: 760px) {
+  .game-card.game-feature { grid-template-columns: 1fr; }
+  .game-feature-media { border-right: 0; border-bottom: 1px solid var(--glass-border); }
+  .game-feature-info { padding: 1.1rem 1rem 1rem; }
+}
+
+/* Étape 285 : la BOX DES ALLIANCES — à droite, sous mon profil : rencontres de messagers, demandes, alliances en cours et
+   minuteurs. Elle s'illumine quand une alliance est possible (contact, ou demande reçue). */
+.ally-box {
+  width: 100%; min-width: 9.5rem; max-width: 18rem; box-sizing: border-box; padding: .5rem .65rem .6rem; pointer-events: auto;
+  background: var(--glass-bg-dark); border: 1px solid var(--glass-border); border-radius: var(--r-md); box-shadow: var(--glass-shadow);
+  font-size: .82rem; transition: border-color .3s, box-shadow .3s;
+}
+.ally-box[hidden] { display: none; }
+/* Étape 402 : profil et alliances, la même largeur — celle du profil (la box des alliances ne compte pas dans le calcul : width 0 + min-width 100 %) */
+.game-profile-stack { display: flex; flex-direction: column; align-items: stretch; gap: .5rem; width: max-content; max-width: 18rem; pointer-events: none; }
+.game-profile-stack > * { pointer-events: auto; }
+.game-profile-stack > .game-players { max-width: none; }
+.game-profile-stack > .ally-box { width: 0; min-width: 100%; max-width: none; }
+.ally-box.is-lit { border-color: #ffd27a; animation: ally-glow 1.4s ease-in-out infinite; }
+@keyframes ally-glow { 0%, 100% { box-shadow: 0 0 0 1px rgba(255, 210, 122, .35), 0 0 14px rgba(255, 200, 97, .35); } 50% { box-shadow: 0 0 0 1px rgba(255, 210, 122, .8), 0 0 26px rgba(255, 200, 97, .75); } }
+.ally-box-title { margin: 0 0 .45rem; display: flex; align-items: center; justify-content: center; gap: .45rem; font-size: 1.08rem; font-weight: 800; letter-spacing: .04em; } /* (étape 302 : plus grand, centré) */
+.ally-box-title .ally-ico { width: 1.9rem; height: 1.9rem; margin: 0; vertical-align: 0; color: #ffd27a; filter: drop-shadow(0 0 4px rgba(255, 200, 97, .45)); }
+/* Étape 422 : la pastille « Messager 1/1 » sous le titre — un bouton : centre la caméra sur mon messager */
+.ally-msg {
+  display: flex; width: max-content; margin: 0 auto .45rem; padding: .22rem .75rem; border-radius: var(--r-pill, 999px); cursor: pointer;
+  font: inherit; font-size: .76rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text);
+  background: rgba(255, 255, 255, .1); border: 1px solid var(--glass-border);
+}
+.ally-msg:hover:not(:disabled) { filter: brightness(1.2); border-color: #ffd27a; }
+.ally-msg:disabled { cursor: default; color: var(--muted); background: rgba(255, 255, 255, .04); }
+/* Étape 449 : sous le portrait de mon profil — le bouton du Dieu-roi (Valérion : « Bouclier », bleu ; la recharge se remplit) */
+.game-me-side { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: .35rem; }
+.game-hero-btn {
+  position: relative; overflow: hidden; margin: 0; width: 100%; padding: .32rem .5rem; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: .78rem; font-weight: 800; letter-spacing: .02em; color: #fff;
+  background: #1f6fd1; border: 1px solid #7fc1ff; box-shadow: 0 0 10px rgba(70, 160, 255, .35);
+}
+.game-hero-btn:hover:not(:disabled) { filter: brightness(1.15); }
+.game-hero-btn:disabled { cursor: default; background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .2); color: rgba(255, 255, 255, .5); box-shadow: none; }
+.game-hero-btn.is-active:disabled { background: #174f93; border-color: #7fc1ff; color: #dff0ff; }
+.game-hero-btn-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, rgba(31, 111, 209, .45), rgba(74, 168, 255, .8)); pointer-events: none; transition: width .25s linear; }
+.game-hero-btn-label { position: relative; }
+/* Étape 462 : Atlasien — le bouton « Tourelle ancienne », jaune */
+.game-hero-btn.is-yellow { background: #c9951a; border-color: #ffe08a; color: #1d1400; box-shadow: 0 0 10px rgba(255, 200, 60, .35); }
+.game-hero-btn.is-invis { background: #5b2fc0; border-color: #c4a6ff; box-shadow: 0 0 12px rgba(150, 100, 255, .5); } /* (étape 480 : Akhenor) */
+.game-hero-btn.is-invis:disabled { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .2); color: rgba(255, 255, 255, .5); box-shadow: none; }
+.game-hero-btn.is-storm { background: #1d4fd6; border-color: #8fd8ff; box-shadow: 0 0 12px rgba(90, 180, 255, .55); } /* (étape 474 : Childéric) */
+.game-hero-btn.is-storm:disabled { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .2); color: rgba(255, 255, 255, .5); box-shadow: none; }
+.game-hero-btn.is-eye { background: linear-gradient(90deg, #5a1f9e, #1f6f86); border-color: #b99bff; box-shadow: 0 0 12px rgba(140, 90, 255, .55); } /* (étape 496 : Néoptis) */
+.game-hero-btn.is-eye:disabled { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .2); color: rgba(255, 255, 255, .5); box-shadow: none; }
+.game-hero-btn.is-eye.is-active:disabled { background: linear-gradient(90deg, #3b1470, #12485a); border-color: #b99bff; color: #efe6ff; box-shadow: 0 0 14px rgba(120, 220, 200, .5); }
+.game-hero-btn.is-eye .game-hero-btn-fill { background: linear-gradient(90deg, rgba(160, 90, 255, .55), rgba(60, 220, 170, .7)); }
+.game-hero-btn.is-fire { background: #d24a0c; border-color: #ffb36b; box-shadow: 0 0 12px rgba(255, 120, 40, .6); } /* (étape 489 : Kleomène) */
+.game-hero-btn.is-fire:disabled { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .2); color: rgba(255, 255, 255, .5); box-shadow: none; }
+.game-hero-btn.is-yellow:disabled { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .2); color: rgba(255, 255, 255, .5); box-shadow: none; }
+.ally-box-empty { margin: 0; color: var(--muted); font-size: .76rem; line-height: 1.35; }
+.ally-row { padding: .35rem .45rem; border-radius: 8px; border-left: 3px solid var(--player, #888); background: rgba(255, 255, 255, .05); }
+.ally-row + .ally-row { margin-top: .3rem; }
+.ally-row.is-request, .ally-row.is-contact { background: rgba(255, 210, 122, .12); }
+.ally-row-line { display: flex; align-items: center; gap: .5rem; }
+.ally-row-title { flex: 1; line-height: 1.3; }
+.ally-row-timer { flex: none; font-variant-numeric: tabular-nums; font-weight: 700; color: #ffd27a; }
+.ally-row.is-wait .ally-row-timer { color: var(--muted); }
+.ally-row-actions { display: flex; gap: .35rem; margin-top: .35rem; }
+.ally-btn {
+  flex: 1; margin: 0; width: auto; font: inherit; font-weight: 700; font-size: .78rem; padding: .3rem .5rem; border-radius: var(--r-pill); cursor: pointer;
+  border: 1px solid var(--glass-border); background: rgba(255, 255, 255, .1); color: var(--text);
+}
+.ally-btn:hover { filter: brightness(1.15); }
+.ally-btn.is-ask { background: #8a6a1f; border-color: #ffd27a; color: #fff; }
+.ally-btn.is-yes { background: #2f8f4e; border-color: #7fe0a0; color: #fff; }
+.ally-btn.is-no { background: #8f2f35; border-color: #f0a0a6; color: #fff; }
+/* Étape 313 : le butin d'une seconde de pillage, au-dessus du centre pillé — des icônes de ressources */
+.dn-float .dn-pill { display: inline-flex; align-items: center; gap: .1rem; margin: 0 .2rem; }
+.dn-float .dn-pill-ico { display: inline-flex; width: .95rem; height: .95rem; color: var(--res, #fff); filter: drop-shadow(0 0 3px var(--res, #fff)); font-style: normal; }
+.dn-float .dn-pill-ico svg { width: 100%; height: 100%; }

@@ -1,0 +1,21 @@
+# Envoie toutes les URL "virtuelles" vers index.php,
+# sauf les fichiers et dossiers réels (js, css, modèles .glb, textures...)
+
+Options -MultiViews -Indexes
+DirectoryIndex index.php index.html
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Fichiers et dossiers cachés (.git, .env, .htaccess...) : interdits
+    # (sauf .well-known, utilisé par Let's Encrypt)
+    RewriteRule (^|/)\.(?!well-known/) - [F,L]
+
+    # Un fichier ou dossier qui existe réellement est servi tel quel
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+
+    # Tout le reste passe par le routeur
+    RewriteRule ^ index.php [L]
+</IfModule>

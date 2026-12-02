@@ -1,0 +1,16 @@
+# Fins de ligne : LF dans le dépôt (le serveur est sous Linux) ; Git convertit à l'extraction selon la machine
+* text=auto
+
+# Fichiers binaires : jamais convertis
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.mp3 binary
+*.ogg binary
+*.wav binary
+*.glb binary
+*.woff binary
+*.woff2 binary

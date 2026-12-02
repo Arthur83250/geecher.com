@@ -1,0 +1,1070 @@
+// Armée : quelques petits bonshommes ultra simplifiés autour d'une grande bannière, de la taille d'une zone de node.
+// Low poly, AUCUNE texture : tout est à la couleur du joueur (deux tons : bonshommes + drapeau, mât plus sombre).
+// Formes communes à toutes les armées (construites une seule fois) ; seules les matières changent d'un joueur à l'autre.
+// Survol / clic : collider en boîte carrée qui recouvre toute l'armée (pas la forme 3D).
+
+import * as THREE from 'three';
+import { glowMaterial, restoreGlow } from './player-glow.js';
+import { meshHitDistance } from './pick-mesh.js';
+import { WARRIOR, GUNNER, SABOTEUR, WORKER, TURRET, TURRET_BALL_R, TURRET_HEAD_Y, TURRET_MUZZLES } from './army-models.js';
+import { setHighlighted } from './highlight.js';
+import { ZONE_RADIUS, armyPosAt, ARMY_FORMATION, armySlots } from './zones.js';
+import { makeBlob, blobParts } from './building-blobs.js';
+let ghostBlobMat = null; // (étape 484 : l'ombre au sol, plus légère, d'une unité invisible)
+/**
+ * Étape 485 (étape 486 : sur ses PROPRES matériaux — la marche des soldats continue) : le FANTÔME des unités invisibles
+ * (Akhenor) — tout l'asset en violet translucide (opacité 0,5) ; sélectionnée, ses bords s'illuminent à la couleur du joueur
+ * (effet de Fresnel : une surbrillance autour de l'asset). Le shader d'origine (la marche, le brouillard) est gardé : on l'enchaîne.
+ */
+const GHOST_COLOR = new THREE.Color('#8a5cff'), GHOST_EMI = new THREE.Color('#2c1468');
+function ghostify(m) {
+  if (m.userData.ghost0) return;
+  const g = m.userData.ghost0 = { color: m.color?.clone(), emissive: m.emissive?.clone(), opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite,
+    obc: m.onBeforeCompile, key: m.customProgramCacheKey, rim: { value: new THREE.Color() }, rimK: { value: 0 } };
+  m.onBeforeCompile = function (sh, r) {
+    g.obc?.call(this, sh, r);
+    sh.uniforms.uGhostRim = g.rim; sh.uniforms.uGhostRimK = g.rimK;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uGhostRim;\nuniform float uGhostRimK;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (uGhostRimK > 0.0) { float gf = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.2); totalEmissiveRadiance += uGhostRim * (0.35 + 2.4 * gf) * uGhostRimK; diffuseColor.a = max(diffuseColor.a, 0.5 + 0.45 * gf * uGhostRimK); }');
+  };
+  m.customProgramCacheKey = function () { return `${g.key?.call(this) ?? ''}|ghost`; };
+  m.transparent = true; m.depthWrite = false; m.opacity = 0.5;
+  m.needsUpdate = true;
+}
+function unghost(m) {
+  const g = m.userData.ghost0;
+  if (!g) return;
+  if (g.color) m.color.copy(g.color);
+  if (g.emissive) m.emissive.copy(g.emissive);
+  Object.assign(m, { opacity: g.opacity, transparent: g.transparent, depthWrite: g.depthWrite, onBeforeCompile: g.obc, customProgramCacheKey: g.key });
+  delete m.userData.ghost0;
+  m.needsUpdate = true;
+  restoreGlow(m);
+}
+import { ANCIENT_MODEL, ANCIENT_WHEELS, ANCIENT_MUZZLES } from './ancient-turret-model.js'; // (étape 462 : la tourelle ancienne d'Atlasien)
+
+export const ARMY_HEIGHT = 9.5; // hauteur de la bannière (étiquette de survol)
+// Étape 136 : la jauge de vie est peinte dans l'espace vide de la bannière (infanterie, tireurs, saboteurs), à plat face à
+// la caméra, du vert (pleine) au rouge. Fond sombre + remplissage aligné à gauche.
+const HP_BAR = { w: 2.4, h: 0.46, y: ARMY_HEIGHT - 0.55 - 0.1 - 3.9 / 2, z: 0.37 }; // (étape 137 : au milieu de la partie rectangulaire du tissu)
+let hpBarGeo = null;
+function hpBarGeometries() {
+  hpBarGeo ??= {
+    back: new THREE.PlaneGeometry(HP_BAR.w, HP_BAR.h),
+    fill: new THREE.PlaneGeometry(HP_BAR.w - 0.14, HP_BAR.h - 0.14).translate((HP_BAR.w - 0.14) / 2, 0, 0.005),
+  };
+  return hpBarGeo;
+}
+const POP_S = 0.6;
+const _box = new THREE.Box3();
+const _hit = new THREE.Vector3();
+const _v = new THREE.Vector3();
+const _axis = new THREE.Vector3();
+const _qRoll = new THREE.Quaternion();
+const _m4 = new THREE.Matrix4(), _m4b = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
+const easeOutBack = (t) => 1 + 2.70158 * Math.pow(t - 1, 3) + 1.70158 * Math.pow(t - 1, 2);
+
+function merge(parts) {
+  const pos = [], nor = [], walk = [];
+  const withWalk = parts.some((g) => g.attributes.aWalk);
+  for (const g of parts) {
+    const flat = g.index ? g.toNonIndexed() : g;
+    flat.computeVertexNormals(); // faces plates : aspect facetté
+    for (const v of flat.attributes.position.array) pos.push(v);
+    for (const v of flat.attributes.normal.array) nor.push(v);
+    if (withWalk) { const w = flat.attributes.aWalk?.array; const n = flat.attributes.position.count * 4; for (let i = 0; i < n; i++) walk.push(w ? w[i] : 0); }
+    if (flat !== g) flat.dispose();
+    g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  if (withWalk) out.setAttribute('aWalk', new THREE.Float32BufferAttribute(walk, 4)); // (étape 255 : la marche des soldats)
+  return out;
+}
+
+/**
+ * Étape 255 : la marche des soldats (guerriers, canonniers, saboteurs) — dans le shader : chaque sommet porte aWalk = (hauteur
+ * de la hanche, z de la hanche, jambe : -1 gauche / 1 droite / 2 le reste du corps / 0 immobile, décalage de pas du soldat). Les
+ * jambes pivotent autour de la hanche, en alternance ; le corps monte et descend un peu à chaque pas. uGait : avancement du pas
+ * (radians) ; uWalk : 0 à l'arrêt, 1 en marche (fondu entre les deux).
+ */
+const LEG_SWING = 0.5; // rad : amplitude des jambes
+function addWalk(material) {
+  const u = { uGait: { value: 0 }, uWalk: { value: 0 } };
+  material.userData.walk = u;
+  material.customProgramCacheKey = () => 'army-walk';
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aWalk;\nuniform float uGait;\nuniform float uWalk;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        if (aWalk.z != 0.0 && uWalk > 0.0) {
+          float ph = uGait + aWalk.w;
+          if (aWalk.z < 1.5) {
+            float a = sin(ph) * ${LEG_SWING.toFixed(2)} * aWalk.z * uWalk;
+            float dy = transformed.y - aWalk.x, dz = transformed.z - aWalk.y;
+            float c = cos(a), s = sin(a);
+            transformed.y = aWalk.x + dy * c - dz * s;
+            transformed.z = aWalk.y + dy * s + dz * c;
+          }
+          transformed.y += uWalk * 0.06 * abs(cos(ph));
+        }`);
+  };
+}
+
+let shared = null; // « type:palier » -> { men, flag, pole, gear }
+
+// (Étape 268 : les ouvriers d'avant, faits à la main, sont remplacés par ouvrier.glb — WORKER, army-models.js)
+// Étape 133 : l'asset grandit avec l'armée, un palier tous les 20 soldats (infanterie, tireurs, saboteurs). Bonshommes
+// visibles par palier : [rang intérieur, rang extérieur] -> 3, 5, 8, 10, puis les 13 de l'asset complet (80 soldats et plus).
+// Étape 240 : formation CARRÉE par palier de 20 soldats — 2×2, 4×4, 6×6, 8×8 puis 10×10 (4, 16, 36, 64, 100 bonshommes) ;
+// les grands carrés sont un peu plus petits (TIER_SCALE), pour que l'armée ne déborde pas trop.
+// Étape 425 : un palier tous les 10 soldats, de 4 à 24 bonshommes en rangs — ARMY_FORMATION.rows, partagé avec le serveur.
+const TIER_SCALE = ARMY_FORMATION.scale; // (étape 255 : partagés avec le serveur — l'encombrement des armées)
+const TIER_RINGS = ARMY_FORMATION.rows.map((rows) => [rows.reduce((s, n) => s + n, 0), 0]); // (compatibilité : le nombre de bonshommes de chaque palier)
+/** L'armée a-t-elle une bannière (et donc sa jauge de vie dedans) ? (infanterie, tireurs, saboteurs) */
+const BLOB_K = 1.35; // (étape 417 : l'ombre diffuse d'une armée — un peu plus large que sa formation)
+export const hasBanner = (kind = 'infantry') => kind === 'infantry' || kind === 'archer' || kind === 'saboteur';
+export const menTier = (men = 0) => Math.max(0, Math.min(TIER_RINGS.length - 1, Math.floor(men / ARMY_FORMATION.per))); // (étape 425 : tous les 10 soldats)
+const tiered = (kind) => kind === 'infantry' || kind === 'archer' || kind === 'saboteur';
+/** Étape 268 : ceux qui marchent en formation (les soldats, et les ouvriers — sans bannière ni jauge). */
+const walkers = (kind) => tiered(kind) || kind === 'workers';
+/**
+ * Étape 213 : rayon (m) réellement occupé par une armée — ses bonshommes (un ou deux rangs selon son effectif), la bannière —
+ * pour le cercle de sélection et la boîte de sélection : une petite armée a un petit cercle.
+ */
+export function armyFootprint(kind = 'infantry', men = 0) {
+  if (kind === 'troll') return 5.25; // (étape 249 : géant ×1,25)
+  if (kind === 'mine') return 1.1; // (étape 245 : deux fois plus petite)
+  if (kind === 'messenger') return 1.6; // (étape 285 : le cavalier)
+  if (kind === 'turret') return 2.6; // (étape 249)
+  if (kind === 'ancient') return 3.6; // (étape 462 : la tourelle ancienne)
+  const tier = walkers(kind) ? menTier(men) : TIER_RINGS.length - 1; // (étape 268 : les ouvriers aussi, selon leur nombre)
+  const k = kind === 'saboteur' ? ARMY_FORMATION.sabK : 1;
+  const pts = formationSlots(tier, k);
+  return Math.max(1.6, ...pts.map(([x, z]) => Math.hypot(x, z))) + 0.6 * k * TIER_SCALE[tier]; // (le soldat le plus éloigné du centre, et sa carrure)
+}
+/**
+ * Étape 240 : places des soldats d'un palier — un carré de n × n (n pair : la bannière passe au milieu, entre deux colonnes et
+ * deux rangs), centré sur l'armée, le premier rang devant (+z).
+ */
+function formationSlots(tier, k = 1) {
+  return armySlots(tier, k); // (étape 414 : une grille colonnes × rangs, zones.js)
+}
+function sharedGeometries(kind = 'infantry', tier = TIER_RINGS.length - 1) {
+  shared ??= {};
+  const key = walkers(kind) ? `${kind}:${tier}` : kind;
+  if (shared[key]) return shared[key];
+  if (kind === 'ancient') return (shared[key] = {}); // (étape 462 : son propre asset — makeAncient)
+  if (kind === 'troll') return (shared[key] = trollGeometries());
+  if (kind === 'mine') return (shared[key] = mineGeometries());
+  if (kind === 'messenger') return (shared[key] = messengerGeometries()); // (étape 285)
+  const archer = kind === 'archer';
+  const sab = kind === 'saboteur'; // saboteurs : des bonshommes plus petits, chacun avec un sac à dos
+  // Bonshommes : un corps (tronc de cône) et une tête (icosaèdre), en deux rangs autour de la bannière.
+  // Étape 112 — infanterie : chaque soldat a un casque et une épée ; tireurs : un sac à dos et un fusil (plus d'arcs).
+  const infantry = kind === 'infantry';
+  // Étape 220 : les soldats d'après les illustrations, très simplifiés. Tons : armure de bronze (« men »), tissu rouge à la
+  // couleur du joueur (« flag » : jupe, cimier, écharpe), cuir sombre (« pole »), acier (« gear »), peau (« skin »).
+  //   Guerrier : casque à cimier, cuirasse, jupe, bouclier rond et hache. Canonnier : même carrure, casque rond sans cimier, le
+  //   bras-fusil tendu devant lui. Saboteur : petit et fin, écharpe rouge, sac à dos et bouteille de vapeur de bronze.
+  const men = [], wear = [], bows = [], gear = [], skin = [];
+  // Étape 225 : en rangs alignés (4 de front, de l'avant vers l'arrière), tous tournés vers l'avant (+z) : l'armée entière se
+  // tourne ensuite vers là où elle marche ou vers ce qu'elle attaque. La bannière reste au centre, entre deux colonnes.
+  const tierNow = walkers(kind) ? tier : TIER_RINGS.length - 1;
+  const workers = kind === 'workers'; // (étape 268 : l'ouvrier d'après ouvrier.glb, en formation comme les soldats, sans bannière)
+  let slot = 0;
+  const ring = () => {
+    for (const [x, z] of formationSlots(tierNow, sab ? ARMY_FORMATION.sabK : 1)) {
+      { // étape 241 : les modèles 3D fournis (army-models.js), un par soldat — ~350 triangles chacun, même dans les carrés de 100
+        const into = { men, flag: wear, pole: bows, gear, skin };
+        const model = workers ? WORKER : infantry ? WARRIOR : archer ? GUNNER : SABOTEUR, sc = TIER_SCALE[tierNow];
+        const phase = (slot++ * 2.39996) % (Math.PI * 2) * 0.35; // (étape 255 : chacun son pas, à peu près au même rythme)
+        for (const key of ['skin', 'flag']) {
+          const arr = model[key], side = model.walk[key], n = arr.length / 3, w = new Float32Array(n * 4);
+          for (let i = 0; i < n; i++) { w[i * 4] = model.hip * sc; w[i * 4 + 1] = z; w[i * 4 + 2] = side[i] || 2; w[i * 4 + 3] = phase; }
+          into[key].push(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(arr.slice(), 3)).setAttribute('aWalk', new THREE.BufferAttribute(w, 4)).scale(sc, sc, sc).translate(x, 0, z)); // (ils regardent déjà vers +z)
+        }
+      }
+    }
+  };
+  if (kind !== 'turret') { // (la tourelle mécanique : 4 obusiers autour de la bannière, à part)
+    ring();
+  }
+  if (workers) return (shared[key] = { flag: merge(wear), skin: merge(skin) }); // (étape 268 : pas de bannière)
+  // Bannière (forme de l'étendard de référence) : une longue pièce de tissu suspendue à une barre horizontale, terminée
+  // en pointe vers le bas, face à la caméra (plan XY). Mât vertical au centre de l'armée.
+  const W = 3.0, H = 3.9, TIP = 1.4, TOP = ARMY_HEIGHT - 0.55;
+  const cloth = new THREE.Shape()
+    .moveTo(-W / 2, 0).lineTo(W / 2, 0).lineTo(W / 2, -H).lineTo(0, -H - TIP).lineTo(-W / 2, -H).closePath();
+  const flagGeo = new THREE.ExtrudeGeometry(cloth, {
+    depth: 0.1, steps: 1, curveSegments: 1, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 1,
+  }).translate(0, TOP - 0.1, 0.2);
+  const flag = [flagGeo];
+  // Mât, barre de suspension avec ses deux pointes, pointe du mât et socle
+  const bar = W + 0.9;
+  const pole = [
+    new THREE.CylinderGeometry(0.11, 0.14, ARMY_HEIGHT, 6).translate(0, ARMY_HEIGHT / 2, 0),
+    new THREE.CylinderGeometry(0.08, 0.08, bar, 6).rotateZ(Math.PI / 2).translate(0, TOP, 0.25),
+    new THREE.ConeGeometry(0.18, 0.5, 4).rotateZ(-Math.PI / 2).translate(bar / 2 + 0.2, TOP, 0.25),
+    new THREE.ConeGeometry(0.18, 0.5, 4).rotateZ(Math.PI / 2).translate(-bar / 2 - 0.2, TOP, 0.25),
+    new THREE.ConeGeometry(0.22, 0.6, 5).translate(0, ARMY_HEIGHT + 0.3, 0),
+    new THREE.CylinderGeometry(0.22, 0.28, 0.2, 8).translate(0, 0.1, 0), // (étape 240 : socle réduit — de la place pour les soldats)
+  ];
+  const bannerFlag = merge(flag);
+  bannerFlag.setAttribute('aWalk', new THREE.Float32BufferAttribute(new Float32Array(bannerFlag.attributes.position.count * 4), 4)); // (la bannière ne marche pas : même matériau que les soldats)
+  shared[key] = { men: merge(men), flag: merge(wear), pole: merge(bows), gear: merge(gear), skin: merge(skin), bannerFlag, bannerPole: merge(pole) }; // (étape 225 : la bannière à part — elle ne tourne pas avec l'armée)
+  return shared[key];
+}
+
+/**
+ * Étape 234 : la mine d'exploration — une petite araignée mécanique, et ses huit pattes à part (pivot à la hanche) : elles
+ * s'agitent quand elle court. Étape 245 : deux fois plus petite, le corps réduit à une sphère de bronze et deux petites sphères
+ * pour les yeux. Étape 246 : la sphère à la couleur du joueur. Tons : corps (« flag »), yeux (« pole »), pattes (« gear »).
+ */
+const MINE_K = 0.75;
+function mineGeometries() {
+  const R0 = 0.9 * MINE_K, by = R0 * 0.75, r = R0 * 0.62;
+  const body = [new THREE.IcosahedronGeometry(r, 2).translate(0, by + r * 0.35, 0)];
+  const eyes = [-1, 1].map((sx) => new THREE.SphereGeometry(r * 0.12, 6, 4).translate(sx * r * 0.36, by + r * 0.55, r * 0.86));
+  const legs = [];
+  for (let k = 0; k < 8; k++) {
+    const side = k < 4 ? 1 : -1, i = k % 4, a = (side > 0 ? 0 : Math.PI) + (i - 1.5) * 0.5 * side;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const hip = new THREE.Vector3(ca * R0 * 0.55, by - 0.1, sa * R0 * 0.55);
+    const knee = new THREE.Vector3(ca * R0 * 1.05, by + 0.3 * MINE_K, sa * R0 * 1.05).sub(hip);
+    const foot = new THREE.Vector3(ca * R0 * 1.45, 0.02, sa * R0 * 1.45).sub(hip);
+    const parts = [];
+    for (const [p, q] of [[new THREE.Vector3(), knee], [knee, foot]]) {
+      const d = new THREE.Vector3().subVectors(q, p);
+      const g = new THREE.CylinderGeometry(0.045 * MINE_K, 0.06 * MINE_K, d.length(), 4).translate(0, d.length() / 2, 0);
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()));
+      parts.push(g.translate(p.x, p.y, p.z));
+    }
+    parts.push(new THREE.SphereGeometry(0.07 * MINE_K, 4, 3).translate(knee.x, knee.y, knee.z));
+    legs.push({ hip: [hip.x, hip.y, hip.z], gear: merge(parts), men: merge([new THREE.BoxGeometry(0.01, 0.01, 0.01)]), phase: (k % 2) * Math.PI + (k < 4 ? 0 : Math.PI / 2) });
+  }
+  return { flag: merge(body), pole: merge(eyes), legs }; // (étape 246 : le corps à la couleur du joueur)
+}
+
+/**
+ * Étape 285 : le MESSAGER — un cavalier low-poly, face à +z. Le cheval est marron (« gear »), le cavalier a la teinte du corps
+ * des soldats (« skin »), la selle, la crinière, la queue et la hampe sont en cuir sombre (« pole »), la bannière à la couleur
+ * du joueur (« flag ») flotte derrière lui. Les quatre jambes du cheval sont à part (pivot à l'épaule et à la hanche) : il galope
+ * quand il avance (sabots : « men »).
+ */
+const MSG_HIP_Y = 1.15;
+function messengerGeometries() {
+  const tilt = (g, ax, ang) => g.applyQuaternion(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...ax), ang));
+  // le cheval : un tonneau à six pans, le poitrail et la croupe, l'encolure, la tête, les oreilles
+  const horse = [
+    tilt(new THREE.CylinderGeometry(0.42, 0.4, 1.55, 6), [1, 0, 0], Math.PI / 2).translate(0, 1.42, 0),
+    new THREE.IcosahedronGeometry(0.44, 0).translate(0, 1.45, 0.78),
+    new THREE.IcosahedronGeometry(0.46, 0).translate(0, 1.43, -0.76),
+    tilt(new THREE.CylinderGeometry(0.19, 0.3, 0.95, 5), [1, 0, 0], 0.62).translate(0, 1.92, 1.08),
+    tilt(new THREE.BoxGeometry(0.28, 0.3, 0.68), [1, 0, 0], 0.55).translate(0, 2.3, 1.48),
+    ...[-1, 1].map((sx) => new THREE.ConeGeometry(0.06, 0.2, 4).translate(sx * 0.09, 2.6, 1.3)),
+  ];
+  // le cuir sombre : la crinière, la queue, la selle, les rênes, la hampe de la bannière
+  const tack = [
+    tilt(new THREE.BoxGeometry(0.08, 0.16, 0.85), [1, 0, 0], 0.62).translate(0, 2.08, 1.0),
+    tilt(new THREE.ConeGeometry(0.13, 0.85, 5), [1, 0, 0], -2.55).translate(0, 1.28, -1.28),
+    new THREE.BoxGeometry(0.62, 0.12, 0.62).translate(0, 1.86, -0.05),
+    ...[-1, 1].map((sx) => new THREE.BoxGeometry(0.03, 0.03, 0.8).translate(sx * 0.14, 2.2, 0.85)),
+    new THREE.CylinderGeometry(0.035, 0.035, 2.75, 5).translate(-0.2, 3.05, -0.32),
+    new THREE.SphereGeometry(0.07, 5, 4).translate(-0.2, 4.45, -0.32),
+  ];
+  // le cavalier : le buste un peu penché en avant, la tête, les bras tendus vers les rênes, les jambes de part et d'autre
+  const rider = [
+    tilt(new THREE.BoxGeometry(0.44, 0.62, 0.28), [1, 0, 0], 0.15).translate(0, 2.25, -0.02),
+    new THREE.IcosahedronGeometry(0.17, 1).translate(0, 2.74, 0.04),
+    ...[-1, 1].map((sx) => tilt(new THREE.BoxGeometry(0.1, 0.1, 0.5), [1, 0, 0], 0.5).translate(sx * 0.25, 2.25, 0.25)),
+    ...[-1, 1].map((sx) => new THREE.BoxGeometry(0.15, 0.15, 0.5).translate(sx * 0.3, 1.95, 0.12)),
+    ...[-1, 1].map((sx) => new THREE.BoxGeometry(0.13, 0.5, 0.13).translate(sx * 0.36, 1.66, 0.3)),
+  ];
+  // la bannière, accrochée à la hampe, qui flotte derrière lui (visible des deux côtés), avec une pointe en bas
+  const flag = new THREE.BoxGeometry(0.05, 0.9, 1.2).translate(-0.2, 3.95, -0.32 - 0.62);
+  const tip = new THREE.BoxGeometry(0.05, 0.36, 0.36).applyQuaternion(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 4)).translate(-0.2, 3.5, -0.32 - 0.62);
+  // les jambes (pivot à l'épaule et à la hanche), et leurs sabots
+  const legs = [[-1, 1, 0], [1, 1, Math.PI], [-1, -1, Math.PI * 0.6], [1, -1, Math.PI * 1.6]].map(([sx, sz, phase]) => ({
+    hip: [sx * 0.24, MSG_HIP_Y, sz * 0.74],
+    gear: merge([new THREE.CylinderGeometry(0.11, 0.075, 1.05, 5).translate(0, -0.55, 0)]),
+    men: merge([new THREE.BoxGeometry(0.17, 0.12, 0.19).translate(0, -1.09, 0.02)]),
+    phase,
+  }));
+  return { gear: merge(horse), pole: merge(tack), skin: merge(rider), flag: merge([flag, tip]), legs };
+}
+
+/**
+ * Géant irradié : un géant géant (environ deux fois une armée), voûté, face à la caméra au repos (il se tourne vers là où il marche). Trois tons comme les armées :
+ * le corps (« men »), le pagne et les cornes (« flag »), les yeux et les lueurs (« pole ») — étape 248 : sans griffes.
+ */
+function trollGeometries() {
+  // Étape 220 : d'après l'illustration — voûté, la tête enfoncée dans les épaules, les oreilles pointues ; les bras de tailles
+  // différentes (le gauche bien plus long et plus gros) ; un pagne à la couleur du joueur, des brassards de bronze, les yeux
+  // verts luisants et des coulures vertes. Tons : peau (« men »), pagne (« flag »), lueurs vertes (« pole »), bronze (« gear »).
+  const body = [], cloth = [], glow = [], bronze = [];
+  const legs = []; // (étape 222 : à part, pivot à la hanche, pour qu'il marche)
+  for (const sx of [-1, 1]) {
+    const hx = sx * 1.25, hy = 2.7;
+    legs.push({ hip: [hx, hy, 0], men: merge([
+      new THREE.CylinderGeometry(0.85, 1.0, 2.6, 7).translate(0, 1.3 - hy, 0),                                   // jambe trapue
+      new THREE.BoxGeometry(1.5, 0.55, 2.0).translate(sx * 0.05, 0.27 - hy, 0.4),                                // pied
+    ]), gear: merge([new THREE.CylinderGeometry(0.95, 0.95, 0.5, 7).translate(0, 1.9 - hy, 0)]) });              // genouillère
+    body.push(new THREE.ConeGeometry(0.35, 1.1, 4).rotateZ(-sx * 1.3).translate(sx * 1.55, 8.1, 0.9));            // oreilles pointues
+    glow.push(new THREE.BoxGeometry(0.36, 0.18, 0.12).translate(sx * 0.42, 8.05, 2.35));                         // yeux verts, plissés
+  }
+  // Bras gauche : long et énorme, il traîne presque au sol ; bras droit : plus court et plus fin
+  body.push(new THREE.IcosahedronGeometry(1.25, 0).translate(-3.0, 6.6, 0.3));                                    // épaule
+  body.push(new THREE.CylinderGeometry(0.95, 0.8, 3.0, 7).rotateZ(-0.25).translate(-3.5, 4.9, 0.5));
+  body.push(new THREE.CylinderGeometry(0.85, 1.0, 2.6, 7).rotateZ(-0.05).translate(-3.85, 2.4, 0.8));
+  bronze.push(new THREE.CylinderGeometry(1.05, 1.05, 0.7, 7).translate(-3.85, 2.6, 0.8));                        // brassard
+  body.push(new THREE.IcosahedronGeometry(1.1, 0).translate(-3.9, 0.9, 1.0));                                     // poing
+  body.push(new THREE.IcosahedronGeometry(0.85, 0).translate(2.7, 6.5, 0.3));
+  body.push(new THREE.CylinderGeometry(0.6, 0.5, 2.4, 7).rotateZ(0.3).translate(3.15, 5.0, 0.6));
+  body.push(new THREE.CylinderGeometry(0.52, 0.62, 2.0, 7).rotateZ(0.08).translate(3.4, 3.1, 0.9));
+  bronze.push(new THREE.CylinderGeometry(0.68, 0.68, 0.5, 7).translate(3.4, 3.3, 0.9));
+  body.push(new THREE.IcosahedronGeometry(0.72, 0).translate(3.45, 1.9, 1.1));
+  cloth.push(new THREE.CylinderGeometry(2.1, 2.3, 1.6, 8).translate(0, 3.0, 0));                                // pagne
+  bronze.push(new THREE.CylinderGeometry(2.15, 2.15, 0.3, 8).translate(0, 3.75, 0));                             // ceinture de bronze
+  body.push(new THREE.IcosahedronGeometry(2.7, 1).scale(1.15, 0.95, 0.9).translate(0, 5.6, 0.2));                // torse voûté, ventre
+  body.push(new THREE.IcosahedronGeometry(1.15, 0).scale(1.05, 0.95, 1.05).translate(0, 7.9, 1.3));              // tête, basse
+  glow.push(new THREE.BoxGeometry(0.9, 0.16, 0.2).translate(0, 7.4, 2.35));                                        // bouche (dents cassées)
+  for (const [x, y, z, h] of [[0.6, 7.2, 2.3, 0.6], [-0.5, 7.3, 2.3, 0.45], [1.2, 5.0, 2.6, 0.9], [-1.4, 4.6, 2.4, 0.7], [-3.9, 3.6, 1.7, 0.8], [3.5, 4.2, 1.4, 0.6], [0.2, 6.3, 2.75, 0.8]]) {
+    glow.push(new THREE.ConeGeometry(0.11, h, 4).rotateX(Math.PI).translate(x, y, z));                            // coulures vertes
+  }
+  const puddles = [];
+  for (const [x, z, r] of [[-3.3, 1.8, 0.7], [1.6, 2.4, 0.5], [3.0, 1.6, 0.4]]) puddles.push(new THREE.CircleGeometry(r, 7).rotateX(-Math.PI / 2).translate(x, 0.06, z)); // flaques
+  // Étape 249 : le géant 25 % plus grand (tout l'asset, jambes et pivots des hanches compris)
+  const sc = (g) => g.scale(TROLL_K, TROLL_K, TROLL_K);
+  for (const l of legs) { l.hip = l.hip.map((v) => v * TROLL_K); sc(l.men); sc(l.gear); }
+  return { men: sc(merge(body)), flag: sc(merge(cloth)), pole: sc(merge(glow)), gear: sc(merge(bronze)), puddle: sc(merge(puddles)), legs };
+}
+const TROLL_K = 1.25;
+
+// ---------- Tourelle mécanique (étape 245 : d'après tourelle.glb, à l'échelle du guerrier) ----------
+// Une sphère de bronze qui roule (deux pastilles à la couleur du joueur), une couronne fixe à la couleur du joueur, puis la
+// tête qui pivote : une caisse de bronze, deux canons et un dôme à la couleur du joueur. Tons : bronze (« men »), joueur (« flag »).
+const BALL_R = TURRET_BALL_R;
+const TURRET_SCALE = 1.3; // (étape 249 : ~7,6 m de haut — 0,75 × l'étape 248)
+let turretShared = null;
+const geoOf = (arr) => { const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(arr, 3)); g.computeVertexNormals(); return g; };
+function turretGeometries() {
+  turretShared ??= Object.fromEntries(Object.entries(TURRET).map(([part, o]) => [part, Object.fromEntries(Object.entries(o).map(([k, arr]) => [k, geoOf(arr)]))]));
+  return turretShared;
+}
+const HEAD_Y = TURRET_HEAD_Y;            // hauteur du pivot de la tête
+const MUZZLES = TURRET_MUZZLES;          // bouches des canons (repère de la tête)
+/** Une tourelle mécanique : { root, ball, head, muzzles } (la sphère roule, la tête pivote). */
+function makeTurret(materials) {
+  const p = turretGeometries();
+  const root = new THREE.Group();
+  const ball = new THREE.Group();
+  ball.position.y = BALL_R;
+  ball.add(new THREE.Mesh(p.ball.men, materials.men));
+  const head = new THREE.Group();
+  head.position.y = HEAD_Y;
+  head.rotation.y = 0.8; // au repos : de trois quarts (plus lisible)
+  head.add(new THREE.Mesh(p.head.men, materials.men), new THREE.Mesh(p.head.flag, materials.flag));
+  const muzzles = MUZZLES.map(([x, y, z]) => { const o = new THREE.Object3D(); o.position.set(x, y, z); head.add(o); return o; });
+  root.add(ball, new THREE.Mesh(p.frame.flag, materials.flag), head);
+  root.scale.setScalar(TURRET_SCALE);
+  return { root, ball, head, muzzles };
+}
+
+/**
+ * Étape 462 : la TOURELLE ANCIENNE d'Atlasien (ancient-turret-model.js) — un châssis (colonne, essieu, deux roues crantées qui
+ * tournent en roulant) tourné vers là où elle va, et une tête mobile (dôme, cinq canons, bannières) qui vise sa cible. Les
+ * ombres cuites (occlusion ambiante par sommet) sont dans la couleur des sommets. Même forme que makeTurret (root, head,
+ * muzzles) : la visée, le tir et la mort en éclats de la tourelle mobile s'y appliquent.
+ */
+let ancientShared = null;
+function ancientGeometries() {
+  const geo = (o) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(o.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(o.nor, 3));
+    const c = new Float32Array(o.ao.length * 3);
+    for (let i = 0; i < o.ao.length; i++) c.fill(0.42 + 0.58 * o.ao[i], i * 3, i * 3 + 3); // (l'ombre cuite)
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    return g;
+  };
+  ancientShared ??= Object.fromEntries(Object.entries(ANCIENT_MODEL).map(([part, mats]) => [part, Object.fromEntries(Object.entries(mats).map(([m, o]) => [m, geo(o)]))]));
+  return ancientShared;
+}
+function makeAncient(materials) {
+  const p = ancientGeometries();
+  const root = new THREE.Group();
+  const chassis = new THREE.Group(); // (tourné vers là où elle va)
+  chassis.add(new THREE.Mesh(p.base.bronze, materials.men));
+  const wheels = [['wheelL', 0], ['wheelR', 1]].map(([k, i]) => {
+    const w = new THREE.Group();
+    w.position.set(ANCIENT_WHEELS[i][0], ANCIENT_WHEELS[i][1], ANCIENT_WHEELS[i][2]);
+    w.add(new THREE.Mesh(p[k].bronze, materials.men));
+    chassis.add(w);
+    return w;
+  });
+  const head = new THREE.Group();
+  head.add(new THREE.Mesh(p.head.bronze, materials.men));
+  if (p.head.player) head.add(new THREE.Mesh(p.head.player, materials.flag));
+  const muzzles = ANCIENT_MUZZLES.map(([x, y, z]) => { const o = new THREE.Object3D(); o.position.set(x, y, z); head.add(o); return o; });
+  root.add(chassis, head);
+  return { root, head, muzzles, chassis, wheels, wheelR: ANCIENT_WHEELS[0][3], ancient: true };
+}
+
+/** Nuage de radiation qui tourne autour du géant : des petites bulles vertes, translucides et lumineuses. */
+let cloudMat = null, cloudGeo = null;
+let cloudDarkMat = null;
+function makeCloud(dark = false) { // (étape 272 : le géant obscur, un nuage violet)
+  cloudMat ??= new THREE.MeshLambertMaterial({ color: '#8cff32', emissive: '#3c8f12', transparent: true, opacity: 0.45, depthWrite: false, flatShading: true });
+  cloudDarkMat ??= new THREE.MeshLambertMaterial({ color: '#a36cff', emissive: '#4a1f9a', transparent: true, opacity: 0.45, depthWrite: false, flatShading: true });
+  cloudGeo ??= new THREE.IcosahedronGeometry(1, 0);
+  const g = new THREE.Group();
+  for (let k = 0; k < 22; k++) {
+    const m = new THREE.Mesh(cloudGeo, dark ? cloudDarkMat : cloudMat);
+    const a = (k / 22) * Math.PI * 2, r = 4.6 + (k % 3) * 0.7;
+    m.position.set(Math.cos(a) * r, 1.6 + ((k * 7) % 11) * 0.65, Math.sin(a) * r);
+    m.scale.setScalar(0.4 + ((k * 5) % 7) * 0.09);
+    g.add(m);
+  }
+  return g;
+}
+
+/**
+ * Étape 220 : couleurs naturelles (bronze, acier, cuir, peau) et des touches à la couleur du joueur (le tissu rouge des
+ * illustrations, la bannière). Chaque sorte d'armée a ses tons : soldats (men : bronze, flag : joueur, pole : cuir, gear : acier,
+ * skin : peau) ; géant (men : peau, flag : pagne du joueur, pole : lueurs vertes, gear : bronze) ; tourelle (men : bronze sombre,
+ * flag : bronze, pole : acier, gear : joueur).
+ */
+/** Étape 272 : les couleurs d'une armée obscure — noir-violet (la couleur du joueur reste : « flag »). */
+function darkTones(hex, kind) {
+  const base = new THREE.Color(hex);
+  if (kind === 'troll') return { men: new THREE.Color('#4a3a5c'), flag: base.clone(), pole: new THREE.Color('#b47cff'), gear: new THREE.Color('#5b3f8a') };
+  if (kind === 'mine') return { men: new THREE.Color('#3b2d4d'), flag: base.clone(), pole: new THREE.Color('#b47cff'), gear: new THREE.Color('#2a2036') };
+  if (kind === 'turret') return { men: new THREE.Color('#3b2d4d'), flag: base.clone() };
+  return { men: new THREE.Color('#3b2d4d'), flag: base.clone(), pole: new THREE.Color('#1b1424'), gear: new THREE.Color('#7a5cc0'), skin: new THREE.Color('#4e3d63') };
+}
+function tones(hex, kind = 'infantry', dark = false) {
+  if (dark) return darkTones(hex, kind);
+  const base = new THREE.Color(hex);
+  if (kind === 'troll') return { men: new THREE.Color('#7d8a6c'), flag: base.clone(), pole: new THREE.Color('#8cff32'), gear: new THREE.Color('#a27a3c') };
+  if (kind === 'mine') return { men: new THREE.Color('#b0843f'), flag: base.clone(), pole: new THREE.Color('#d9a64a'), gear: new THREE.Color('#7a5a2c') }; // (étape 246 : corps à la couleur du joueur, yeux de bronze clair)
+  if (kind === 'turret') return { men: new THREE.Color('#b0843f'), flag: base.clone() }; // (étape 245 : bronze, et la couleur du joueur)
+  if (kind === 'ancient') return { men: new THREE.Color('#b8743c'), flag: base.clone() }; // (étape 462 : le bronze des bâtiments, la couleur du joueur)
+  if (kind === 'messenger') return { men: new THREE.Color('#2e2219'), flag: base.clone(), pole: new THREE.Color('#4a3422'), gear: new THREE.Color('#7a4a26'), skin: new THREE.Color('#dcaa82') }; // (étape 285 : cheval marron, cavalier couleur des soldats, bannière du joueur)
+  return { men: new THREE.Color('#b0843f'), flag: base.clone(), pole: new THREE.Color('#4a3422'), gear: new THREE.Color('#b9c1cb'), skin: new THREE.Color('#dcaa82') }; // (étape 243-244 : skin = le corps des soldats, faces « default.color » — beige couleur de peau)
+}
+
+export function createArmies({ scene, groundY = 0, container = null, camera = null, clock = Date.now }) { // clock : heure de la partie (figée en pause)
+  const group = new THREE.Group();
+  scene.add(group);
+  let hiddenFn = null; // brouillard de guerre
+  let showHpBars = false; // (étape 303 : jauges de vie des bannières, selon les paramètres)
+  // Étape 285 : les messagers « en contact » (deux messagers à portée l'un de l'autre) : un halo doré qui pulse, un anneau au sol
+  let contact = new Set();
+  const contactRingGeo = new THREE.RingGeometry(2.1, 2.5, 40).rotateX(-Math.PI / 2);
+  const contactRingMat = new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, opacity: 0.8, depthWrite: false });
+  const _gold = new THREE.Color('#ffc861'), _black = new THREE.Color(0), _zap = new THREE.Color('#9fd8ff'), _heal = new THREE.Color('#3dff6a'), _ghost = new THREE.Color('#8a5cff'); // (étape 479 : _heal — soignée par l'orage ; étape 480 : _ghost — invisible) // (étape 314 : _zap — l'électrocution)
+  const items = new Map(); // id d'armée -> { node, materials, age, owner, data, badge }
+  let selectedIds = new Set(), selectedColor = null; // (étape 485 : pour la surbrillance des armées invisibles sélectionnées)
+  // Étape 256 : morts animées — la tourelle se disloque (ses morceaux tombent puis s'effacent), le géant tombe à terre.
+  // `die()` (l'événement « détruite » du serveur) marque l'armée ; quand elle quitte la liste, l'animation part. Si elle a déjà
+  // quitté la liste (l'événement arrive après), on la retrouve parmi les « fantômes » gardés quelques secondes.
+  const dying = [];
+  const ghosts = new Map(); // id -> { it, until }
+  function disposeItem(it) {
+    Object.values(it.materials).forEach((m) => m.dispose());
+    if (it.hpBar) { it.hpBar.backMat.dispose(); it.hpBar.fillMat.dispose(); }
+  }
+  function startDeath(it) {
+    const opts = it.doomed === true ? {} : it.doomed ?? {};
+    if (!it.node.visible) { disposeItem(it); return; } // (dans le brouillard : rien à montrer)
+    if (it.hpBar) it.hpBar.back.visible = it.hpBar.fill.visible = false;
+    if (it.cloud) it.cloud.visible = false;
+    if (it.irr) it.irr.visible = false;
+    if (it.blob) it.blob.visible = false; // (étape 417 : plus d'ombre sous les morts)
+    for (const m of Object.values(it.materials)) unghost(m); // (étape 486 : plus de fantôme — ses vraies couleurs pour les éclats et les corps)
+    it.node.scale.setScalar(1);
+    group.add(it.node);
+    it.node.updateMatrixWorld(true);
+    for (const m of Object.values(it.materials)) { m.transparent = true; if (it.turret) m.side = THREE.DoubleSide; if (it.turret?.ancient) m.vertexColors = false; /* (étape 462 : les éclats n'ont pas l'ombre cuite) */ m.needsUpdate = true; } // (éclats : on voit aussi l'intérieur)
+    const d = { it, t: 0, opts, impact: false };
+    if (it.turret) d.debris = shatter(it);
+    if (tiered(it.kind)) d.corpses = fallSoldiers(it);
+    dying.push(d);
+  }
+  /**
+   * Étape 257 : une armée de soldats anéantie — chacun tombe à terre, dans tous les sens et pas tous en même temps, en lâchant
+   * son arme (bouclier, lance, fusil, sac, dague : les pièces à la couleur du joueur), qui tombe à côté de lui ; la bannière
+   * bascule. Puis tout s'efface.
+   */
+  const corpseGeo = new Map(); // modèle -> { skin, flag } (géométries partagées)
+  function corpseGeometries(model) {
+    if (!corpseGeo.has(model)) {
+      const mk = (arr) => { const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(arr, 3)); g.computeVertexNormals(); return g; };
+      corpseGeo.set(model, { skin: mk(model.skin), flag: mk(model.flag) });
+    }
+    return corpseGeo.get(model);
+  }
+  function fallSoldiers(it) {
+    const kind = it.kind, model = kind === 'infantry' ? WARRIOR : kind === 'archer' ? GUNNER : SABOTEUR;
+    const tier = it.tier ?? 0, sc = TIER_SCALE[tier], geo = corpseGeometries(model);
+    const troop = it.node.userData.troop;
+    const root = new THREE.Group();
+    root.position.copy(it.node.position);
+    root.rotation.y = troop?.rotation.y ?? 0;
+    const men = [];
+    const up = new THREE.Vector3(0, 1, 0);
+    for (const [x, z] of formationSlots(tier, kind === 'saboteur' ? ARMY_FORMATION.sabK : 1)) {
+      const a = Math.random() * Math.PI * 2, b = a + (Math.random() - 0.5) * 2.2; // (l'arme tombe à peu près du même côté)
+      const body = new THREE.Group(), weap = new THREE.Group();
+      body.position.set(x, 0, z); weap.position.set(x, 0, z);
+      const bm = new THREE.Mesh(geo.skin, it.materials.skin), wm = new THREE.Mesh(geo.flag, it.materials.flag);
+      bm.scale.setScalar(sc); wm.scale.setScalar(sc);
+      body.add(bm); weap.add(wm);
+      root.add(body, weap);
+      const axis = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), waxis = new THREE.Vector3(Math.cos(b), 0, Math.sin(b));
+      const delay = Math.random() * 0.6;
+      men.push({ body, weap, x, z, axis, waxis, dir: up.clone().applyAxisAngle(waxis, Math.PI / 2).setY(0).normalize(),
+        delay, dur: 0.42 + Math.random() * 0.3, wdelay: Math.max(0, delay - 0.15 - Math.random() * 0.15), wdur: 0.35 + Math.random() * 0.2 });
+    }
+    if (troop && troop !== it.node) troop.visible = false; // (les soldats « vivants » laissent la place)
+    for (const k of ['skin', 'flag']) { const u = it.materials[k]?.userData.walk; if (u) u.uWalk.value = 0; } // (plus de marche)
+    group.add(root);
+    const c = Math.random() * Math.PI * 2;
+    return { root, men, bannerAxis: new THREE.Vector3(Math.cos(c), 0, Math.sin(c)), banner: [it.meshes.bannerFlag, it.meshes.bannerPole].filter(Boolean) };
+  }
+  /** La tourelle en morceaux : chaque pièce (sphère, couronne, caisse, canons, dôme) découpée en éclats qui volent et tombent. */
+  function shatter(it) {
+    const root = new THREE.Group();
+    const center = it.node.position.clone();
+    const parts = [];
+    const meshes = [];
+    it.turret.root.traverse((o) => { if (o.isMesh) meshes.push(o); });
+    for (const m of meshes) {
+      const head = m.parent === it.turret.head;
+      for (const c of chunksOf(m.geometry)) {
+        const piece = new THREE.Mesh(c.geo, m.material);
+        _m4.copy(m.matrixWorld).multiply(_m4b.makeTranslation(c.c.x, c.c.y, c.c.z));
+        _m4.decompose(piece.position, piece.quaternion, piece.scale);
+        const out = new THREE.Vector3(piece.position.x - center.x, 0, piece.position.z - center.z);
+        if (out.lengthSq() < 1e-4) out.set(Math.random() - 0.5, 0, Math.random() - 0.5);
+        out.normalize().multiplyScalar(1.2 + Math.random() * 3.2);
+        const v = new THREE.Vector3(out.x, (head ? 3.5 : 1.5) + Math.random() * 3.5, out.z);
+        const w = new THREE.Vector3((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7);
+        root.add(piece);
+        parts.push({ piece, v, w, r: c.r * piece.scale.x * 0.55, rest: false });
+      }
+    }
+    group.remove(it.node); // (l'asset entier disparaît : place aux morceaux)
+    group.add(root);
+    return { root, parts };
+  }
+  const chunkCache = new WeakMap();
+  /** Une géométrie découpée en éclats (au plus 8 : un par octant autour de son centre), chacun centré sur son origine. */
+  function chunksOf(geo) {
+    if (chunkCache.has(geo)) return chunkCache.get(geo);
+    const pos = geo.attributes.position.array, nTri = pos.length / 9;
+    geo.computeBoundingBox();
+    const mid = geo.boundingBox.getCenter(new THREE.Vector3());
+    const bins = new Map();
+    for (let t = 0; t < nTri; t++) {
+      let cx = 0, cy = 0, cz = 0;
+      for (let k = 0; k < 3; k++) { cx += pos[t * 9 + k * 3]; cy += pos[t * 9 + k * 3 + 1]; cz += pos[t * 9 + k * 3 + 2]; }
+      const key = (cx / 3 > mid.x ? 1 : 0) + (cy / 3 > mid.y ? 2 : 0) + (cz / 3 > mid.z ? 4 : 0);
+      if (!bins.has(key)) bins.set(key, []);
+      bins.get(key).push(t);
+    }
+    const out = [];
+    for (const tris of bins.values()) {
+      const arr = new Float32Array(tris.length * 9);
+      tris.forEach((t, i) => arr.set(pos.subarray(t * 9, t * 9 + 9), i * 9));
+      const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(arr, 3));
+      g.computeBoundingSphere();
+      const c = g.boundingSphere.center.clone();
+      g.translate(-c.x, -c.y, -c.z);
+      g.computeVertexNormals();
+      g.computeBoundingSphere();
+      out.push({ geo: g, c, r: g.boundingSphere.radius });
+    }
+    chunkCache.set(geo, out);
+    return out;
+  }
+  const TURRET_DEATH = { fadeFrom: 2.2, fadeS: 1.4 };
+  const SOLDIER_DEATH = { fadeFrom: 2.6, fadeS: 1.4 };
+  const GIANT_DEATH = { fall: 1.15, fadeFrom: 2.9, fadeS: 1.5, tilt: Math.PI / 2 - 0.06 };
+  function updateDying(dt) {
+    for (let i = dying.length - 1; i >= 0; i--) {
+      const d = dying[i], it = d.it;
+      d.t += dt;
+      let fade = 1, done = false;
+      if (d.debris) { // tourelle : les éclats volent, retombent, rebondissent un peu puis s'immobilisent
+        for (const p of d.debris.parts) {
+          if (p.rest) continue;
+          p.v.y -= 14 * dt;
+          p.piece.position.addScaledVector(p.v, dt);
+          _q.setFromEuler(_e.set(p.w.x * dt, p.w.y * dt, p.w.z * dt));
+          p.piece.quaternion.premultiply(_q);
+          const floor = groundY + Math.max(0.15, p.r);
+          if (p.piece.position.y < floor) {
+            p.piece.position.y = floor;
+            p.v.y = -p.v.y * 0.28; p.v.x *= 0.55; p.v.z *= 0.55; p.w.multiplyScalar(0.5);
+            if (Math.abs(p.v.y) < 0.6 && Math.hypot(p.v.x, p.v.z) < 0.4) p.rest = true;
+          }
+        }
+        fade = 1 - Math.max(0, d.t - TURRET_DEATH.fadeFrom) / TURRET_DEATH.fadeS;
+        done = d.t >= TURRET_DEATH.fadeFrom + TURRET_DEATH.fadeS;
+      } else if (d.corpses) { // soldats : ils tombent un à un, lâchent leurs armes ; la bannière bascule
+        const C = d.corpses, ease = (k) => k * k;
+        for (const m of C.men) {
+          const k = Math.min(1, Math.max(0, (d.t - m.delay) / m.dur));
+          const bounce = k >= 1 ? 0.05 * Math.max(0, Math.sin(Math.min(1, (d.t - m.delay - m.dur) / 0.25) * Math.PI)) : 0;
+          m.body.quaternion.setFromAxisAngle(m.axis, ease(k) * (Math.PI / 2 - 0.05) - bounce);
+          m.body.position.y = -0.06 * k;
+          const kw = Math.min(1, Math.max(0, (d.t - m.wdelay) / m.wdur));
+          m.weap.quaternion.setFromAxisAngle(m.waxis, ease(kw) * (Math.PI / 2 - 0.04));
+          m.weap.position.set(m.x + m.dir.x * 0.35 * kw, -0.03 * kw, m.z + m.dir.z * 0.35 * kw);
+        }
+        const kb = Math.min(1, Math.max(0, (d.t - 0.35) / 1.0));
+        for (const b of C.banner) b.quaternion.setFromAxisAngle(C.bannerAxis, ease(kb) * (Math.PI / 2 - 0.08));
+        fade = 1 - Math.max(0, d.t - SOLDIER_DEATH.fadeFrom) / SOLDIER_DEATH.fadeS;
+        done = d.t >= SOLDIER_DEATH.fadeFrom + SOLDIER_DEATH.fadeS;
+      } else { // géant : il bascule en avant, de plus en plus vite, s'écrase (secousse), puis s'efface
+        const G = GIANT_DEATH, n = it.node;
+        n.rotation.order = 'YXZ';
+        const k = Math.min(1, d.t / G.fall);
+        let tilt = k * k * G.tilt;
+        if (d.t > G.fall) tilt = G.tilt - 0.07 * Math.max(0, Math.sin(Math.min(1, (d.t - G.fall) / 0.35) * Math.PI)); // (petit rebond)
+        n.rotation.x = tilt;
+        n.position.y = groundY - 0.35 * k * k;
+        if (!d.impact && d.t >= G.fall) {
+          d.impact = true;
+          const yaw = n.rotation.y, reach = 6.5 * TROLL_K;
+          d.opts.onImpact?.(n.position.x + Math.sin(yaw) * reach, n.position.z + Math.cos(yaw) * reach);
+        }
+        fade = 1 - Math.max(0, d.t - G.fadeFrom) / G.fadeS;
+        done = d.t >= G.fadeFrom + G.fadeS;
+      }
+      for (const m of Object.values(it.materials)) { m.opacity = Math.max(0, fade); m.depthWrite = fade > 0.6; }
+      if (done) {
+        if (d.debris) { group.remove(d.debris.root); } else group.remove(it.node);
+        if (d.corpses) group.remove(d.corpses.root);
+        disposeItem(it);
+        dying.splice(i, 1);
+      }
+    }
+    const now = performance.now();
+    for (const [id, g] of ghosts) if (now > g.until) { disposeItem(g.it); ghosts.delete(id); }
+  }
+  const R = ZONE_RADIUS - 0.1;
+  // Pastilles du nombre d'hommes, affichées EN PERMANENCE au-dessus de la bannière (couche HTML, une par armée)
+  const layer = container ? document.createElement('div') : null;
+  if (layer) { layer.className = 'army-badges'; container.append(layer); }
+
+  function add(army, hex, animate) {
+    const tier = menTier(army.men);
+    const geo = sharedGeometries(army.kind ?? 'infantry', tier);
+    const meshes = {};
+    const t = tones(hex, army.kind ?? 'infantry', !!army.dark); // (étape 272 : obscure — noir-violet)
+    // Étape 273 : guerriers, canonniers, saboteurs — seule la BANNIÈRE est à la couleur du joueur ; leur équipement (bouclier,
+    // armes, sacs) prend la couleur de l'armée : bronze (classique) ou violet sombre (obscure)
+    if (tiered(army.kind ?? 'infantry')) { t.banner = t.flag.clone(); t.flag = new THREE.Color(army.dark ? '#5e4592' : '#a8783a'); }
+    const materials = Object.fromEntries(Object.entries(t).map(([k, c]) => [k, new THREE.MeshLambertMaterial({ color: c })]));
+    if (walkers(army.kind ?? 'infantry')) for (const k of ['skin', 'flag']) if (materials[k]) addWalk(materials[k]); // (étape 255 : ils marchent — étape 268 : les ouvriers aussi)
+    if (army.kind === 'troll') { materials.pole.emissive.set(army.dark ? '#7a3cf0' : '#4fbf1a'); materials.pole.emissiveIntensity = 0.9; } // (lueurs vertes ; obscur : violettes)
+    if (army.dark) for (const k of ['men', 'gear']) if (materials[k]) { materials[k].emissive.set('#2a0f55'); materials[k].emissiveIntensity = 0.6; } // (étape 272 : une lueur violette sourde)
+    if (army.kind === 'mine') { materials.pole.emissive.set('#6a4a12'); materials.pole.emissiveIntensity = 0.6; } // (les yeux de bronze, un peu luisants)
+    if (army.kind === 'ancient') { // (étape 462 : le bronze des bâtiments, brillant — et l'ombre cuite dans la couleur des sommets)
+      materials.men.dispose();
+      materials.men = new THREE.MeshPhongMaterial({ color: t.men, specular: '#ffcf8a', shininess: 60, vertexColors: true });
+      materials.flag.vertexColors = true;
+    }
+    glowMaterial(materials.banner ?? materials.flag); // (étape 303 : la couleur du joueur — bannière, ou ce qui la porte —, émissive)
+    const node = new THREE.Group();
+    let cloud = null, turret = null;
+    if (army.kind === 'turret') { // tourelle mécanique : son propre asset (pas de bannière)
+      turret = makeTurret(materials);
+      node.add(turret.root);
+    } else if (army.kind === 'ancient') { // (étape 462 : la tourelle ancienne d'Atlasien)
+      turret = makeAncient(materials);
+      node.add(turret.root);
+    } else {
+      // (étape 225 : les soldats dans un groupe qui se tourne vers là où l'armée va ; la bannière reste face à la caméra)
+      const troop = walkers(army.kind ?? 'infantry') ? new THREE.Group() : node;
+      for (const k of ['men', 'flag', 'pole', 'gear', 'skin']) if (geo[k] && materials[k]) troop.add(meshes[k] = new THREE.Mesh(geo[k], materials[k]));
+      if (geo.bannerFlag) node.add(meshes.bannerFlag = new THREE.Mesh(geo.bannerFlag, materials.banner ?? materials.flag), meshes.bannerPole = new THREE.Mesh(geo.bannerPole, materials.pole));
+      if (troop !== node) node.add(troop);
+      node.userData.troop = troop;
+    }
+    if (geo.puddle) node.add(new THREE.Mesh(geo.puddle, materials.pole)); // (les flaques restent au sol)
+    const blob = makeBlob(BLOB_K * armyFootprint(army.kind ?? 'infantry', army.men)); // (étape 417 : ombre diffuse au sol, comme les bâtiments)
+    node.add(blob);
+    let hpBar = null;
+    if (tiered(army.kind ?? 'infantry')) { // jauge de vie dans la bannière
+      const g = hpBarGeometries();
+      const backMat = new THREE.MeshBasicMaterial({ color: '#1b1b1b', transparent: true, opacity: 0.75 });
+      const fillMat = new THREE.MeshBasicMaterial({ color: '#4ccd5a' });
+      const back = new THREE.Mesh(g.back, backMat);
+      const fill = new THREE.Mesh(g.fill, fillMat);
+      back.position.set(0, HP_BAR.y, HP_BAR.z);
+      fill.position.set(-(HP_BAR.w - 0.14) / 2, HP_BAR.y, HP_BAR.z);
+      node.add(back, fill);
+      hpBar = { back, fill, backMat, fillMat, k: -1 };
+      back.visible = fill.visible = showHpBars; // (étape 303 : selon les paramètres)
+    }
+    node.position.set(army.x, groundY, army.z);
+    if (army.kind === 'troll') { cloud = makeCloud(!!army.dark); cloud.scale.setScalar(TROLL_K); cloud.traverse((o) => { o.userData.noPick = true; }); node.add(cloud); }
+    let legs = null;
+    if (geo.legs) { // le géant : ses jambes, qui se balancent quand il marche (étape 222)
+      legs = geo.legs.map((l) => {
+        const g = new THREE.Group();
+        g.position.set(...l.hip);
+        g.add(new THREE.Mesh(l.men, materials.men), new THREE.Mesh(l.gear, materials.gear));
+        g.userData.phase = l.phase ?? 0;
+        node.add(g);
+        return g;
+      });
+    }
+    if (animate) node.scale.set(0.6, 0.001, 0.6);
+    group.add(node);
+    let badge = null;
+    if (layer && army.kind !== 'troll' && army.kind !== 'workers' && army.kind !== 'mine' && army.kind !== 'messenger' && army.kind !== 'ancient') { // (étape 462 : ni la tourelle ancienne) // (le géant et les ouvriers n'ont pas de pastille)
+      badge = document.createElement('div');
+      badge.className = 'army-badge';
+      badge.style.setProperty('--player', hex);
+      if (army.dark) badge.classList.add('is-dark'); // (étape 272)
+      layer.append(badge);
+    }
+    items.set(army.id, { node, materials, age: animate ? 0 : POP_S, owner: army.owner, data: army, badge, men: null, kind: army.kind ?? 'infantry', dark: !!army.dark, cloud, turret, meshes, tier, hpBar, legs, gait: 0, walk: 0, blob });
+  }
+
+  // Étape 144 : quand le serveur envoie une position un peu différente de celle prévue (latence, armée recalée), l'armée ne
+  // saute pas : l'écart (it.cx, it.cz) est ajouté puis résorbé en ~150 ms. Au-delà de 8 m (vraie téléportation) : tout de suite.
+  function place(it, nowMs) {
+    const p = armyPosAt(it.data, nowMs);
+    const tNow = performance.now();
+    if (it.cx || it.cz) {
+      const k = Math.exp(-Math.max(0, tNow - (it.lastT ?? tNow)) / 150);
+      it.cx *= k; it.cz *= k;
+      if (Math.abs(it.cx) < 0.005 && Math.abs(it.cz) < 0.005) it.cx = it.cz = 0;
+    }
+    it.lastT = tNow;
+    const vx = p.x + (it.cx ?? 0), vz = p.z + (it.cz ?? 0);
+    if (it.kind === 'troll' || it.kind === 'turret' || it.kind === 'ancient' || tiered(it.kind) || it.kind === 'workers' || it.kind === 'mine' || it.kind === 'messenger') { // ils se tournent vers là où ils vont (étape 225 : toutes les armées)
+      const dx = vx - it.node.position.x, dz = vz - it.node.position.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 1e-3) it.heading = Math.atan2(dx, dz);
+      if (it.turret?.ball && d > 1e-4 && d < 5) { // la sphère roule : rotation autour de l'axe horizontal perpendiculaire à la marche
+        _axis.set(dz / d, 0, -dx / d);
+        it.turret.ball.quaternion.premultiply(_qRoll.setFromAxisAngle(_axis, d / (BALL_R * TURRET_SCALE)));
+      }
+      if (it.turret?.wheels && d > 1e-4 && d < 5) for (const w of it.turret.wheels) w.rotation.x += d / it.turret.wheelR; // (étape 462 : les roues crantées tournent en roulant)
+    }
+    it.node.position.set(vx, groundY, vz);
+    return p;
+  }
+
+  return {
+    /**
+     * Toutes les armées : [{ id, owner, x, z, men, path, at }] (`at` sur l'horloge LOCALE) ; colorOf(idJoueur) donne la couleur.
+     * Les nouvelles apparaissent avec une petite animation ; une armée en marche avance toute seule à chaque image.
+     */
+    set(list, colorOf, animate = true) {
+      const seen = new Set();
+      for (const a of list) {
+        seen.add(a.id);
+        const old = items.get(a.id);
+        if (old && ((old.kind ?? 'infantry') !== (a.kind ?? 'infantry') || old.dark !== !!a.dark || old.owner !== a.owner)) { /* (étape 279 : une armée qui change de maître — la folie de Séléna — reprend ses couleurs) */ group.remove(old.node); old.badge?.remove(); items.delete(a.id); } // type changé : nouvel asset
+        if (!items.has(a.id)) add(a, colorOf(a.owner), animate);
+        const it = items.get(a.id);
+        if (it.data !== a) { // nouvel état du serveur : on garde l'écart entre l'ancienne et la nouvelle prévision (résorbé ensuite)
+          const nowMs = clock();
+          const p0 = armyPosAt(it.data, nowMs), p1 = armyPosAt(a, nowMs);
+          const ex = (it.cx ?? 0) + p0.x - p1.x, ez = (it.cz ?? 0) + p0.z - p1.z;
+          if (Math.hypot(ex, ez) < 8) { it.cx = ex; it.cz = ez; } else it.cx = it.cz = 0;
+        }
+        it.data = a;
+        if (it.hpBar) { // jauge de vie de la bannière
+          const k = Math.max(0, Math.min(1, (a.hp ?? 0) / Math.max(1, a.maxHp ?? a.hp ?? 1)));
+          if (Math.abs(k - it.hpBar.k) > 0.002) {
+            it.hpBar.k = k;
+            it.hpBar.fill.scale.x = Math.max(0.001, k);
+            it.hpBar.fillMat.color.setHSL((k * 120) / 360, 0.75, 0.48); // 120° = vert, 0° = rouge
+          }
+        }
+        if (walkers(it.kind) && menTier(a.men) !== it.tier) { // l'armée a franchi un palier : plus (ou moins) de bonshommes
+          it.tier = menTier(a.men);
+          const geo = sharedGeometries(it.kind, it.tier);
+          for (const [k, m] of Object.entries(it.meshes)) if (geo[k]) m.geometry = geo[k];
+          const r = BLOB_K * armyFootprint(it.kind, a.men); it.blob?.scale.set(r, 1, r); // (étape 417 : l'ombre suit la formation)
+        }
+        const label = it.kind === 'turret' ? `Nv ${a.level ?? 1}` : String(a.men ?? ''); // tourelle : son niveau
+        if (it.badge && it.men !== label) { it.men = label; it.badge.textContent = label; }
+        if (it.badge) { // (étape 279 : marquée par un esprit (œil), prise de folie (spirale), révélée par la garde de Thibalde)
+          it.badge.classList.toggle('is-marked', !!a.marked);
+          it.badge.classList.toggle('is-mad', !!a.mad);
+          it.badge.classList.toggle('is-guarded', a.guardBy !== undefined);
+        }
+        place(it, clock());
+      }
+      for (const [id, it] of items) {
+        if (seen.has(id)) continue;
+        group.remove(it.node);
+        it.badge?.remove();
+        items.delete(id);
+        if (it.doomed) startDeath(it); // (étape 256 : détruite — sa mort animée)
+        else if (it.kind === 'turret' || it.kind === 'ancient' || it.kind === 'troll' || tiered(it.kind)) ghosts.set(id, { it, until: performance.now() + 2500 }); // (l'événement « détruite » peut arriver juste après)
+        else disposeItem(it);
+      }
+    },
+
+    /**
+     * Étape 256 : une tourelle ou un géant détruit en (x, z) (événement du serveur) : sa mort animée (dislocation, chute).
+     * opts.onImpact(x, z) : le géant touche le sol (secousse, poussière).
+     */
+    die(kind, x, z, opts = {}) {
+      let best = null, bd = 8;
+      for (const it of items.values()) {
+        if (it.kind !== kind || it.doomed) continue;
+        const d = Math.hypot(it.node.position.x - x, it.node.position.z - z);
+        if (d < bd) { bd = d; best = it; }
+      }
+      if (best) { best.doomed = opts; return; }
+      for (const [id, g] of ghosts) {
+        if (g.it.kind !== kind || Math.hypot(g.it.node.position.x - x, g.it.node.position.z - z) > 8) continue;
+        ghosts.delete(id);
+        g.it.doomed = opts;
+        startDeath(g.it);
+        return;
+      }
+    },
+
+    /** Tourelle mécanique verrouillée sur une cible en (x, z) : sa tête la vise en continu (appelé à chaque image). */
+    aimTurret(id, x, z) {
+      const it = items.get(id);
+      if (!it) return; // (étape 225 : toutes les armées se tournent vers leur cible — la tourelle, sa tête)
+      it.aimHeading = Math.atan2(x - it.node.position.x, z - it.node.position.z);
+      it.aimUntil = performance.now() + 400; // (relâchée peu après la fin du combat)
+    },
+
+    /**
+     * Tourelle mécanique qui tire vers (x, z) : sa tête se tourne aussitôt vers la cible (et y reste un moment). Renvoie la
+     * position des bouches de ses deux canons [[x, y, z], [x, y, z]], ou null.
+     */
+    turretShot(id, x, z) {
+      const it = items.get(id);
+      if (!it?.turret) return null;
+      it.aimHeading = Math.atan2(x - it.node.position.x, z - it.node.position.z);
+      it.aimUntil = performance.now() + 2500;
+      it.turret.head.rotation.y = it.aimHeading;
+      it.node.updateMatrixWorld(true);
+      return it.turret.muzzles.map((m) => { m.getWorldPosition(_v); return [_v.x, _v.y, _v.z]; });
+    },
+
+    /** Armées irradiées (par un géant ennemi) : un petit nuage vert tourne autour d'elles. `ids` : Set. */
+    setIrradiated(ids) {
+      for (const [id, it] of items) {
+        const on = ids.has(id);
+        if (on && !it.irr) { it.irr = makeCloud(); it.irr.scale.set(0.75, 0.6, 0.75); it.node.add(it.irr); }
+        if (!on && it.irr) { it.node.remove(it.irr); it.irr = null; }
+      }
+    },
+
+    /** Étape 485 : les armées sélectionnées (Set d'ids) et ma couleur — une armée invisible sélectionnée s'illumine sur ses bords. */
+    setSelected(ids, color) { selectedIds = ids ?? new Set(); selectedColor = color ?? null; },
+    /** Armée sélectionnée (couleurs vives, légèrement transparente), ou null. */
+    /** Armée(s) sélectionnée(s) : un id, un Set d'ids, ou null. */
+    highlight(id, color = null) {
+      const on = (k) => (id instanceof Set ? id.has(k) : k === id);
+      for (const [k, it] of items) setHighlighted(Object.values(it.materials), on(k), color);
+    },
+
+    /** Position actuelle d'une armée : { x, z, arrived } ou null. */
+    /** Brouillard de guerre : `fn(owner, x, z)` -> true si l'armée est cachée (une armée ennemie hors de ma vision). */
+    setHidden(fn) { hiddenFn = fn; },
+    isShown(id) { return items.get(id)?.node.visible ?? false; },
+    /** Étape 213 : rayon du cercle de sélection d'une armée (sa taille réelle, selon son effectif). */
+    radiusOf(id) { const it = items.get(id); return it ? armyFootprint(it.kind, it.data.men) : 0; },
+
+    positionOf(id, nowMs = clock()) {
+      const it = items.get(id);
+      return it ? armyPosAt(it.data, nowMs) : null;
+    },
+
+    /** Armée sous un rayon (collider en boîte) : { id, owner, x, z, distance } ou null. */
+    pick(raycaster) {
+      let best = null;
+      for (const [id, it] of items) {
+        if (!it.node.visible) continue; // cachée par le brouillard
+        const { x, z } = it.node.position;
+        // Deux boîtes grossières : les soldats (basse, toute l'emprise) et la bannière (haute mais fine), pour ne pas
+        // masquer ce qui se trouve derrière une armée (un centre de commandement, par exemple)
+        let distance = Infinity;
+        if (tiered(it.kind)) {
+          // Étape 213 : une boîte basse à la taille réelle de la formation (un ou deux rangs) et la bannière (haute, fine)
+          const half = armyFootprint(it.kind, it.data.men) * 0.82; // (le carré inscrit dans son cercle, à peu près)
+          _box.min.set(x - half, groundY, z - half);
+          _box.max.set(x + half, groundY + 1.9, z + half);
+          if (raycaster.ray.intersectBox(_box, _hit)) distance = raycaster.ray.origin.distanceTo(_hit);
+          for (const m of [it.meshes.bannerFlag, it.meshes.bannerPole]) if (m) distance = Math.min(distance, meshHitDistance(raycaster, m)); // (la bannière)
+        } else if (it.kind === 'messenger') { // (étape 285 : le cavalier — une boîte à sa taille, la bannière comprise)
+          _box.min.set(x - 1.3, groundY, z - 1.3);
+          _box.max.set(x + 1.3, groundY + 4.5, z + 1.3);
+          if (raycaster.ray.intersectBox(_box, _hit)) distance = raycaster.ray.origin.distanceTo(_hit) - 0.3;
+        } else if (it.kind === 'mine') {
+          // Étape 257 : la mine d'exploration est toute petite — une boîte un peu plus large qu'elle suffit (avant : il fallait
+          // toucher l'araignée elle-même, presque impossible à cibler), prioritaire sur ce qui l'entoure
+          _box.min.set(x - 1.3, groundY, z - 1.3);
+          _box.max.set(x + 1.3, groundY + 1.7, z + 1.3);
+          if (raycaster.ray.intersectBox(_box, _hit)) distance = raycaster.ray.origin.distanceTo(_hit) - 0.5;
+        } else {
+          // Le géant, la tourelle, les ouvriers : le rayon doit toucher l'asset lui-même (pas le nuage du géant)
+          const half = armyFootprint(it.kind) + 1;
+          _box.min.set(x - half, groundY, z - half);
+          _box.max.set(x + half, groundY + 12, z + half);
+          if (raycaster.ray.intersectBox(_box, _hit)) distance = meshHitDistance(raycaster, it.node);
+        }
+        if (distance === Infinity) continue;
+        if (!best || distance < best.distance) best = { id, owner: it.owner, x, z, distance };
+      }
+      return best;
+    },
+
+    /** À chaque image : marche des armées, petite animation d'apparition, position des pastilles (width / height : taille du canvas en px CSS). */
+    /** Étape 285 : les messagers en contact (un Set d'ids d'armées) — ils brillent. */
+    setContact(ids) { contact = ids ?? new Set(); },
+    /** Étape 314 : une armée électrocutée (tonnerre du chaos) — ses matériaux crépitent de blanc bleuté pendant `ms`. */
+    electrify(id, ms = 1500) { const it = items.get(id); if (it) it.electricUntil = performance.now() + ms; },
+    /** Étape 479 : soignée par l'orage (Childéric) — l'armée luit en vert pendant `ms`. */
+    healGlow(id, ms = 2500) { const it = items.get(id); if (it) { it.healUntil = performance.now() + ms; it.healMs = ms; } },
+    /** Étape 303 : les jauges de vie dans les bannières (paramètre « Jauges de vie sur la carte »). */
+    setHpBars(on) { showHpBars = !!on; for (const it of items.values()) if (it.hpBar && !it.doomed) it.hpBar.back.visible = it.hpBar.fill.visible = showHpBars; },
+    update(dt, nowMs = clock(), width = 0, height = 0) {
+      const pulse = 0.17 + 0.12 * Math.sin(performance.now() / 180); // (doux : la bannière garde sa couleur)
+      for (const [id, it] of items) {
+        const on = contact.has(id);
+        if (on && !it.contactRing) { it.contactRing = new THREE.Mesh(contactRingGeo, contactRingMat); it.contactRing.position.y = 0.06; it.contactRing.userData.noPick = true; it.node.add(it.contactRing); }
+        if (!on && it.contactRing) { it.node.remove(it.contactRing); it.contactRing = null; for (const m of Object.values(it.materials)) if (m.emissive) { m.emissive.copy(_black); restoreGlow(m); } }
+        if (on) { for (const [k, m] of Object.entries(it.materials)) if (m.emissive && k !== 'flag' && !m.userData.playerGlow) m.emissive.copy(_gold).multiplyScalar(pulse); it.contactRing.scale.setScalar(1 + 0.08 * Math.sin(performance.now() / 180)); }
+        // Étape 314 : électrocution — un scintillement irrégulier, blanc bleuté, plus fort au début
+        { // (étape 480 : invisible — Akhenor — : un fantôme translucide, violet, qui ondule ; visible de lui, de ses alliés, ou détectée)
+          const want = !!it.data.invisible && !it.doomed;
+          if (want !== !!it.ghost) {
+            it.ghost = want;
+            if (it.blob) { // (étape 484 : son ombre au sol, plus légère)
+              ghostBlobMat ??= (() => { const m = blobParts().material.clone(); m.opacity = 0.12; return m; })();
+              it.blob.material = want ? ghostBlobMat : blobParts().material;
+            }
+            for (const m of Object.values(it.materials)) { if (want) ghostify(m); else unghost(m); }
+          }
+          if (want) { // (la teinte, à chaque image : d'autres effets — la lueur du joueur — la changeraient ; étape 485 : sélectionnée, ses bords à ma couleur)
+            const sel = selectedIds.has(id) && selectedColor;
+            for (const m of Object.values(it.materials)) {
+              const g = m.userData.ghost0; if (!g) continue;
+              if (m.color) m.color.copy(GHOST_COLOR);
+              if (m.emissive) { m.emissive.copy(GHOST_EMI); m.emissiveIntensity = 1; }
+              g.rimK.value = sel ? 1 : 0;
+              if (sel) g.rim.value.set(selectedColor);
+            }
+          }
+        }
+        if (it.healUntil) { // (étape 479 : soignée par l'orage — une lueur verte qui s'éteint doucement)
+          const left = it.healUntil - performance.now();
+          if (left <= 0) { it.healUntil = 0; for (const m of Object.values(it.materials)) if (m.emissive) { m.emissive.copy(m.userData.emi0 ?? _black); delete m.userData.emi0; restoreGlow(m); } }
+          else {
+            for (const m of Object.values(it.materials)) if (m.emissive && !m.userData.emi0) m.userData.emi0 = m.emissive.clone();
+            const k = Math.min(1, left / 900) * (0.75 + 0.15 * Math.sin(performance.now() / 90));
+            for (const m of Object.values(it.materials)) if (m.emissive) m.emissive.copy(_heal).multiplyScalar(k);
+          }
+        }
+        if (it.electricUntil) {
+          const left = it.electricUntil - performance.now();
+          if (left <= 0) { it.electricUntil = 0; for (const m of Object.values(it.materials)) if (m.emissive) { m.emissive.copy(m.userData.emi0 ?? _black); delete m.userData.emi0; restoreGlow(m); } }
+          else {
+            for (const m of Object.values(it.materials)) if (m.emissive && !m.userData.emi0) m.userData.emi0 = m.emissive.clone(); // (rendue à la fin)
+            const k = (Math.random() < 0.45 ? 1 : 0.15) * Math.min(1, left / 600) * 1.4;
+            for (const m of Object.values(it.materials)) if (m.emissive) m.emissive.copy(_zap).multiplyScalar(k);
+          }
+        }
+      }
+      for (const it of items.values()) {
+        if (it.data.path?.length) place(it, nowMs);
+        if (!it.turret) { // rotation douce vers sa cible (étape 225), sinon vers la direction de marche (par le plus court chemin)
+          const want = it.aimUntil > performance.now() ? it.aimHeading : it.heading;
+          const o = it.node.userData.troop ?? it.node;
+          if (want !== undefined) {
+            const d = Math.atan2(Math.sin(want - o.rotation.y), Math.cos(want - o.rotation.y));
+            o.rotation.y += d * Math.min(1, dt * (it.kind === 'troll' ? 3 : 5));
+          }
+        }
+        if (it.turret?.chassis && it.heading !== undefined) { // (étape 462 : le châssis de la tourelle ancienne se tourne vers là où elle va)
+          const c = it.turret.chassis, d = Math.atan2(Math.sin(it.heading - c.rotation.y), Math.cos(it.heading - c.rotation.y));
+          c.rotation.y += d * Math.min(1, dt * 3);
+        }
+        if (it.turret) { // tourelle mécanique : la tête vise sa cible (après un tir), sinon regarde là où elle va
+          const want = it.aimUntil > performance.now() ? it.aimHeading : it.heading;
+          if (want !== undefined) {
+            const h = it.turret.head;
+            const d = Math.atan2(Math.sin(want - h.rotation.y), Math.cos(want - h.rotation.y));
+            h.rotation.y += d * Math.min(1, dt * 6);
+          }
+        }
+        if (walkers(it.kind)) { // étape 255 : les soldats marchent (étape 268 : les ouvriers aussi) — le pas suit la vitesse de l'armée
+          const moving = !!it.data.path?.length && !armyPosAt(it.data, nowMs).arrived;
+          it.walk += ((moving ? 1 : 0) - it.walk) * Math.min(1, dt * 6);
+          if (it.walk > 0.01) it.gait += dt * Math.min(14, (2 * Math.PI * (it.data.speed ?? 1.7)) / 1.7);
+          for (const k of ['skin', 'flag']) { const u = it.materials[k]?.userData.walk; if (u) { u.uGait.value = it.gait; u.uWalk.value = it.walk; } }
+        }
+        if (it.legs && it.kind === 'mine') { // étape 234 : l'araignée court — ses huit pattes s'agitent vite, en alternance
+          const moving = !!it.data.path?.length && !armyPosAt(it.data, nowMs).arrived;
+          it.walk += ((moving ? 1 : 0) - it.walk) * Math.min(1, dt * 8);
+          if (moving) it.gait += dt * 16;
+          it.legs.forEach((leg, k) => { const ph = it.gait + leg.userData.phase; leg.rotation.y = Math.sin(ph) * 0.35 * it.walk; leg.rotation.z = Math.max(0, Math.cos(ph)) * 0.25 * it.walk * (k < 4 ? 1 : -1); });
+          for (const m of Object.values(it.meshes)) m.position.y = Math.abs(Math.sin(it.gait * 2)) * 0.06 * it.walk;
+        } else if (it.legs && it.kind === 'messenger') { // étape 285 : le cheval galope — ses jambes battent, son corps monte et descend
+          const moving = !!it.data.path?.length && !armyPosAt(it.data, nowMs).arrived;
+          it.walk += ((moving ? 1 : 0) - it.walk) * Math.min(1, dt * 6);
+          if (moving) it.gait += dt * 10;
+          it.legs.forEach((leg) => { leg.rotation.x = Math.sin(it.gait + leg.userData.phase) * 0.65 * it.walk; });
+          const bob = Math.abs(Math.sin(it.gait)) * 0.14 * it.walk;
+          for (const m of Object.values(it.meshes)) m.position.y = bob;
+          for (const leg of it.legs) leg.position.y = MSG_HIP_Y + bob;
+        } else if (it.legs) { // étape 222 : le géant marche — ses jambes se balancent l'une après l'autre, son corps tangue un peu
+          const moving = !!it.data.path?.length && !armyPosAt(it.data, nowMs).arrived;
+          it.walk += ((moving ? 1 : 0) - it.walk) * Math.min(1, dt * 5);
+          if (moving) it.gait += dt * 3.2;
+          const sw = Math.sin(it.gait) * 0.5 * it.walk;
+          it.legs[0].rotation.x = sw; it.legs[1].rotation.x = -sw;
+          for (const m of Object.values(it.meshes)) { m.position.y = Math.abs(Math.cos(it.gait)) * 0.25 * it.walk; m.rotation.z = Math.sin(it.gait) * 0.04 * it.walk; }
+        }
+        if (it.cloud) { it.cloud.rotation.y += dt * 0.7; it.cloud.position.y = Math.sin(nowMs / 700) * 0.25; } // le nuage tourne
+        if (it.irr) it.irr.rotation.y -= dt * 1.4; // nuage de l'irradiation (en sens inverse)
+        const hide = !!hiddenFn?.(it.owner, it.node.position.x, it.node.position.z, it.data); // (étape 279 : + l'armée — marquée, révélée…)
+        it.node.visible = !hide;
+        if (it.badge) it.badge.style.display = hide ? 'none' : '';
+        if (it.badge && camera && width > 0 && !hide) {
+          _v.set(it.node.position.x, groundY + (it.turret ? 8.6 : ARMY_HEIGHT + 1.1), it.node.position.z).project(camera);
+          it.badge.style.transform = `translate(${((_v.x + 1) / 2) * width}px, ${((1 - _v.y) / 2) * height}px) translate(-50%, -50%)`;
+        }
+        if (it.age >= POP_S) continue;
+        it.age += dt;
+        const e = easeOutBack(Math.min(1, it.age / POP_S));
+        it.node.scale.set(0.6 + 0.4 * Math.min(1, e), Math.max(0.001, e), 0.6 + 0.4 * Math.min(1, e));
+      }
+      updateDying(dt); // (étape 256 : morts animées)
+    },
+
+    dispose() {
+      for (const it of items.values()) Object.values(it.materials).forEach((m) => m.dispose());
+      layer?.remove();
+      items.clear();
+      scene.remove(group);
+      if (shared) { for (const k of Object.values(shared)) Object.values(k).forEach((g) => g.dispose()); shared = null; }
+      cloudMat?.dispose(); cloudGeo?.dispose(); cloudMat = cloudGeo = null;
+      if (turretShared) { Object.values(turretShared).forEach((g) => g.dispose()); turretShared = null; }
+      if (ancientShared) { for (const o of Object.values(ancientShared)) for (const g of Object.values(o)) g.dispose(); ancientShared = null; } // (étape 462)
+    },
+  };
+}

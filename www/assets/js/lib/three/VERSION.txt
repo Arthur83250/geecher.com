@@ -1,0 +1,2 @@
+Three.js r186 (npm three@0.186.1), licence MIT : voir LICENSE.
+Fichiers copiés tels quels depuis le paquet npm (build/three.module.js et build/three.core.js).
