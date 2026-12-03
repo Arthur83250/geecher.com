@@ -527,11 +527,10 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     onCenterHover: (id) => { hoveredCenter = id; }, // la zone d'influence n'est visible qu'au survol du centre de commandement
     onArmyHover: (id) => { hoveredArmy = id; },     // idem pour la zone d'influence d'une armée (aussi quand elle est sélectionnée)
     hpOf: (kind, ref) => { // { hp, max } : points de vie actuels et maximum (pour la jauge)
-      if (kind === 'center') { // (étape 134 : pendant son évolution, il gagne ses PV jusqu'au max du niveau suivant)
+      if (kind === 'center') { // (étape 538 : pendant son évolution, rien ne change — son maximum actuel ; le nouveau à la fin)
         if (hpState.centers[ref] === undefined) return null;
         const lvl = ecoAll[ref]?.ccLevel ?? 1;
-        const evolving = buildList.some((b) => b.owner === ref && b.kind === 'upgrade' && CENTER_LEVEL_UP[b.ref]);
-        return { hp: hpState.centers[ref], max: evolving ? centerMaxHp(lvl + 1) : Math.max(centerMaxHp(lvl), hpState.centers[ref]) };
+        return { hp: hpState.centers[ref], max: Math.max(centerMaxHp(lvl), hpState.centers[ref]) };
       }
       if (kind === 'exploit') return hpState.exploits[ref] === undefined ? null : { hp: hpState.exploits[ref], max: exploitHp(resList[ref]?.[0]) * (ecoAll[exploited[ref]]?.hpMult ?? 1) };
       if (kind === 'tower') { const t = towerList.find((q) => q.id === ref); return hpState.towers?.[ref] === undefined ? null : { hp: hpState.towers[ref], max: towerMaxHp(ecoAll[t?.owner], t) }; }
@@ -1945,9 +1944,9 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       const pr = priceInfo(cost);
       return {
         key: 'workers', label: '+1 ouvrier', overlay: '+1',
-        count: order ? `${order.count} en cours` : `prêts ${ready}`, time: order ? leftText(order) : '',
+        count: order ? `${order.count} en cours` : '', time: order ? leftText(order) : '', // (étape 538 : plus de « prêts N »)
         progress: order ? Math.max(0, Math.min(1, (nowMs - order.from) / Math.max(1, order.until - order.from))) : undefined,
-        detailHtml: costHtml(cost) + (order ? `<span class="ctx-cost-sep">|</span>prêts ${ready}` : ''),
+        detailHtml: costHtml(cost),
         disabled: pr.missing.length > 0, reason: pr.reason, keepOpen: true,
         onSelect: () => { onBuyWorker?.(1); playSfx(SFX_BUY, { volume: 0.7 }); },
       };
@@ -2101,9 +2100,9 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         const reserve = t.ready?.[kind] ?? 0; // (étape 398 : les soldats prêts de CETTE caserne)
         items.push({
           key: `one-${kind}`, tab, image, overlay: '+1', label: `+1 ${ONE[kind] ?? 'soldat'}`,
-          count: order ? `${order.count} en cours` : reserve ? `prêts ${reserve}` : '', time: order ? fmtLeft(order.until - nowMs) : '',
+          count: order ? `${order.count} en cours` : '', time: order ? fmtLeft(order.until - nowMs) : '', // (étape 538 : plus de « prêts N »)
           progress: order ? clamp01((nowMs - order.from) / Math.max(1, order.until - order.from)) : undefined,
-          detailHtml: costHtml(unit) + (order && reserve ? `${sep}prêts ${reserve}` : ''),
+          detailHtml: costHtml(unit),
           hint: `Ajoute 1 ${ONE[kind] ?? 'soldat'} : une armée de ce type le récupère près de cette caserne (${ARMY_MAX_MEN} soldats au plus).`, // (étape 409 : court)
           disabled: pr.missing.length > 0, reason: pr.reason, onSelect: () => onTrain?.(id, kind, 1),
         });
@@ -2712,8 +2711,10 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const inZone = !!p && inMyZone(p.x, p.z);
     const pr = priceInfo(TURRET_LEVEL_COST);
     const progress = order && order.per > 0 ? Math.max(0, Math.min(1, (clock() - order.from) / order.per)) : null;
-    if (next >= TURRET_MAX_LEVEL) out.up = { label: 'Niveau max', disabled: true, title: `Niveau ${TURRET_MAX_LEVEL} au plus`, progress };
-    else out.up = { label: `Niveau ${next + 1}`, disabled: pr.missing.length > 0 || !inZone, progress,
+    // (étape 538 : le bouton — le niveau actuel et, s'il y en a, les niveaux en attente : « Niveau 3 - (15 en attente) »)
+    const lvLabel = `Niveau ${level}${queued ? ` - (${queued} en attente)` : ''}`;
+    if (next >= TURRET_MAX_LEVEL) out.up = { label: queued ? lvLabel : 'Niveau max', disabled: true, title: `Niveau ${TURRET_MAX_LEVEL} au plus`, progress };
+    else out.up = { label: lvLabel, disabled: pr.missing.length > 0 || !inZone, progress,
       title: !inZone ? 'La tourelle doit être dans ta zone d\'influence (centre, tour ou caserne)' : pr.missing.length ? pr.reason : `+1 niveau : ${pr.text} (+${turretDamage(next + 1) - turretDamage(next)} dégâts par salve)`,
       onClick: () => onTurretLevel?.(a.id) };
     return out;
