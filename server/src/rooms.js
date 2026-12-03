@@ -380,7 +380,7 @@ class RoomManager {
    * Étape 376 : les COMMANDES DE DÉVELOPPEMENT (la console du jeu, touche F4) — réservées au maître du salon, et seulement après
    * la phrase d'activation (« apeus is the best »). Le texte est nettoyé comme celui du chat ; la réponse ne va qu'à lui :
    * { type: 'cheat_result', ok, text }. Commandes : « ressources N », « time N » (secondes, ou « time off »), « brouillard 0 | 1 »,
-   * « phase abondance | crepuscule | obscurite ».
+   * « phase abondance | crepuscule | obscurite », « alert » (l'alerte d'attaque, pour la tester).
    */
   cheat(room, player, msg, now = Date.now()) {
     if (typeof msg?.text !== 'string' || msg.text.length > 200) return fail('bad_message');
@@ -405,8 +405,11 @@ class RoomManager {
       this.#announceEconomy(room, now);
       return reply(true, `Mode dieu : 9999 de chaque ressource pour tous les joueurs (${ecos.length}), brouillard désactivé, constructions en 1 s, vue libre.`, { view: true }); // (étape 446 : + « view on »)
     }
+    if (words.length === 1 && words[0] === 'alert') { // (étape 561 : « alert » — l'alerte « Ta base est attaquée ! », chez lui seul, pour la tester)
+      return reply(true, 'Alerte d\'attaque déclenchée.', { alert: true });
+    }
     const all = words.length === 3 && words[2] === 'all' && /^ressources?$/.test(words[0]); // (étape 377 : « ressources N all » — à tout le monde)
-    if (words.length !== 2 && !all) return reply(false, 'Commande inconnue (god, ressources N [all], <ressource> N, time N, brouillard 0|1, phase nom, view on|off).');
+    if (words.length !== 2 && !all) return reply(false, 'Commande inconnue (god, alert, ressources N [all], <ressource> N, time N, brouillard 0|1, phase nom, view on|off).');
     const [cmd0, arg] = words, cmd = cmd0 === 'ressource' ? 'ressources' : cmd0; // (« ressource » ou « ressources »)
     if (cmd === 'view') { // (étape 446 : « view on » — la caméra recule sur toute la carte et zoome très près ; « view off » : normale)
       if (arg !== 'on' && arg !== 'off') return reply(false, 'Usage : view on ou view off.');
@@ -466,7 +469,7 @@ class RoomManager {
       this.#announceEconomy(room, now);
       return reply(true, `Phase : ${zones.CYCLE_PHASES[k].name ?? arg}.`);
     }
-    return reply(false, 'Commande inconnue (god, ressources N [all], <ressource> N, time N, brouillard 0|1, phase nom, view on|off).');
+    return reply(false, 'Commande inconnue (god, alert, ressources N [all], <ressource> N, time N, brouillard 0|1, phase nom, view on|off).');
   }
 
   /** Étape 376 : durée d'une construction — celle imposée par la commande « time » (console de développement), sinon la normale. */

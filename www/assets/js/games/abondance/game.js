@@ -3296,6 +3296,12 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     clearTimeout(attackTimer);
     attackTimer = setTimeout(() => { attackBanner.hidden = true; attackEdge.hidden = true; attackEdge.classList.remove('is-on'); }, ATTACK_SHOW_MS);
   }
+  /** Étape 561 : commande « alert » (console F4) — l'alerte « Ta base est attaquée ! », sur mon centre, même si l'alerte vient de passer. */
+  function testAttackAlert() {
+    attackState.base.last = -Infinity;
+    const c = placement.zoneOf(myId) ?? [0, 0];
+    underAttack('base', c[0], c[1]);
+  }
   /** Compare les PV avant / après un état reçu : mes bâtiments (centre, exploitations, tours) et mes armées. */
   function detectAttacks(prevHp, prevArmies, nextExploited, threat = false) {
     if (!started || over || eliminated.has(myId) || !prevHp) return;
@@ -3766,10 +3772,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         allyCooldowns = Object.fromEntries(Object.entries(nextCools ?? {}).map(([id, u]) => [id, u - offset]));
         updateRoster(); // (« allié » dans la liste des joueurs)
       }
-      if (darkEvent !== darkEventNow) { // (étape 264 : l'événement de l'Obscurité, annoncé)
-        darkEventNow = darkEvent;
-        if (darkEvent && started) { notifSound(); notify(DARK_EVENT_TEXT[darkEvent] ?? DARK_EVENTS[darkEvent]?.name ?? ''); }
-      }
+      darkEventNow = darkEvent; // (étape 264 ; étape 560 : l'événement de l'Obscurité n'est plus annoncé)
       if (cycleFrom !== null) cycleFromLocal = cycleFrom - offset; // (étape 258 : le cycle du temps)
       const prevBuilds = buildList;
       // Étape 170 : réserves des ressources ; les ressources épuisées disparaissent (leur place est libre)
@@ -3989,12 +3992,12 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     onSky(events, offset = 0) { if (started) sky.add(events, offset, clock()); },
     /** Étape 264 : un gisement qui émerge (Cristaux luminescents) : il sort de terre jusqu'à emergeAt (heure du serveur). */
     setEmerging(index, emergeAt, offset = 0) { const until = emergeAt - offset; resources.setEmerging(index, until, until - DARK_EVENTS.crystal.emergeMs); groundStir(index, until - DARK_EVENTS.crystal.emergeMs, until);
-      if (started) { notifSound(); notify(DARK_EVENT_TEXT.crystal); } }, // (étape 267 : à chaque Obscurité, annoncé)
+    }, // (étape 560 : plus d'annonce — étape 267 : elle l'était à chaque Obscurité)
     /** Étape 265 : le gisement s'enfonce dans la terre jusqu'à goneAt (heure du serveur), puis disparaît. */
     setVanishing(index, goneAt, offset = 0) { const until = Math.max(Date.now() + 1000, goneAt - offset); resources.setVanishing(index, until); groundStir(index, Date.now(), until); },
     /** Étape 251 : un message d'un joueur (aux alliés ou à tous). */
     receiveChat(msg) { chat.receive(msg); },
-    receiveCheat(msg) { if (typeof msg?.view === 'boolean') controls.setFreeView(msg.view); devConsole.receive(msg); }, // (étape 446 : « view on / off ») // (étape 376 : la réponse du serveur à une commande de la console)
+    receiveCheat(msg) { if (typeof msg?.view === 'boolean') controls.setFreeView(msg.view); if (msg?.alert === true) testAttackAlert(); devConsole.receive(msg); }, // (étape 446 : « view on / off ») // (étape 376 : la réponse du serveur à une commande de la console)
     /** Étape 288 : le pillage — étape 320 : on pille ton exploitation ('start'), tes pilleurs pillent ('begin'), le butin de chaque seconde ('tick'). */
     onPillage(msg) {
       if (msg.event === 'tick') { if (msg.got && Number.isFinite(msg.x)) pillageFloat(msg.x, msg.z, msg.got, msg.victim !== myId); return; } // (étape 313 ; étape 320 : au-dessus de l'exploitation pillée)
