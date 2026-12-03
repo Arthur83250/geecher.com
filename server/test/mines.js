@@ -46,9 +46,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(!zones.canAttack(mine), 'elle n\'attaque pas');
   });
 
-  await step('enterrer : il faut « Mine explosive » ; elle devient une mine enterrée (avec ses PV) ; déterrer : de nouveau une armée', () => {
-    assert.equal(manager.buryMine(room, pa, { id: mine.id }, t).code, 'not_available');
-    ea.upgrades = [...(ea.upgrades ?? []), 'mines'];
+  await step('enterrer (étape 550 : dès le départ) : elle devient une mine enterrée (avec ses PV) ; déterrer : de nouveau une armée', () => {
     mine.hp = 40;
     assert.ok(manager.buryMine(room, pa, { id: mine.id }, t).ok);
     run(2);

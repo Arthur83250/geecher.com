@@ -7579,3 +7579,9 @@ button.confirm-danger:hover:not(:disabled) {
 .dn-bottom-left>.dn-upgrades {
   min-width: calc(3 * 8.6rem + 2 * .32rem + 1.6rem);
 }
+/* Étape 549 : les étoiles SVG, deux fois plus grandes */
+.dn-star {
+  width: 2em;
+  height: 2em;
+  vertical-align: -.55em;
+}

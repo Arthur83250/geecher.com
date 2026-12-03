@@ -411,7 +411,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   const productionPanel = createProductionPanel({
     onNote: () => notifSound(),
     onArmyReady: (kind, dark = false) => { if (kind === 'messenger') sayUrl(MESSENGER_READY); else sayArmy(kind, 1, dark); if (kind === 'mine') playOnce(SFX_MINE); }, // (étape 222 : en même temps que la notification ; étape 234 : la mine)
-    onUpgradeDone: (id) => { if (id === 'mines') playOnce(SFX_MINE); }, // (étape 223 : « Mine explosive » terminée)
+    onUpgradeDone: (id) => { if (id === 'buryFast') playOnce(SFX_MINE); }, // (étape 223 ; étape 550 : « Vitesse enfouissement mine » terminée)
     parent: bottomLeft,
     container,
     resourceType: (i) => resList[i]?.[0],
@@ -2272,7 +2272,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         const hint = `Invisible une fois enterrée, elle explose sur une armée ennemie : ${MINE_DAMAGE} dégâts.`; // (étape 447 : court)
         return { title: armyLabel(id), items: blocks([], [
           // (étape 438 : « Enterrer », couleur du séisme ; pendant l'enfouissement, une barre défile dans le bouton)
-          a?.buryUntil && clock() < a.buryUntil ? { key: 'bury', button: true, tone: 'quake', label: 'Enterrer', progress: Math.max(0, Math.min(1, 1 - (a.buryUntil - clock()) / BURY_MS)), hint, disabled: true, reason: 'Elle creuse (un ordre de marche l\'interrompt)' }
+          a?.buryUntil && clock() < a.buryUntil ? { key: 'bury', button: true, tone: 'quake', label: 'Enterrer', progress: Math.max(0, Math.min(1, 1 - (a.buryUntil - clock()) / Math.max(1, a.buryUntil - (a.buryFrom ?? a.buryUntil - BURY_MS)))), /* (étape 550 : 5 s ou 1 s) */ hint, disabled: true, reason: 'Elle creuse (un ordre de marche l\'interrompt)' }
           : hasMines(eco) ? { key: 'bury', button: true, tone: 'quake', label: 'Enterrer', hint, onSelect: () => { onBuryMine?.(id); } }
             : { key: 'bury', button: true, tone: 'quake', label: 'Enterrer', hint, disabled: true, reason: 'Il faut d\'abord l\'amélioration « Mine explosive »' },
         ]) };

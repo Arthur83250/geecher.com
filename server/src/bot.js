@@ -50,7 +50,7 @@ const LEVELS = {
   normal: {
     think: 1500, actions: 2, idle: 0.05, parallel: 2, ccAfter: 2, maxExploits: 19, expand: false, spend: 0.75,
     armies: 6, armyEvery: 2.5 * MIN, men: 40, menPerMin: 3, turretMax: 10,
-    upgrades: ['armySpeed', 'reinforce', 'archerRange', 'turretRange', 'armor', 'mines', 'towerArmor', 'antinuke'],
+    upgrades: ['armySpeed', 'reinforce', 'archerRange', 'turretRange', 'armor', 'buryFast', 'towerArmor', 'antinuke'],
     exploreAfter: 1.5 * MIN, raidEvery: 1.5 * MIN, assaultFrom: 12 * MIN, assaultEvery: 5 * MIN, assaultMen: 70,
     retreatAt: 0.2, repairAt: 0.5, defend: 10, mines: 2,
     maxTowers: 4, barracks: 2, raidFrom: 3 * MIN, raidTwo: true, sandwich: true, focus: 'weak', edge: 1.3, gather: 120 * S,
@@ -59,7 +59,7 @@ const LEVELS = {
   hard: {
     think: 700, actions: 3, idle: 0, parallel: 3, ccAfter: 1, maxExploits: Infinity, expand: true, spend: 1,
     armies: 12, armyEvery: 1.5 * MIN, men: 70, menPerMin: 6, turretMax: 25,
-    upgrades: ['armySpeed', 'reinforce', 'archerRange', 'mines', 'towerRange', 'armor', 'turretRange', 'towerArmor', 'quake', 'nuke', 'antinuke'],
+    upgrades: ['armySpeed', 'reinforce', 'archerRange', 'buryFast', 'towerRange', 'armor', 'turretRange', 'towerArmor', 'quake', 'nuke', 'antinuke'],
     exploreAfter: 0, raidEvery: 1 * MIN, assaultFrom: 10 * MIN, assaultEvery: 4 * MIN, assaultMen: 75,
     retreatAt: 0.3, repairAt: 0.7, defend: 20, mines: 5,
     maxTowers: 10, barracks: 3, raidFrom: 2 * MIN, raidTwo: true, sandwich: true, focus: 'smart', edge: 1.1, gather: 90 * S,
@@ -439,7 +439,7 @@ class Bot {
     if (this.budget > 0 && zones.hasUpgrade(eco, 'antinuke') && !(game.antinukes?.[`center:${pid}`] > 0) && !building('antinuke')) {
       if (this.pay(zones.ANTINUKE_COST, eco, stock, av, now)) did(this.m.addAntinukes(this.room, this.p, { target: { kind: 'center' } }, now));
     }
-    if (this.budget > 0 && L.mines > 0 && zones.hasMines(eco) && now - this.lastMine > 20 * S && (game.mines ?? []).filter((q) => q.owner === pid).length < L.mines) {
+    if (this.budget > 0 && L.mines > 0 && (eco.ccLevel ?? 1) >= 4 && /* (étape 550 : comme avant, au niveau de l'ancienne « Mine explosive ») */ now - this.lastMine > 20 * S && (game.mines ?? []).filter((q) => q.owner === pid).length < L.mines) {
       this.lastMine = now;
       const toward = enemyCenters.length ? enemyCenters.map(([, c]) => c).sort((x, y) => dist(x, C) - dist(y, C))[0] : [0, 0];
       const ang = Math.atan2(toward[1] - C[1], toward[0] - C[0]) + (Math.random() - 0.5) * 1.2;

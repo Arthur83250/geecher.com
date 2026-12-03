@@ -32,7 +32,7 @@ function dpsBase(a) {
  */
 export function damageOf(a, eco) {
   const k = kindOf(a);
-  if (k === 'mine') return (eco?.upgrades ?? []).includes('mines') ? MINE_DAMAGE : 0;
+  if (k === 'mine') return MINE_DAMAGE; // (étape 550 : explosive dès le départ)
   if (k === 'ancient') return ANCIENT.damage;
   return Math.round(dpsOf(a) * 10) / 10;
 }
@@ -50,7 +50,7 @@ export function armyLines(a, eco, pending = 0) {
   const out = [];
   if (k === 'mine') { // (étape 234 : la mine d'exploration — repérage, et explosion une fois enterrée)
     // (étape 438 : rien sous ses PV — sauf, avec « Mine explosive », ses dégâts)
-    if ((eco?.upgrades ?? []).includes('mines')) out.push(`💥 Dégâts : ${MINE_DAMAGE} (explosion)`);
+    out.push(`💥 Dégâts : ${MINE_DAMAGE} (explosion)`); // (étape 550 : dès le départ)
     return out;
   }
   if (k === 'ancient') return [`💥 Dégâts : ${ANCIENT.damage} par salve (zone de ${ANCIENT.radius} m)`]; // (étape 462 : la tourelle ancienne)

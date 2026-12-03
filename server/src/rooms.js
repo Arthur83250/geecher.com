@@ -1881,7 +1881,7 @@ class RoomManager {
     if (a.buryUntil) return fail('building');
     // Étape 236 : elle s'arrête et creuse pendant BURY_MS (encore visible, et destructible) ; un ordre de marche l'interrompt
     const p = zones.armyPosAt(a, now);
-    Object.assign(a, { x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100, path: null, at: now, buryFrom: now, buryUntil: now + (zones.BURY_MS ?? 5000) });
+    Object.assign(a, { x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100, path: null, at: now, buryFrom: now, buryUntil: now + zones.buryMsOf(eco) }); // (étape 550 : 1 s avec « Vitesse enfouissement mine »)
     this.#announceEconomy(room, now);
     return { ok: true };
   }

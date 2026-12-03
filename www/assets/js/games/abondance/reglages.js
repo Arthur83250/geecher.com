@@ -161,7 +161,7 @@ export const BUILD_TIMES = {
   // Améliorations
   'upgrade:reinforce': 1 * MIN, 'upgrade:armySpeed': 1.5 * MIN, 'upgrade:sabotage': 50 * S,
   'upgrade:archerRange': 2 * MIN, 'upgrade:towerRange': 3 * MIN, 'upgrade:towerArmor': 2 * MIN,
-  'upgrade:mines': 1 * MIN, 'upgrade:armor': 2 * MIN, 'upgrade:turretRange': 5 * MIN,
+  'upgrade:buryFast': 1 * MIN, 'upgrade:armor': 2 * MIN, 'upgrade:turretRange': 5 * MIN,
   'upgrade:quake': 2 * MIN, 'upgrade:nuke': 5 * MIN, 'upgrade:antinuke': 1.5 * MIN,
   // Divers
   mine: 30 * S, nuke: 1.5 * MIN, nukeFlight: 30 * S, antinuke: 25 * S,
@@ -511,8 +511,9 @@ export const UPGRADES = {
   towerArmor: { name: 'Renforcement des tours d\'influence', cost: { wood: 1000 }, minLevel: 3, once: true, towerHpMult: 2,
     desc: 'Double les PV des tours d\'influence (1000 → 2000).' },
   // ----- Niveau 4 -----
-  mines: { name: 'Mine explosive', cost: { wood: 150, oil: 75 }, minLevel: 4, once: true, // (étape 472 : 150 or + 75 pétrole, 1 min ; étape 500 : 150 bois)
-    desc: 'Tes mines d\'exploration peuvent s\'enterrer : invisibles, elles explosent au passage d\'une armée ennemie (500 dégâts).' },
+  // (étape 550 : plus d'amélioration « Mine explosive » — les mines d'exploration s'enterrent et explosent dès le départ)
+  buryFast: { name: 'Vitesse enfouissement mine', cost: { wood: 150, oil: 75 }, minLevel: 4, once: true, // (étape 550)
+    desc: 'Tes mines s\'enterrent en 1 s (au lieu de 5 s).' },
   armor: { name: 'Blindage des exploitations avancées', cost: { wood: 1000 }, minLevel: 4, once: true, hpMult: 2, requires: 'reinforce',
     desc: 'Double encore les PV de tes exploitations (× 4 en tout).' },
   turretRange: { name: 'Portée de la tourelle mécanique', cost: { wood: 1250, oil: 250 }, minLevel: 4, once: true,
@@ -557,6 +558,7 @@ export const MINE_MAX = 10;         // mines par joueur en même temps (prix con
 export const MINE_RANGE = 10;       // m : zone d'influence (de déclenchement et d'explosion)
 export const MINE_COST = { wood: 250, oil: 100 };
 export const MINE_DAMAGE = 500;     // dégâts infligés à chaque armée ennemie dans sa zone quand elle explose (étape 98)
+export const BURY_FAST_MS = 1000; // étape 550 : avec « Vitesse enfouissement mine »
 export const BURY_MS = 5000;      // étape 236 : temps pour enterrer une mine d'exploration (elle creuse, encore visible)
 export const MINE_HP = 50;          // PV d'une mine : elle peut être détruite une fois détectée
 

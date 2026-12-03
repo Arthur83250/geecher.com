@@ -638,8 +638,7 @@ function near(x, z, d) {
       return null;
     };
     const p0 = spot(Math.max(12, zones.centerFootprint(ea.ccLevel) + 4));
-    assert.equal(manager.placeMine(room, pa, { x: p0[0], z: p0[1] }, t).code, 'not_available', 'il faut l\'amélioration');
-    assert.ok(manager.upgrade(room, pa, { id: 'mines' }, t).ok);
+    // (étape 550 : plus d'amélioration « Mine explosive » à acheter)
     assert.equal(manager.placeMine(room, pa, { x: c[0], z: c[1] }, t).code, 'bad_spot', 'pas sur un bâtiment');
     assert.equal(manager.placeMine(room, pa, { x: c[0] + 60, z: c[1] }, t).code, 'bad_spot', 'pas hors de la zone d\'influence');
     const oil0 = ea.stock.oil;
