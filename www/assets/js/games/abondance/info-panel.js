@@ -60,11 +60,11 @@ export function createInfoPanel({ parent }) {
   // Étape 489 : des pastilles d'état sous les PV (ex. « 🔥 Brûlure »)
   const status = document.createElement('div');
   status.className = 'dn-info-status';
-  // Étape 511 : la miniature descend jusqu'en bas du panneau ; à sa droite (après la jauge des PV), les pastilles d'état et le texte, qui défilent
+  // Étape 511 : la miniature descend jusqu'en bas du panneau. Étape 512 : les pastilles d'état et les statistiques passent dans
+  // la colonne de droite (celle des actions), sous les actions
   const text = document.createElement('div');
   text.className = 'dn-info-text';
   text.append(status, desc);
-  pic.append(text);
   body.append(title, owner, pic); // (étape 389 : le nom, le joueur, l'image, les PV — puis le reste) // (étape 204 : une seule colonne — nom, image 150 × 150, PV, puis le reste, qui défile)
   const empty = document.createElement('p');
   empty.className = 'dn-info-empty';
@@ -78,6 +78,7 @@ export function createInfoPanel({ parent }) {
   side.className = 'dn-info-side';
   const main = document.createElement('div');
   main.className = 'dn-info-main';
+  side.append(text); // (étape 512)
   main.append(col, side);
   el.append(panelHeader(el, 'Unité / bâtiment', [main], 'unit'), main);
   parent.append(el);
@@ -95,7 +96,7 @@ export function createInfoPanel({ parent }) {
     show(info) {
       body.hidden = !info;
       empty.hidden = !!info;
-      if (!info) { sig = ''; statusSig = ''; status.replaceChildren(); return; }
+      if (!info) { sig = ''; statusSig = ''; status.replaceChildren(); side.classList.remove('has-text'); return; }
       setText(name, info.title);
       stars.hidden = !info.stars;
       setText(stars, info.stars ?? '');
@@ -130,6 +131,7 @@ export function createInfoPanel({ parent }) {
       }
       note.hidden = !info.note;
       if (info.note) { setText(note, info.note.text); note.classList.toggle('is-ko', !info.note.ok); }
+      { const has = !!(info.lines?.length || info.status?.length || info.note || Number.isFinite(info.reserve)); side.classList.toggle('has-text', has); text.hidden = !has; } // (étape 512 : la colonne de droite s'affiche aussi pour les statistiques seules)
     },
   };
 }
