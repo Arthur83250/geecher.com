@@ -1908,7 +1908,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       if (up) items.push(B(ic('upgrade', up)));                                              // le centre lui-même : toujours à la fin (rien au niveau max)
       if (tower && fallen.has(myId)) items.unshift(B(rebuildItem())); // (étape 448 : reconstruire son centre, en premier)
       const tabs = [{ key: 'units', label: 'Unités' }, { key: 'buildings', label: 'Bâtiments' }];
-      if (level >= 2) tabs.push({ key: 'repair', icon: MENU_ICONS.repair, title: `Réparer : tes bâtiments et tes armées dans ta zone — ${REPAIR_SPEED} PV par seconde, ${REPAIR_WOOD_PER_HP} bois par PV. Une seule réparation à la fois.`, onSelect: enterRepair }); // (un bouton, pas un onglet)
+      if (level >= 2) tabs.push({ key: 'repair', icon: MENU_ICONS.repair, title: `Réparer : ${REPAIR_WOOD_PER_HP} bois = 1 PV`, onSelect: enterRepair }); // (un bouton, pas un onglet — étape 516 : au survol, seulement son prix)
       // (une tour d'influence : le même menu que le centre — étape 141 ; étape 388 : le nom est déjà à gauche, dans le panneau)
       return { title: '', items, layout: 'tiles', tabs, defaultTab: fallen.has(myId) && tower ? 'buildings' : 'units', oneRow: true };
     };

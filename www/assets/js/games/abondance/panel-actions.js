@@ -394,6 +394,7 @@ export function createPanelActions({ parent }) {
   function applyTabs(args) {
     const tabs = args.tabs ?? null;
     tabsEl.hidden = !tabs?.length;
+    tabsEl.classList.toggle('is-fit', !!args.oneRow); // (étape 516 : les onglets à la taille de leur texte — ils ne changent plus d'un onglet à l'autre)
     if (!tabs?.length) { activeTab = null; tabsSig = ''; tabsEl.replaceChildren(); return args.items; }
     if (!tabPicked || !tabs.some((t) => t.key === activeTab && !t.onSelect)) activeTab = args.defaultTab ?? tabs[0].key;
     const sig = tabs.map((t) => `${t.key}:${t.label}:${t.onSelect ? 'b' : ''}`).join('|');
