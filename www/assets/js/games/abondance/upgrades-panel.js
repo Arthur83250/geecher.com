@@ -71,7 +71,7 @@ export function createUpgradesPanel({ parent, onUpgrade }) {
     head.className = 'dn-upgrades-head';
     head.textContent = 'CDC'; // (étape 511 : « CDC » et ses étoiles sur la même ligne — niveau 0 : sans étoile)
     if (level > 1) { const st = document.createElement('span'); st.className = 'dn-up-stars'; st.textContent = ccStars(level); head.append(st); }
-    col.append(head);
+    void head; // (étape 556 : plus de « CDC ⭐⭐ » au-dessus des cases — le niveau est dans l'onglet ; les cases remontent)
     for (const id of idsOf(level)) {
       const b = document.createElement('button');
       b.type = 'button';
