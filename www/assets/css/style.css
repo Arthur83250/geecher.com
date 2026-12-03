@@ -7515,3 +7515,34 @@ button.confirm-danger:hover:not(:disabled) {
   font-weight: 700;
   color: rgba(255, 255, 255, .9);
 }
+/* Étape 545 : les étoiles du niveau du centre — un SVG (même rendu partout), à la taille du texte */
+.dn-star {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: -.14em;
+  flex: none;
+}
+.dn-star path {
+  fill: #ffc928;
+  stroke: #9a6200;
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+}
+/* Étape 545 : le symbole d'une amélioration, au-dessus de son nom */
+.dn-upgrades .dn-up-btn.has-ico {
+  flex-direction: column;
+  gap: .15rem;
+}
+.dn-up-ico {
+  display: flex;
+  line-height: 0;
+  color: #ffd84d;
+}
+.dn-up-btn[data-state="missing"] .dn-up-ico,
+.dn-up-btn[data-state="locked"] .dn-up-ico {
+  color: rgba(255, 255, 255, .45);
+}
+.dn-up-btn[data-state="bought"] .dn-up-ico {
+  color: #9be3a8;
+}

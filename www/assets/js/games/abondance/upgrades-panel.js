@@ -8,6 +8,7 @@
 
 import { UPGRADES, CENTER_LEVEL_UP, STOCK_NAMES, ccStars, buildMs } from './zones.js';
 import { panelHeader } from './panel-toggle.js';
+import { UPGRADE_ICONS } from './upgrade-icons.js'; // (étape 545 : un symbole par amélioration)
 
 const LEVELS = [1, 2, 3, 4, 5];
 const LOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="currentColor"/><path d="M8.2 10.5V8a3.8 3.8 0 017.6 0v2.5" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>';
@@ -81,6 +82,7 @@ export function createUpgradesPanel({ parent, onUpgrade }) {
       const name = document.createElement('span');
       name.className = 'dn-up-name';
       name.textContent = CENTER_LEVEL_UP[id] ? `Évoluer ${ccStars(CENTER_LEVEL_UP[id])}` : UPGRADES[id].name;
+      if (UPGRADE_ICONS[id]) { const ico = document.createElement('span'); ico.className = 'dn-up-ico'; ico.innerHTML = UPGRADE_ICONS[id]; b.append(ico); b.classList.add('has-ico'); } // (étape 545 : SVG fixe)
       const lock = document.createElement('span');
       lock.className = 'dn-up-lock';
       lock.innerHTML = LOCK_SVG; // contenu fixe défini ici
