@@ -661,18 +661,23 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       else if ((allyCooldowns[id] ?? 0) > nowC) rows.push({ cls: 'is-contact', title: `Contact avec ${who(id)} · nouvelle alliance possible dans`, owner: id, timer: fmtClock(allyCooldowns[id] - nowC), actions: [] });
       else rows.push({ cls: 'is-contact', icon: 'contact', title: `Contact avec ${who(id)}`, owner: id, timer: '', actions: [{ icon: 'alliance', label: 'Demander alliance', cls: 'is-ask', run: () => { sayUrl(MESSENGER_ALLY); onAllyRequest?.(id); } }] }); // (étape 310 : « Faisons alliance ! »)
     }
-    for (const [id, until] of Object.entries(allianceUntil)) rows.push({ cls: 'is-ally', icon: 'alliance', title: `Allié : ${who(id)}`, owner: id, timer: fmtClock(until - nowC), actions: [] });
+    for (const [id, until] of Object.entries(allianceUntil)) rows.push({ cls: 'is-ally', dot: true, title: who(id), hint: `Alliance avec ${who(id)} : encore ${fmtClock(until - nowC)}`, owner: id, timer: '', actions: [] }); // (étape 529 : le rond de sa couleur et son nom, seulement — le temps restant au survol)
     for (const [id, until] of Object.entries(allyCooldowns)) if (until > nowC && allianceUntil[id] === undefined && !contacts.has(id)) rows.push({ cls: 'is-wait', title: `⏳ ${who(id)} · nouvelle alliance dans`, owner: id, timer: fmtClock(until - nowC), actions: [] });
     for (const r of allyReqs) if (r.from === myId && r.until > nowC && !contacts.has(r.to)) rows.push({ cls: 'is-wait', title: `Demande envoyée à ${who(r.to)}`, owner: r.to, timer: fmtClock(r.until - nowC), actions: [] });
     const glow = rows.some((x) => x.cls === 'is-request' || (x.cls === 'is-contact' && x.actions.length));
     const hasMsg = armyList.some((a) => a.owner === myId && isMessenger(a)); // (étape 422 : la pastille « Messager 0/1 · 1/1 »)
-    const sig = `${hasMsg}|${glow}|${rows.map((x) => `${x.cls}${x.title}${x.timer}${x.actions.map((a) => a.label).join()}`).join('|')}`;
+    const sig = `${hasMsg}|${glow}|${rows.map((x) => `${x.cls}${x.title}${x.timer}${x.hint ?? ''}${x.actions.map((a) => a.label).join()}`).join('|')}`;
     if (sig === allyBoxSig) return;
     allyBoxSig = sig;
     allyBox.classList.toggle('is-lit', glow);
     const head = document.createElement('h3');
     head.className = 'ally-box-title';
     head.innerHTML = `<i class="ally-ico">${MENU_ICONS.alliance}</i>Alliances`; // (étape 299 : l'icône SVG remplace l'emoji)
+    // Étape 529 : comment faire une alliance — au survol du logo et du titre (plus dans la box)
+    const tip = document.createElement('span');
+    tip.className = 'ally-box-tip';
+    tip.textContent = `Envoie ton messager à ${MESSENGER.range} m du messager d'un autre joueur pour lui proposer une alliance.`;
+    head.append(tip);
     // Étape 422 : « Messager 1/1 » (ou 0/1) — un clic centre la caméra sur mon messager (le zoom ne change pas)
     const msgBtn = document.createElement('button');
     msgBtn.type = 'button';
@@ -687,12 +692,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       if (p) controls.focus(p.x, p.z);
     });
     const kids = [head, msgBtn];
-    if (!rows.length) {
-      const p = document.createElement('p');
-      p.className = 'ally-box-empty';
-      p.textContent = `Aucune alliance. Envoie ton messager à ${MESSENGER.range} m du messager d'un autre joueur.`;
-      kids.push(p);
-    }
+    // (étape 529 : plus de texte « Aucune alliance… » — l'explication est au survol du titre)
     for (const x of rows) {
       const row = document.createElement('div');
       row.className = `ally-row ${x.cls}`;
@@ -703,6 +703,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       t.className = 'ally-row-title';
       t.textContent = x.title;
       if (x.icon) { const i = document.createElement('i'); i.className = 'ally-ico'; i.innerHTML = MENU_ICONS[x.icon]; line.append(i); }
+      if (x.dot) { const d = document.createElement('span'); d.className = 'ally-dot'; line.append(d); } // (étape 529)
+      if (x.hint) row.title = x.hint;
       line.append(t);
       if (x.timer) { const tm = document.createElement('span'); tm.className = 'ally-row-timer'; tm.textContent = x.timer; line.append(tm); }
       row.append(line);
