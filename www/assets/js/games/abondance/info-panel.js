@@ -27,11 +27,16 @@ export function createInfoPanel({ parent }) {
   const lvBtn = document.createElement('button');
   lvBtn.type = 'button';
   lvBtn.className = 'dn-info-level-up';
+  const lvLabel = document.createElement('span');
+  lvBtn.append(lvLabel);
+  // (étape 519 : plus de niveau affiché — il est déjà en jeu ; le bouton prend toute la largeur, la progression dessous)
+  const lvTrack = document.createElement('div');
+  lvTrack.className = 'dn-info-level-track';
   const lvFill = document.createElement('i');
   lvFill.className = 'dn-info-level-fill';
-  const lvLabel = document.createElement('span');
-  lvBtn.append(lvFill, lvLabel);
-  lvBar.append(lvText, lvBtn);
+  lvTrack.append(lvFill);
+  lvText.hidden = true;
+  lvBar.append(lvText, lvBtn, lvTrack);
   view.append(lvBar);
   let lvClick = null;
   lvBtn.addEventListener('click', () => { if (!lvBtn.disabled) lvClick?.(); });
@@ -116,16 +121,15 @@ export function createInfoPanel({ parent }) {
       setText(name, info.title);
       stars.hidden = !info.stars;
       setText(stars, info.stars ?? '');
-      lvBar.hidden = !info.level;
-      if (info.level) {
-        setText(lvText, info.level.text);
+      lvBar.hidden = !info.level?.up; // (étape 519 : seulement mes tourelles — le bouton « +1 niveau »)
+      if (info.level?.up) {
         const up = info.level.up;
-        lvBtn.hidden = !up;
-        if (up) {
+        {
           setText(lvLabel, up.label);
           lvBtn.disabled = !!up.disabled;
           if (lvBtn.title !== (up.title ?? '')) lvBtn.title = up.title ?? '';
-          lvFill.style.width = Number.isFinite(up.progress) ? `${(up.progress * 100).toFixed(1)}%` : '0%';
+          lvTrack.hidden = !Number.isFinite(up.progress); // (un niveau en cours : la barre se remplit)
+          if (!lvTrack.hidden) lvFill.style.width = `${(up.progress * 100).toFixed(1)}%`;
           lvClick = up.onClick ?? null;
         }
       }
