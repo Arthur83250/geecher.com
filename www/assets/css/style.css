@@ -7044,3 +7044,7 @@ button.confirm-danger:hover:not(:disabled) {
 .dn-acts-list.is-pills { flex-direction: row; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; gap: .35rem .45rem; }
 .dn-acts-list.is-pills .dn-act-head { flex: 0 0 100%; }
 .dn-acts-list.is-pills .dn-pill + .dn-pill { margin-top: 0; }
+/* Étape 521 : les capacités actives (Séisme, Foudre, Enterrer…) — plus petites, texte normal (plus en gras), coins moins arrondis */
+.dn-acts-list .dn-act.is-pill { gap: .35rem; padding: .28rem .65rem; border-radius: 7px; font-size: .74rem; font-weight: 400; }
+.dn-acts-list .dn-act.is-pill .dn-act-label { font-weight: 400; }
+.dn-acts-list .dn-act.is-pill .dn-pill-sym { font-size: .8rem; }
