@@ -1697,3 +1697,5 @@ button.confirm-danger:hover:not(:disabled) { box-shadow: 0 10px 28px rgba(220, 5
 .dn-info-level-up[hidden] { display: none; }
 .dn-info-level-up span { position: relative; }
 .dn-info-level-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255, 255, 255, .28); }
+/* Étape 518 : les statistiques (PV, dégâts) un peu plus grandes */
+.dn-info-text .dn-info-lines { font-size: .9rem; font-weight: 700; }

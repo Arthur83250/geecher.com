@@ -29,7 +29,7 @@ import { createStartSpots } from './start-spots.js';
 import { createConstructionSites } from './construction.js';
 import { createUpgradesPanel } from './upgrades-panel.js';
 import { createOnboarding } from './onboarding.js';
-import { armyLines, armyRank } from './army-stats.js'; // (étape 201 : le panneau « Armée » est supprimé : ses statistiques vont dans « Unité / bâtiment »)
+import { armyRank, damageOf, fmtDamage } from './army-stats.js'; // (étape 201 : le panneau « Armée » est supprimé : ses statistiques vont dans « Unité / bâtiment »)
 import { preloadUnitImages } from './unit-images.js';
 import { createProductionPanel } from './production-panel.js';
 import { SVG as RES_SVG, ROWS as RES_ROWS } from './resource-bar.js';
@@ -2698,10 +2698,10 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       const a = armyList.find((q) => q.id === t.id);
       if (a) {
         if (a.hp !== undefined) hp = { hp: a.hp, max: a.maxHp ?? a.hp };
-        if (!isConvoy(a)) lines.push(...armyLines(a, ecoAll[a.owner], buildList.find((b) => b.kind === 'recruit' && b.ref === a.id)?.count ?? 0));
-        if (a.pillage && a.target?.kind === 'exploit') lines.push(`🏴 Détourne une exploitation de ${nameOfId[exploited[a.target.index]] ?? 'Joueur'}`); // (étape 288 ; étape 320 ; étape 381)
-        if (lootLine(a.loot)) lines.push(`💰 Butin : ${lootLine(a.loot)}`, a.owner === myId ? 'À ramener dans ta zone d\'influence' : '');
-        if (a.target || a.engaged) lines.push('⚔ Au combat');
+        // Étape 518 : les statistiques d'une unité — ses PV actuels, puis ses dégâts (un simple nombre ; rien si elle n'en fait pas)
+        if (hp) lines.push(`${Math.max(0, Math.ceil(hp.hp))}PV`);
+        const dmg = isConvoy(a) ? 0 : damageOf(a, ecoAll[a.owner]);
+        if (dmg > 0) lines.push(`Dégâts : ${fmtDamage(dmg)}`);
         if (a.burnUntil > clock()) status.push({ text: `🔥 Brûlure · ${Math.ceil((a.burnUntil - clock()) / 1000)} s`, tone: 'burn' }); // (étape 489 : Kleomène)
       }
     } else if (t.kind === 'center') { /* (étape 389 : le niveau est dans le nom ; rien d'autre sous les PV) */ }
@@ -2712,10 +2712,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       ...(isDark() ? [`Maudit pendant l'Obscurité : brise-le — ${lootText(NIGHT_DECOR[DECOR[t.index]?.kind]?.crystal)}`, 'Brisé, il libère le passage ; il réapparaîtra pendant l\'Abondance'] : [`Il ne se brise que pendant l'Obscurité (${lootText(NIGHT_DECOR[DECOR[t.index]?.kind]?.crystal)})`]));
     else if (t.kind === 'relic') lines.push('Objet de la nuit : neutre, visible de tous', `Brise-le — ${lootText(NIGHT_RELICS.types[relics.dataOf(t.id)?.type]?.crystal)}`, 'Il tombe en poussière à la fin de l\'Obscurité'); // (étape 281)
     const ak = t.kind === 'army' ? kindOf(armyList.find((q) => q.id === t.id)) : null;
-    const onlyDamage = ['turret', 'ancient', 'infantry', 'archer', 'saboteur'].includes(ak); // (étape 434 : la tourelle ; étape 438 : guerriers, canonniers, pilleurs)
-    if (info.tag && t.kind !== 'center' && !onlyDamage) lines.push(...info.tag.split('\n')); // (étape 434 : la tourelle — son « Détecteur » est à droite)
-    if (onlyDamage) lines.splice(0, lines.length, ...lines.filter((l) => l.startsWith('💥'))); // (seulement leurs dégâts sous leurs PV)
-    if (t.kind === 'mine') lines.splice(0, lines.length, `💥 Dégâts : ${MINE_DAMAGE} (explosion)`); // (étape 438 : la mine enterrée)
+    if (info.tag && t.kind !== 'center' && t.kind !== 'army') lines.push(...info.tag.split('\n')); // (étape 518 : une unité — seulement ses PV et ses dégâts)
+    if (t.kind === 'mine') lines.splice(0, lines.length, `Dégâts : ${MINE_DAMAGE}`); // (étape 438 : la mine enterrée ; étape 518 : le nombre seul)
     const neutral = t.kind === 'boulder' || t.kind === 'rock' || t.kind === 'decor' || t.kind === 'relic';
     const reserve = t.kind === 'exploit' && resList[t.index] ? (resources.isExhausted(t.index) ? 0 : Math.max(0, Math.min(1, reserveLeft(t.index) / NODE_RESERVE))) : null; // (étape 421 : la jauge de réserve)
     const tl = t.kind === 'army' && ['turret'].includes(ak) ? turretLevelOf(armyList.find((q) => q.id === t.id)) : null; // (étape 517)

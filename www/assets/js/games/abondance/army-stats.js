@@ -26,6 +26,18 @@ function dpsBase(a) {
   return a.men * meleeDps(k);
 }
 
+/**
+ * Étape 518 : les dégâts d'une unité, un simple nombre (plus de « /s », ni de « (zone) ») — 0 : elle n'en fait pas (le messager).
+ * Le géant : ceux de sa capacité passive (son nuage radioactif) ; la tourelle ancienne : une salve ; la mine : son explosion.
+ */
+export function damageOf(a, eco) {
+  const k = kindOf(a);
+  if (k === 'mine') return (eco?.upgrades ?? []).includes('mines') ? MINE_DAMAGE : 0;
+  if (k === 'ancient') return ANCIENT.damage;
+  return Math.round(dpsOf(a) * 10) / 10;
+}
+export const fmtDamage = (n) => num(n, 1);
+
 /** Rang d'avancement d'une sorte d'armée (le niveau du centre qui la débloque) : la plus avancée d'une sélection s'affiche. */
 export const armyRank = (a) => (ARMY_TYPES[kindOf(a)]?.minLevel ?? 1);
 
