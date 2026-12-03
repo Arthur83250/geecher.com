@@ -7422,3 +7422,11 @@ button.confirm-danger:hover:not(:disabled) {
 .dn-info.is-paused .dn-info-level {
   pointer-events: none;
 }
+/* Étape 536 : les statistiques (et pastilles d'état) dans la colonne du milieu, sous la jauge des PV */
+.dn-info-body>.dn-info-text {
+  flex: 0 1 auto;
+  width: auto;
+  min-height: 0;
+  margin: .15rem 0 0;
+  padding: 0;
+}

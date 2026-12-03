@@ -84,7 +84,7 @@ export function createInfoPanel({ parent }) {
   const text = document.createElement('div');
   text.className = 'dn-info-text';
   text.append(status, desc);
-  body.append(title, owner, hpRow); // (étape 389 : le nom, le joueur, l'image, les PV — puis le reste) // (étape 204 : une seule colonne — nom, image 150 × 150, PV, puis le reste, qui défile)
+  body.append(title, owner, hpRow, text); // (étape 536 : les statistiques au milieu, sous la jauge des PV) // (étape 389 : le nom, le joueur, l'image, les PV — puis le reste) // (étape 204 : une seule colonne — nom, image 150 × 150, PV, puis le reste, qui défile)
   const empty = document.createElement('p');
   empty.className = 'dn-info-empty';
   empty.textContent = 'Clic gauche sur une unité, un bâtiment ou une ressource : ses informations s\'affichent ici.';
@@ -97,7 +97,7 @@ export function createInfoPanel({ parent }) {
   side.className = 'dn-info-side';
   const main = document.createElement('div');
   main.className = 'dn-info-main';
-  side.append(text); // (étape 512)
+  // (étape 536 : les statistiques ne sont plus dans la colonne des actions)
   main.append(col, side);
   // Étape 534 : TROIS divisions — tout à gauche, la miniature (toute la hauteur du panneau) ; au milieu, le titre de la section,
   // le nom, le joueur et la jauge des PV ; à droite, les actions (inchangées)
@@ -168,7 +168,7 @@ export function createInfoPanel({ parent }) {
       }
       note.hidden = !info.note;
       if (info.note) { setText(note, info.note.text); note.classList.toggle('is-ko', !info.note.ok); }
-      { const has = !!(info.lines?.length || info.status?.length || info.note || Number.isFinite(info.reserve)); side.classList.toggle('has-text', has); text.hidden = !has; } // (étape 512 : la colonne de droite s'affiche aussi pour les statistiques seules)
+      { const has = !!(info.lines?.length || info.status?.length || info.note || Number.isFinite(info.reserve)); text.hidden = !has; } // (étape 512 : la colonne de droite s'affiche aussi pour les statistiques seules)
     },
   };
 }

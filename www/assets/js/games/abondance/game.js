@@ -2713,7 +2713,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const pr = priceInfo(TURRET_LEVEL_COST);
     const progress = order && order.per > 0 ? Math.max(0, Math.min(1, (clock() - order.from) / order.per)) : null;
     if (next >= TURRET_MAX_LEVEL) out.up = { label: 'Niveau max', disabled: true, title: `Niveau ${TURRET_MAX_LEVEL} au plus`, progress };
-    else out.up = { label: '+1 niveau', disabled: pr.missing.length > 0 || !inZone, progress,
+    else out.up = { label: `Niveau ${next + 1}`, disabled: pr.missing.length > 0 || !inZone, progress,
       title: !inZone ? 'La tourelle doit être dans ta zone d\'influence (centre, tour ou caserne)' : pr.missing.length ? pr.reason : `+1 niveau : ${pr.text} (+${turretDamage(next + 1) - turretDamage(next)} dégâts par salve)`,
       onClick: () => onTurretLevel?.(a.id) };
     return out;
