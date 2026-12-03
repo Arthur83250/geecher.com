@@ -128,8 +128,10 @@ export function createInfoPanel({ parent }) {
           setText(lvLabel, up.label);
           lvBtn.disabled = !!up.disabled;
           if (lvBtn.title !== (up.title ?? '')) lvBtn.title = up.title ?? '';
-          lvTrack.hidden = !Number.isFinite(up.progress); // (un niveau en cours : la barre se remplit)
-          if (!lvTrack.hidden) lvFill.style.width = `${(up.progress * 100).toFixed(1)}%`;
+          // (étape 524 : la barre garde TOUJOURS sa place — une classe, pas « hidden », que le thème masque complètement)
+          const busy = Number.isFinite(up.progress);
+          lvTrack.classList.toggle('is-idle', !busy);
+          lvFill.style.width = busy ? `${(up.progress * 100).toFixed(1)}%` : '0%';
           lvClick = up.onClick ?? null;
         }
       }

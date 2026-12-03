@@ -31,7 +31,7 @@ const MODEL_KEYS = ['castle', 'roof', 'wood', 'target', 'banner'];
 const MODEL_KEYS1 = ['castle', 'wood', 'target', 'banner', 'bronze', 'black']; // (étape 334 : la caserne de niveau 1)
 const MODEL_KEYS2 = ['castle', 'wood', 'target', 'banner', 'black']; // (étape 352 : la caserne de niveau 2)
 const MODEL_KEYS3 = ['castle', 'banner', 'black', 'steel', 'bronze']; // (étape 357 : la caserne de niveau 3 ; sa roue d'acier tourne à part)
-const MODEL_KEYS4 = ['castle', 'bronze', 'uranium']; // (étape 371 : la caserne de niveau 4 ; sa roue et ses pattes à part)
+const MODEL_KEYS4 = ['castle', 'bronze', 'uranium', 'banner']; // (étape 371 : la caserne de niveau 4 ; sa roue et ses pattes à part — étape 523 : + banner, la couleur du joueur)
 const aoTex = {};
 const aoTextureOf = (file) => {
   if (!aoTex[file]) { const t = new THREE.TextureLoader().load(new URL(`../../../img/abondance/${file}`, import.meta.url).href); t.flipY = false; t.colorSpace = THREE.NoColorSpace; aoTex[file] = t; }

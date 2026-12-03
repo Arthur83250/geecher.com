@@ -1171,18 +1171,28 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   function enterStormMode() {
     if (!heroLevelOk()) { productionPanel.note(`⛔ Éclair impossible : il faut un centre de commandement niv. ${HERO_ACTIVE_LEVEL - 1}`); return; }
     if (!isAbundance()) { productionPanel.note('⛔ Éclair impossible : seulement pendant l\'Abondance'); return; }
-    menu.hide(); exitRepair(); exitTowerMode(); exitMineMode(); exitNukeMode(); exitShieldMode();
+    menu.hide(); exitRepair(); exitTowerMode(); exitMineMode(); exitNukeMode(); exitShieldMode(); exitPillageMode();
     stormMode = true;
     canvas.style.cursor = STORM_CURSOR;
   }
   function exitStormMode() { if (!stormMode) return; stormMode = false; canvas.style.cursor = 'default'; }
+  // Étape 522 : DÉTOURNER (les pilleurs) — le bouton « Détourner », puis le curseur devient une pièce d'or : clic gauche sur une
+  // exploitation ennemie (les pilleurs y vont et la détournent, comme avant) ; clic droit ou Échap : on annule
+  let pillageMode = null; // les armées de pilleurs qui détourneront, ou null
+  const PILLAGE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" fill="#f5c542" stroke="#7a5200" stroke-width="2.5"/><circle cx="20" cy="20" r="11" fill="none" stroke="#b8860b" stroke-width="2"/><path d="M20 12v16M16 15.5h6a2.8 2.8 0 0 1 0 5.5h-4a2.8 2.8 0 0 0 0 5.5h6" fill="none" stroke="#7a5200" stroke-width="2.2" stroke-linecap="round"/></svg>')}") 20 20, crosshair`;
+  function enterPillageMode(ids) {
+    menu.hide(); exitRepair(); exitTowerMode(); exitMineMode(); exitNukeMode(); exitShieldMode(); exitStormMode(); exitInvisMode(); exitBlazeMode();
+    pillageMode = [...ids];
+    canvas.style.cursor = PILLAGE_CURSOR;
+  }
+  function exitPillageMode() { if (!pillageMode) return; pillageMode = null; canvas.style.cursor = 'default'; }
   // Étape 480 : l'INVISIBILITÉ d'Akhenor — le curseur : un œil barré violet ; clic gauche sur une de ses unités, dans sa zone
   let invisMode = false;
   const INVIS_CURSOR = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40"><path d="M4 20c4-7 9.5-10.5 16-10.5S32 13 36 20c-4 7-9.5 10.5-16 10.5S8 27 4 20z" fill="#8a5cff" fill-opacity=".55" stroke="#fff" stroke-width="2.4"/><circle cx="20" cy="20" r="4.5" fill="#fff"/><path d="M7 33 33 7" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>')}") 20 20, crosshair`;
   function enterInvisMode() {
     if (!heroLevelOk()) { productionPanel.note(`⛔ Invisibilité impossible : il faut un centre de commandement niv. ${HERO_ACTIVE_LEVEL - 1}`); return; }
     if (!isDark()) { productionPanel.note('⛔ Invisibilité impossible : seulement pendant l\'Obscurité'); return; }
-    menu.hide(); exitRepair(); exitTowerMode(); exitMineMode(); exitNukeMode(); exitShieldMode();
+    menu.hide(); exitRepair(); exitTowerMode(); exitMineMode(); exitNukeMode(); exitShieldMode(); exitPillageMode();
     invisMode = true;
     canvas.style.cursor = INVIS_CURSOR;
   }
@@ -1196,7 +1206,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   function enterBlazeMode() {
     if (!heroLevelOk()) { productionPanel.note(`⛔ Déflagration impossible : il faut un centre de commandement niv. ${HERO_ACTIVE_LEVEL - 1}`); return; }
     if (isDark()) { productionPanel.note('⛔ Déflagration impossible : pas pendant l\'Obscurité'); return; }
-    menu.hide(); exitRepair(); exitTowerMode(); exitMineMode(); exitNukeMode(); exitShieldMode();
+    menu.hide(); exitRepair(); exitTowerMode(); exitMineMode(); exitNukeMode(); exitShieldMode(); exitPillageMode();
     blazeMode = true;
     canvas.style.cursor = BLAZE_CURSOR;
   }
@@ -2167,7 +2177,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const lootItem = (a) => {
       const txt = lootLine(a?.loot);
       return txt ? { key: 'loot', label: `💰 Butin : ${txt}`, disabled: true, reason: 'Ramène-le dans ta zone d\'influence pour l\'encaisser (détruits en route, il est perdu)' }
-        : { key: 'loot', button: true, label: '🏴 Détourner', disabled: true, reason: `Clic droit sur une exploitation ennemie, puis « Détourner » : si tes pilleurs restent ${CAPTURE_MS / 1000} s à portée, elle devient la tienne` };
+        : { key: 'loot', button: true, label: '🏴 Détourner', disabled: true, reason: `Bouton « Détourner », puis clic sur une exploitation ennemie : si tes pilleurs restent ${CAPTURE_MS / 1000} s à portée, elle devient la tienne` };
     };
     /** « Sabotage » des saboteurs : prêt ou en recharge (temps restant). */
     const sabotageItem = (a) => {
@@ -2228,7 +2238,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
             : { key: 'bury', button: true, tone: 'quake', label: 'Enterrer', hint, disabled: true, reason: 'Il faut d\'abord l\'amélioration « Mine explosive »' },
         ]) };
       }
-      if (kindOf(a) === 'saboteur') return { title: title(), items: blocks([], [{ key: 'pillage', chip: '🏴 Détourner', desc: `Clic droit sur une exploitation ennemie : ${CAPTURE_MS / 1000} s à portée, elle est à toi.` }]) }; // (étape 438 ; étape 517 : une capacité active)
+      if (kindOf(a) === 'saboteur') return { title: title(), items: blocks([], [{ key: 'pillage', button: true, tone: 'pillage', sym: '🪙', label: 'Détourner', // (étape 522 : un bouton, comme le géant — puis on vise)
+        hint: `Vise une exploitation ennemie : si tes pilleurs restent ${CAPTURE_MS / 1000} s à portée, elle devient la tienne. Clic droit : annuler.`, onSelect: () => enterPillageMode([id]) }]) };
       if (kindOf(a) === 'infantry' || kindOf(a) === 'archer') return { title: title(), items: [] }; // (étape 424 : guerriers, canonniers — étape 426 : pilleurs aussi — pas d'extension à droite ; « Détourner » : clic droit sur une exploitation)
       if (!troll()) {
         // Étape 386 : les soldats se commandent dans une caserne ; l'armée les récupère dans la zone d'une caserne
@@ -2292,7 +2303,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     if (foe.kind === 'exploit') { // (étape 320 : des pilleurs sélectionnés, sur une exploitation ennemie ; étape 381 : « Détourner » — en prendre le contrôle)
       const pillers = sel.filter((id) => kindOf(armyList.find((q) => q.id === id)) === 'saboteur');
       const items = [attack];
-      if (sel.length) items.push(pillers.length
+      if (false && sel.length) items.push(pillers.length // (étape 522 : « Détourner » n'est plus au clic droit — c'est le bouton des pilleurs, puis la visée)
         ? { label: `${isTreatyAlly(foeOwner) ? '⚠️ Trahir : détourner' : '🏴 Détourner'}`, detail: pillers.length > 1 ? `${pillers.length} armées de pilleurs` : armyLabel(pillers[0]),
           hint: `Tes pilleurs prennent le contrôle de cette exploitation : s'ils restent ${CAPTURE_MS / 1000} s à portée, elle devient la tienne (sa production avec). S'ils meurent ou s'en vont, le minuteur repart de zéro.${isTreatyAlly(foeOwner) ? ` ${who} est ton allié : détourner rompt aussitôt votre alliance.` : ''}`,
           onSelect: () => { sayArmies(pillers, 0.5); for (const id of pillers) onPillage?.(id, foe.index); } }
@@ -2340,6 +2351,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   const onContextMenu = (e) => {
     e.preventDefault();
     menu.hide();
+    if (pillageMode) { exitPillageMode(); return; } // (étape 522 : clic droit — on ne détourne plus)
     if (blazeMode) { exitBlazeMode(); return; } // (étape 489)
     if (invisMode) { exitInvisMode(); return; } // (étape 480)
     if (stormMode) { exitStormMode(); return; } // (étape 474)
@@ -2420,7 +2432,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   const onBoxMove = (e) => {
     const d = downAt;
     if (!d || e.pointerId !== d.id) return;
-    if (!d.box && (Math.hypot(e.clientX - d.x, e.clientY - d.y) <= BOX_PX || nukeMode || mineMode || towerMode || repairMode || shieldMode || stormMode || invisMode || blazeMode || !canAct())) return;
+    if (!d.box && (Math.hypot(e.clientX - d.x, e.clientY - d.y) <= BOX_PX || nukeMode || mineMode || towerMode || repairMode || shieldMode || stormMode || invisMode || blazeMode || pillageMode || !canAct())) return;
     if (controls.pointers.size > 1) { downAt = null; boxEl.hidden = true; return; } // deux doigts : la carte bouge
     if (!d.box) canvas.setPointerCapture?.(e.pointerId); // la souris peut sortir du canevas (ou de la fenêtre) sans tout bloquer
     d.box = true;
@@ -2472,6 +2484,16 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       const p = rayAt(e.clientX, e.clientY).ray.intersectPlane(groundPlane, new THREE.Vector3());
       if (p && mineSpotValid(p.x, p.z)) { onPlaceMine?.(Math.round(p.x * 100) / 100, Math.round(p.z * 100) / 100); playSfx(SFX_PLACE, { volume: 0.8 }); exitMineMode(); }
       else notify('⛔ Impossible ici : la mine doit être dans ta zone d\'influence, sur un endroit libre (ni bâtiment, ni armée, ni ressource).', 'error');
+      return;
+    }
+    if (pillageMode) { // (étape 522 : détourner — une exploitation ennemie)
+      const ids = pillageMode.filter((id) => armyList.some((q) => q.id === id && q.owner === myId));
+      const foe = enemyTarget(labels.targetAt(e.clientX, e.clientY));
+      exitPillageMode();
+      if (foe?.kind !== 'exploit') { productionPanel.note('⛔ Détourner : vise une exploitation ennemie'); return; }
+      if (!ids.length) return;
+      sayArmies(ids, 0.5);
+      for (const id of ids) onPillage?.(id, foe.index);
       return;
     }
     if (blazeMode) { // (étape 489 : la déflagration de Kleomène — sur une zone que je vois)
@@ -2564,14 +2586,14 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   function formationMove(ids, x, z) {
     for (const id of ids) onMoveArmy?.(id, Math.round(x * 100) / 100, Math.round(z * 100) / 100, { group: true });
   }
-  const onKey = (e) => { if (e.key !== 'Escape') return; if (blazeMode) { exitBlazeMode(); return; } if (invisMode) { exitInvisMode(); return; } if (stormMode) { exitStormMode(); return; } if (shieldMode) { exitShieldMode(); return; } if (nukeMode) exitNukeMode(); else if (mineMode) exitMineMode(); else if (towerMode) exitTowerMode(); else if (repairMode) exitRepair(); else select(null); };
+  const onKey = (e) => { if (e.key !== 'Escape') return; if (pillageMode) { exitPillageMode(); return; } if (blazeMode) { exitBlazeMode(); return; } if (invisMode) { exitInvisMode(); return; } if (stormMode) { exitStormMode(); return; } if (shieldMode) { exitShieldMode(); return; } if (nukeMode) exitNukeMode(); else if (mineMode) exitMineMode(); else if (towerMode) exitTowerMode(); else if (repairMode) exitRepair(); else select(null); };
   canvas.addEventListener('pointerdown', onDown);
   canvas.addEventListener('pointermove', onBoxMove);
   canvas.addEventListener('pointerup', onUp);
   // Étape 401 : DOUBLE-CLIC sur une de mes armées — toutes mes armées de ce type (obscures à part) visibles à l'écran sont sélectionnées
   const _dbl = new THREE.Vector3();
   const onDblClick = (e) => {
-    if (!canAct() || repairMode || towerMode || mineMode || nukeMode || shieldMode || stormMode || invisMode || blazeMode) return;
+    if (!canAct() || repairMode || towerMode || mineMode || nukeMode || shieldMode || stormMode || invisMode || blazeMode || pillageMode) return;
     const m = mineAt(labels.targetAt(e.clientX, e.clientY));
     if (m?.kind !== 'army') return;
     const a0 = armyList.find((q) => q.id === m.id);
