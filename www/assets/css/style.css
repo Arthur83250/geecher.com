@@ -7617,3 +7617,9 @@ button.confirm-danger:hover:not(:disabled) {
 .game-players.is-compact .game-me-overlay:focus-visible {
   transform: translateX(-50%);
 }
+/* Étape 554 : les onglets des améliorations deux fois moins larges (la rangée : la moitié de la largeur du panneau, à gauche) */
+.dn-upgrades>.dn-up-tabs {
+  width: 50%;
+  min-width: 0;
+  align-self: flex-start;
+}
