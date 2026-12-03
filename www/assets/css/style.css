@@ -7279,3 +7279,24 @@ button.confirm-danger:hover:not(:disabled) {
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
+/* Étape 531 : un allié — un clic centre la caméra sur son centre de commandement */
+.ally-row.is-link {
+  cursor: pointer;
+}
+.ally-row.is-link:hover {
+  border-color: rgba(255, 255, 255, .45);
+  filter: brightness(1.12);
+}
+/* Étape 532 : le coût sous une miniature passe sur deux lignes s'il dépasse sa largeur (plus de ressource coupée) — une ressource
+   (son nombre et son icône) ne se coupe jamais */
+.dn-acts-list.is-tiles .dn-tile-cost {
+  height: auto;
+  min-height: 1rem;
+  overflow: visible;
+  flex-wrap: wrap;
+  white-space: normal;
+  row-gap: .05rem;
+}
+.dn-tile-cost .ctx-cost {
+  white-space: nowrap;
+}

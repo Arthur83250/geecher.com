@@ -705,6 +705,10 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       if (x.icon) { const i = document.createElement('i'); i.className = 'ally-ico'; i.innerHTML = MENU_ICONS[x.icon]; line.append(i); }
       if (x.dot) { const d = document.createElement('span'); d.className = 'ally-dot'; line.append(d); } // (étape 529)
       if (x.hint) row.title = x.hint;
+      if (x.cls === 'is-ally') { // (étape 531 : un clic sur un allié — la caméra sur son centre de commandement ; le zoom ne change pas)
+        row.classList.add('is-link');
+        row.addEventListener('click', (e) => { e.stopPropagation(); const c = placement.zoneOf(x.owner); if (c) controls.focus(c[0], c[1]); });
+      }
       line.append(t);
       if (x.timer) { const tm = document.createElement('span'); tm.className = 'ally-row-timer'; tm.textContent = x.timer; line.append(tm); }
       row.append(line);
@@ -2379,6 +2383,12 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     // avec « Attaquer » — le même que l'on ait une armée, un groupe ou rien de sélectionné
     const foe = enemyTarget(hit);
     if (foe) { // (étape 142 : pendant ce menu, aucune étiquette — ni nom, ni jauge)
+      // Étape 531 : mes armées sélectionnées n'attaquent pas (géant, messager…) — plus de menu « Y aller » : elles y vont directement
+      const selIds = selectedArmyIds().filter((id) => armyList.some((q) => q.id === id));
+      if (selIds.length && !selIds.some((id) => canAttack(armyList.find((q) => q.id === id)))) {
+        const go = attackMenu(hit, foe).items[0];
+        if (go?.onSelect && !go.disabled) { go.onSelect(); return; }
+      }
       inspected = null;
       labels.setSuppressed(true);
       buildMenu = () => attackMenu(hit, foe);
