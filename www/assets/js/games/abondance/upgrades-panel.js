@@ -45,6 +45,20 @@ export function createUpgradesPanel({ parent, onUpgrade }) {
   parent.append(el, tip); // (la bulle hors du panneau : son flou d'arrière-plan gênerait sa position)
 
   const buttons = []; // { id, level, b, state }
+  // Étape 507 : toutes les cases, de TOUS les onglets, ont la même hauteur — celle de la plus haute (les noms les plus longs :
+  // l'onglet 3). Mesurée une fois le panneau affiché (toutes les colonnes montrées un instant), et de nouveau si la fenêtre change.
+  let measured = false;
+  const equalize = () => {
+    if (el.hidden || !el.isConnected || !el.offsetWidth) return;
+    const shown = [...cols.values()].map((c) => c.col.hidden);
+    el.classList.add('is-measuring');
+    for (const c of cols.values()) c.col.hidden = false;
+    const h = Math.max(0, ...buttons.map((it) => it.b.offsetHeight));
+    [...cols.values()].forEach((c, k) => { c.col.hidden = shown[k]; });
+    el.classList.remove('is-measuring');
+    if (h > 0) { el.style.setProperty('--up-h', `${h}px`); measured = true; }
+  };
+  addEventListener('resize', () => { measured = false; });
   let hovered = null;
   let last = { eco: null, have: null, canAct: false };
 
@@ -155,9 +169,10 @@ export function createUpgradesPanel({ parent, onUpgrade }) {
         it.b.setAttribute('aria-disabled', String(s !== 'ready')); // (pas « disabled » : le survol doit rester possible)
       }
       if (hovered) showTip();
+      if (!measured) equalize();
     },
     element: el,
-    show(on) { el.hidden = !on; },
+    show(on) { el.hidden = !on; if (on) measured = false; },
     dispose() { el.remove(); tip.remove(); },
   };
 }
