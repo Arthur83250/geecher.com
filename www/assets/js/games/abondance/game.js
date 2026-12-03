@@ -1901,7 +1901,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         return { ...item, icon: item.icon ?? MENU_ICONS[icon], image: TILE_IMG[icon], count: n, hint: SHORT[icon] ?? item.hint }; // (étape 442 : une icône propre à l'état — l'éclair de la protection active)
       };
       // Étape 515 : en ONGLETS, une seule ligne de miniatures chacun — « Unités » (ouvrier, messager), « Bâtiments » (casernes,
-      // tour d'influence, protection, évolution du centre) ; « Réparer » n'est pas un onglet : un bouton direct, à côté
+      // tour d'influence, protection), « Évolution » (étape 526 : le centre) ; « Réparer » n'est pas un onglet : un bouton direct, à côté
       const U = (it) => ({ ...it, tab: 'units' }), B = (it) => ({ ...it, tab: 'buildings' });
       const items = [
         ...(fallen.has(myId) ? [] : [U(ic('workers', workersItem()))]), // étape 501 : les ouvriers se forment au centre
@@ -1915,9 +1915,10 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       if (hasUpgrade(eco, 'antinuke') && level >= 5) items.push(B(ic('shield', shieldItem(here)))); // (étape 442 : directe — son coût dessous, pas de sous-menu)
       if (antinukesOf(tower ? `tower:${tower.id}` : `center:${myId}`) > 0) items.unshift({ key: 'detector', chip: '📡 Détecteur', hint: 'Révèle les mines ennemies enterrées et les unités rendues invisibles dans sa zone.' }); // (étape 481 : protégé par l'anti-foudre — un détecteur)
       const up = fallen.has(myId) ? null : ccUpItem(level); // (étape 448 : pas d'évolution sans centre)
-      if (up) items.push(B(ic('upgrade', up)));                                              // le centre lui-même : toujours à la fin (rien au niveau max)
+      if (up) items.push({ ...ic('upgrade', up), tab: 'evolution' });                        // (étape 526 : l'évolution du centre, son propre onglet — rien au niveau max)
       if (tower && fallen.has(myId)) items.unshift(B(rebuildItem())); // (étape 448 : reconstruire son centre, en premier)
       const tabs = [{ key: 'units', label: 'Unités' }, { key: 'buildings', label: 'Bâtiments' }];
+      if (up) tabs.push({ key: 'evolution', label: 'Évolution' }); // (étape 526)
       if (level >= 2) tabs.push({ key: 'repair', icon: MENU_ICONS.repair, title: `Réparer : ${REPAIR_WOOD_PER_HP} bois = 1 PV`, onSelect: enterRepair }); // (un bouton, pas un onglet — étape 516 : au survol, seulement son prix)
       // (une tour d'influence : le même menu que le centre — étape 141 ; étape 388 : le nom est déjà à gauche, dans le panneau)
       return { title: '', items, layout: 'tiles', tabs, defaultTab: fallen.has(myId) && tower ? 'buildings' : 'units', oneRow: true };
