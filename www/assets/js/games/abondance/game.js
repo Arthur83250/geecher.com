@@ -2721,7 +2721,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       if (a) {
         if (a.hp !== undefined) hp = { hp: a.hp, max: a.maxHp ?? a.hp };
         // Étape 518 : les statistiques d'une unité — ses PV actuels, puis ses dégâts (un simple nombre ; rien si elle n'en fait pas)
-        if (hp) lines.push(`${Math.max(0, Math.ceil(hp.hp))}PV`);
+        if (hp) lines.push(`${Math.max(0, Math.ceil(hp.hp))} PV`); // (étape 525 : « 3000 PV », avec un espace)
         const dmg = isConvoy(a) ? 0 : damageOf(a, ecoAll[a.owner]);
         if (dmg > 0) lines.push(`Dégâts : ${fmtDamage(dmg)}`);
         if (a.burnUntil > clock()) status.push({ text: `🔥 Brûlure · ${Math.ceil((a.burnUntil - clock()) / 1000)} s`, tone: 'burn' }); // (étape 489 : Kleomène)

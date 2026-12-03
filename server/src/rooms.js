@@ -3157,7 +3157,7 @@ class RoomManager {
     eco.workers -= workers;
     RoomManager.#pay(eco, stock);
     const site = this.#startBuild(game, player.id, 'upgrade', id, `upgrade:${id}`, now); // payée tout de suite, appliquée à la fin
-    if (zones.CENTER_LEVEL_UP[id]) site.hpGain = zones.centerMaxHp(zones.CENTER_LEVEL_UP[id]) - zones.centerMaxHp(eco.ccLevel); // évolution : le centre gagne ses PV en plus au fil de l'évolution (étape 134)
+    void site; // (étape 525 : évolution — le centre gagne ses PV en plus d'UN COUP, à la fin : #applyUpgrade ; avant, au fil de l'évolution)
     if (this.instantBuilds) this.#buildStep(room, now);
     this.#announceEconomy(room, now);
     this.log('amélioration commencée', room.code, player.id, id);
@@ -3170,8 +3170,8 @@ class RoomManager {
     const eco = game.economy[player.id];
     const u = zones.UPGRADES[id];
     if (!eco || !u) return;
-    if (zones.CENTER_LEVEL_UP[id]) { // nouveau niveau : PV max du centre plus élevés (étape 134 : les PV ont été gagnés pendant l'évolution)
-      const bBefore = zones.barracksMaxHp(eco);
+    if (zones.CENTER_LEVEL_UP[id]) { // nouveau niveau : PV max du centre plus élevés (étape 525 : gagnés d'un coup, maintenant)
+      const bBefore = zones.barracksMaxHp(eco), cBefore = zones.centerMaxHp(eco.ccLevel);
       eco.ccLevel = zones.CENTER_LEVEL_UP[id];
       // Étape 135 : ses casernes évoluent avec lui : elles gagnent la différence de PV max (les dégâts subis restent)
       const bGain = zones.barracksMaxHp(eco) - bBefore;
@@ -3182,7 +3182,7 @@ class RoomManager {
         else game.hp.towers[t.id] = Math.min(zones.barracksMaxHp(eco), game.hp.towers[t.id] + bGain);
       }
       const hp = game.hp.centers[player.id];
-      if (hp > 0) game.hp.centers[player.id] = Math.min(zones.centerMaxHp(eco.ccLevel), Math.round(hp));
+      if (hp > 0) game.hp.centers[player.id] = Math.min(zones.centerMaxHp(eco.ccLevel), Math.round(hp + zones.centerMaxHp(eco.ccLevel) - cBefore)); // (étape 525 : + la différence de PV max, d'un coup)
       // La zone d'influence du centre grandit (vite) jusqu'à n fois celle de départ au niveau n
       const radius = this.#settleZone(eco, now);
       const target = zones.centerZoneRadius(eco.ccLevel);

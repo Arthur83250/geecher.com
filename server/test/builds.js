@@ -105,7 +105,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(game.hp.exploits[forest], max - 20, 'les dégâts subis restent');
   });
 
-  await step('évolution du centre (étape 134) : il gagne ses PV en plus au fil de l\'évolution', () => {
+  await step('évolution du centre (étape 525) : il gagne ses PV en plus d\'un coup, à la fin de l\'évolution', () => {
     const hp0 = game.hp.centers[pa.id] = zones.centerMaxHp(ea.ccLevel) - 100; // (abîmé)
     const lvl = ea.ccLevel;
     const id = Object.keys(zones.CENTER_LEVEL_UP).find((k) => zones.UPGRADES[k].fromLevel === lvl);
@@ -113,7 +113,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(manager.upgrade(room, pa, { id }, t).ok);
     const gain = zones.centerMaxHp(lvl + 1) - zones.centerMaxHp(lvl);
     tick(sec(`upgrade:${id}`) / 2);
-    assert.ok(Math.abs(game.hp.centers[pa.id] - (hp0 + gain / 2)) <= gain * 0.03, 'la moitié à mi-évolution');
+    assert.equal(game.hp.centers[pa.id], hp0, 'rien de gagné à mi-évolution');
     assert.equal(ea.ccLevel, lvl, 'pas encore');
     tick(sec(`upgrade:${id}`) / 2 + 0.4);
     assert.equal(ea.ccLevel, lvl + 1);

@@ -7050,15 +7050,7 @@ button.confirm-danger:hover:not(:disabled) {
 .dn-acts-list .dn-act.is-pill .dn-pill-sym { font-size: .8rem; }
 /* Étape 522 : « Détourner » (les pilleurs), un bouton comme ceux du géant — doré */
 .dn-act.is-pill[data-tone="pillage"] { --tone: #b8860b; }
-/* Étape 524 : la tourelle — en bas de sa miniature, bord à bord : le bouton « +1 niveau » (une bande pleine largeur), et dessous la
-   barre de progression, qui garde toujours sa hauteur (vide quand aucun niveau n'est en cours) */
-.dn-info-level { padding: 0; gap: 0; background: none; }
-.dn-info-level-up {
-  display: block; width: 100%; margin: 0; padding: .4rem .5rem; border: 0; border-radius: 0; box-shadow: none;
-  font-size: .85rem; font-weight: 600; text-align: center; color: #fff; background: color-mix(in srgb, var(--player) 85%, #000);
-}
-.dn-info-level-up:hover:not(:disabled) { background: var(--player); }
-.dn-info-level-up:disabled { opacity: 1; color: rgba(255, 255, 255, .6); background: color-mix(in srgb, var(--player) 35%, #222); }
-.dn-info-level-track { height: 6px; border-radius: 0; background: rgba(0, 0, 0, .55); }
+/* Étape 524 : la barre de progression sous « +1 niveau » garde toujours sa place (classe is-idle : vide, mais présente) — le bouton
+   ne bouge plus (étape 525 : le style reste celui de l'étape 519) */
+.dn-info-level-track.is-idle { visibility: hidden; }
 .dn-info-level-track.is-idle .dn-info-level-fill { width: 0 !important; }
-.dn-info-level-track .dn-info-level-fill { border-radius: 0; background: #3ef0c0; }
