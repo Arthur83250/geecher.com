@@ -140,7 +140,7 @@ export function createInfoPanel({ parent }) {
       el.style.setProperty('--player', info.color ?? 'rgba(255, 255, 255, .5)');
       owner.hidden = !info.owner;
       setText(owner, info.owner ?? '');
-      hpRow.hidden = !info.hp;
+      hpRow.hidden = !info.hp || info.hpBar === false; // (étape 520 : pas de jauge pour les armées qui se renforcent sans cesse)
       if (info.hp) {
         const k = Math.max(0, Math.min(1, info.hp.hp / (info.hp.max || 1)));
         hpFill.style.height = `${(k * 100).toFixed(1)}%`; // (étape 510 : plus de nombre de PV)

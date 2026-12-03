@@ -7038,5 +7038,9 @@ button.confirm-danger:hover:not(:disabled) {
 .dn-info-level { flex-direction: column; align-items: stretch; gap: .25rem; padding: .35rem; }
 .dn-info-level-up { width: 100%; padding: .3rem .5rem; text-align: center; }
 .dn-info-level-track { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .2); overflow: hidden; }
-.dn-info-level-track[hidden] { display: none; }
+.dn-info-level-track[hidden] { display: block; visibility: hidden; } /* (étape 520 : sa place est toujours gardée — le bouton ne bouge pas) */
 .dn-info-level-track .dn-info-level-fill { position: static; display: block; height: 100%; background: #7fe08c; border-radius: 2px; }
+/* Étape 520 : les capacités (passives, actives) EN LIGNE — chaque bloc sur sa ligne, ses capacités côte à côte (retour à la ligne s'il le faut) */
+.dn-acts-list.is-pills { flex-direction: row; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; gap: .35rem .45rem; }
+.dn-acts-list.is-pills .dn-act-head { flex: 0 0 100%; }
+.dn-acts-list.is-pills .dn-pill + .dn-pill { margin-top: 0; }
