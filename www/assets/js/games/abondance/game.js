@@ -2756,6 +2756,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const ak = t.kind === 'army' ? kindOf(armyList.find((q) => q.id === t.id)) : null;
     if (info.tag && t.kind !== 'center' && t.kind !== 'army') lines.push(...info.tag.split('\n')); // (étape 518 : une unité — seulement ses PV et ses dégâts)
     if (t.kind === 'mine') lines.splice(0, lines.length, `Dégâts : ${MINE_DAMAGE}`); // (étape 438 : la mine enterrée ; étape 518 : le nombre seul)
+    if ((t.kind === 'center' || t.kind === 'tower' || t.kind === 'exploit') && hp) lines.unshift(`${Math.max(0, Math.ceil(hp.hp))} PV`); // (étape 537 : les bâtiments aussi — leurs PV, comme les unités)
     const neutral = t.kind === 'boulder' || t.kind === 'rock' || t.kind === 'decor' || t.kind === 'relic';
     const reserve = t.kind === 'exploit' && resList[t.index] ? (resources.isExhausted(t.index) ? 0 : Math.max(0, Math.min(1, reserveLeft(t.index) / NODE_RESERVE))) : null; // (étape 421 : la jauge de réserve)
     const tl = t.kind === 'army' && ['turret'].includes(ak) ? turretLevelOf(armyList.find((q) => q.id === t.id)) : null; // (étape 517)
