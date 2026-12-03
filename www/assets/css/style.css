@@ -7574,3 +7574,13 @@ button.confirm-danger:hover:not(:disabled) {
   width: 1.9rem;
   height: 1.9rem;
 }
+/* Étape 547 : les onglets des améliorations gardent leur largeur (le panneau s'élargit pour eux — ils ne sont plus coupés) */
+.dn-panel-head.has-tabs>.dn-up-tabs {
+  flex: none;
+  width: auto;
+  min-width: 0;
+}
+.dn-panel-head.has-tabs .dn-up-tab {
+  flex: none;
+  width: 1.7rem;
+}
