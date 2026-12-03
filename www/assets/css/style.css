@@ -2550,7 +2550,7 @@
    jamais moins de 140 px (tout y tient), jamais plus de 190 px (plus de place perdue sur les grands écrans) ; entre les deux,
    22 % de la hauteur de l'écran. Plus de hauteurs différentes selon la largeur de l'écran.) */
 :root {
-  --dn-hud-h: clamp(140px, 22dvh, 183px); /* (étape 556 : 190 -> 183 px au plus) */
+  --dn-hud-h: clamp(140px, 150px, 183px); /* (étape 556 : 190 -> 183 px au plus) */
 }
 
 /* tablettes */
