@@ -2676,8 +2676,9 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const info = labels.infoOf(t);
     if (!info) return null;
     const o = ownerOfTarget(t);
+    let stars = ''; // (étape 508 : le niveau du centre, en étoiles, sous le nom)
     let name = o !== undefined && nameOfId[o] ? info.title.replace(`${nameOfId[o]} — `, '') : info.title;
-    if (t.kind === 'center') { const lv = ecoAll[t.id]?.ccLevel ?? 1; name = `Centre de commandement niv. ${Math.max(0, lv - 1)} ${ccStars(lv)}`.trim(); } // (étape 389 : son niveau dans le nom ; étape 390 : + ses étoiles)
+    if (t.kind === 'center') { const lv = ecoAll[t.id]?.ccLevel ?? 1; name = 'Centre de commandement'; stars = ccStars(lv); } // (étape 508 : le niveau seulement en étoiles, sous le nom — niv. 0 : aucune) // (étape 389 : son niveau dans le nom ; étape 390 : + ses étoiles)
     const lines = [], status = []; // (étape 489 : status — des pastilles sous les PV)
     let hp = info.hp;
     if (t.kind === 'army') {
@@ -2704,7 +2705,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     if (t.kind === 'mine') lines.splice(0, lines.length, `💥 Dégâts : ${MINE_DAMAGE} (explosion)`); // (étape 438 : la mine enterrée)
     const neutral = t.kind === 'boulder' || t.kind === 'rock' || t.kind === 'decor' || t.kind === 'relic';
     const reserve = t.kind === 'exploit' && resList[t.index] ? (resources.isExhausted(t.index) ? 0 : Math.max(0, Math.min(1, reserveLeft(t.index) / NODE_RESERVE))) : null; // (étape 421 : la jauge de réserve)
-    return { title: name, image: imageOf(t), owner: neutral ? 'Neutre' : t.kind === 'exploit' ? null : whoText(o), color: info.color, hp, lines, status, reserve, note: t.kind === 'center' || t.kind === 'boulder' ? null : info.note }; // (étape 441 : le rocher — sa phrase est dans les lignes, en blanc)
+    return { title: name, stars, image: imageOf(t), owner: neutral ? 'Neutre' : t.kind === 'exploit' ? null : whoText(o), color: info.color, hp, lines, status, reserve, note: t.kind === 'center' || t.kind === 'boulder' ? null : info.note }; // (étape 441 : le rocher — sa phrase est dans les lignes, en blanc)
   }
   /** Cercle de sélection et ordres de marche de mes armées (à chaque image). */
   function updateArmyOverlays(seconds, dt, nowMs) {

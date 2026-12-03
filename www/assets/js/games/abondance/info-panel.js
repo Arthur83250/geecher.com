@@ -24,6 +24,8 @@ export function createInfoPanel({ parent }) {
   const dot = document.createElement('i');
   const name = document.createElement('span');
   title.append(dot, name);
+  const stars = document.createElement('div'); // (étape 508 : le niveau en étoiles, sous le nom — plus petites)
+  stars.className = 'dn-info-stars';
   const owner = document.createElement('div');
   owner.className = 'dn-info-owner';
   const hpRow = document.createElement('div');
@@ -57,7 +59,7 @@ export function createInfoPanel({ parent }) {
   // Étape 489 : des pastilles d'état sous les PV (ex. « 🔥 Brûlure »)
   const status = document.createElement('div');
   status.className = 'dn-info-status';
-  body.append(title, owner, view, hpRow, status, desc); // (étape 389 : le nom, le joueur, l'image, les PV — puis le reste) // (étape 204 : une seule colonne — nom, image 150 × 150, PV, puis le reste, qui défile)
+  body.append(title, stars, owner, view, hpRow, status, desc); // (étape 389 : le nom, le joueur, l'image, les PV — puis le reste) // (étape 204 : une seule colonne — nom, image 150 × 150, PV, puis le reste, qui défile)
   const empty = document.createElement('p');
   empty.className = 'dn-info-empty';
   empty.textContent = 'Clic gauche sur une unité, un bâtiment ou une ressource : ses informations s\'affichent ici.';
@@ -89,6 +91,8 @@ export function createInfoPanel({ parent }) {
       empty.hidden = !!info;
       if (!info) { sig = ''; statusSig = ''; status.replaceChildren(); return; }
       setText(name, info.title);
+      stars.hidden = !info.stars;
+      setText(stars, info.stars ?? '');
       const src = unitImageOf(info.image);
       if (img.getAttribute('src') !== src) img.src = src;
       dot.style.display = info.color ? '' : 'none';

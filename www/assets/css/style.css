@@ -1637,3 +1637,6 @@ button.confirm-danger:hover:not(:disabled) { box-shadow: 0 10px 28px rgba(220, 5
 .dn-upgrades.is-measuring .dn-upgrades-col { grid-auto-rows: auto; }
 .dn-upgrades.is-measuring .dn-up-btn { height: auto; }
 .dn-upgrades .dn-up-tabs { width: 0; min-width: 100%; } /* (les onglets prennent la largeur des cases, sans l'agrandir) */
+/* Étape 508 : « Unité / bâtiment » — le niveau du centre en étoiles, sous son nom, plus petites */
+.dn-info-stars { flex: none; margin-top: -.15rem; font-size: .62rem; letter-spacing: -.05em; line-height: 1.1; }
+.dn-info-stars[hidden] { display: none; }
