@@ -7574,13 +7574,8 @@ button.confirm-danger:hover:not(:disabled) {
   width: 1.9rem;
   height: 1.9rem;
 }
-/* Étape 547 : les onglets des améliorations gardent leur largeur (le panneau s'élargit pour eux — ils ne sont plus coupés) */
-.dn-panel-head.has-tabs>.dn-up-tabs {
-  flex: none;
-  width: auto;
-  min-width: 0;
-}
-.dn-panel-head.has-tabs .dn-up-tab {
-  flex: none;
-  width: 1.7rem;
+/* Étape 548 : les onglets des améliorations reprennent leur largeur d'avant les cases carrées — le panneau garde sa largeur
+   d'alors (3 colonnes de 8,6 rem) ; les onglets se partagent la place à droite du titre */
+.dn-bottom-left>.dn-upgrades {
+  min-width: calc(3 * 8.6rem + 2 * .32rem + 1.6rem);
 }
