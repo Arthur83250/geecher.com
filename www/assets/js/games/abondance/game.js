@@ -1890,25 +1890,27 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         const n = /\((\d+\/\d+|\d+)\)/.exec(item.label ?? '')?.[1] ?? '';
         return { ...item, icon: item.icon ?? MENU_ICONS[icon], image: TILE_IMG[icon], count: n, hint: SHORT[icon] ?? item.hint }; // (étape 442 : une icône propre à l'état — l'éclair de la protection active)
       };
+      // Étape 515 : en ONGLETS, une seule ligne de miniatures chacun — « Unités » (ouvrier, messager), « Bâtiments » (casernes,
+      // tour d'influence, protection, évolution du centre) ; « Réparer » n'est pas un onglet : un bouton direct, à côté
+      const U = (it) => ({ ...it, tab: 'units' }), B = (it) => ({ ...it, tab: 'buildings' });
       const items = [
-        ...(fallen.has(myId) ? [] : [ic('workers', workersItem())]), // étape 501 : les ouvriers se forment au centre
-        ic('barracks', barracksItem()), // étape 133 : les armées se construisent dans les casernes
-        ...(darkUnlocked() ? [ic('darkBarracks', barracksItem(true))] : []), // étape 272 : la caserne obscure (étape 309 : seulement après un premier cristal luminescent)
-        ic('messenger', messengerItem()), // étape 285 : le messager
+        ...(fallen.has(myId) ? [] : [U(ic('workers', workersItem()))]), // étape 501 : les ouvriers se forment au centre
+        U(ic('messenger', messengerItem())), // étape 285 : le messager
+        B(ic('barracks', barracksItem())), // étape 133 : les armées se construisent dans les casernes
+        ...(darkUnlocked() ? [B(ic('darkBarracks', barracksItem(true)))] : []), // étape 272 : la caserne obscure (étape 309 : seulement après un premier cristal luminescent)
       ];
-      if (level >= TOWER_LEVEL) items.push(ic('tower', towerItem()));                     // tours d'influence
-      if (level >= 2) items.push(ic('repair', { key: 'repair', label: 'Réparer', detail: `${REPAIR_WOOD_PER_HP} bois / PV`, hint: `Répare tes bâtiments et tes armées dans ta zone : ${REPAIR_SPEED} PV par seconde, ${REPAIR_WOOD_PER_HP} bois par PV. Une seule réparation à la fois.`, onSelect: enterRepair }));
+      if (level >= TOWER_LEVEL) items.push(B(ic('tower', towerItem())));                     // tours d'influence
       // (étape 234 : plus de pose de mine depuis le centre : les mines d'exploration se construisent à la caserne)
       const here = tower ?? { kind: 'center' }; // (l'anti-missile : celui du bâtiment cliqué)
-      if (hasUpgrade(eco, 'antinuke') && level >= 5) items.push(ic('shield', shieldItem(here))); // (étape 442 : directe — son coût dessous, pas de sous-menu)
+      if (hasUpgrade(eco, 'antinuke') && level >= 5) items.push(B(ic('shield', shieldItem(here)))); // (étape 442 : directe — son coût dessous, pas de sous-menu)
       if (antinukesOf(tower ? `tower:${tower.id}` : `center:${myId}`) > 0) items.unshift({ key: 'detector', chip: '📡 Détecteur', hint: 'Révèle les mines ennemies enterrées et les unités rendues invisibles dans sa zone.' }); // (étape 481 : protégé par l'anti-foudre — un détecteur)
       const up = fallen.has(myId) ? null : ccUpItem(level); // (étape 448 : pas d'évolution sans centre)
-      if (up) items.push(ic('upgrade', up));                                              // le centre lui-même : toujours à la fin (rien au niveau max)
-      if (tower && fallen.has(myId)) items.unshift(rebuildItem()); // (étape 448 : reconstruire son centre, en premier)
-      if (tower) { // une tour d'influence : le même menu que le centre (étape 141 : sans la ligne « Zone d'influence »)
-        return { title: '', items, layout: 'tiles' };
-      }
-      return { title: '', items, layout: 'tiles' }; // (étape 388 : le nom est déjà à gauche, dans le panneau)
+      if (up) items.push(B(ic('upgrade', up)));                                              // le centre lui-même : toujours à la fin (rien au niveau max)
+      if (tower && fallen.has(myId)) items.unshift(B(rebuildItem())); // (étape 448 : reconstruire son centre, en premier)
+      const tabs = [{ key: 'units', label: 'Unités' }, { key: 'buildings', label: 'Bâtiments' }];
+      if (level >= 2) tabs.push({ key: 'repair', icon: MENU_ICONS.repair, title: `Réparer : tes bâtiments et tes armées dans ta zone — ${REPAIR_SPEED} PV par seconde, ${REPAIR_WOOD_PER_HP} bois par PV. Une seule réparation à la fois.`, onSelect: enterRepair }); // (un bouton, pas un onglet)
+      // (une tour d'influence : le même menu que le centre — étape 141 ; étape 388 : le nom est déjà à gauche, dans le panneau)
+      return { title: '', items, layout: 'tiles', tabs, defaultTab: fallen.has(myId) && tower ? 'buildings' : 'units', oneRow: true };
     };
     /** Étape 501 : « +1 ouvrier » — formé au centre, un par un ; prêts, ils y attendent (la pastille au-dessus du centre). */
     const workersItem = () => {
@@ -2036,7 +2038,9 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       const tabBusy = new Set();
       // Étape 404 : par type d'unité, DEUX miniatures — l'armée (clic : une nouvelle armée) et, s'il a des soldats, la même avec
       // « +1 » (un soldat de plus) ; chacune son coût en dessous. Rangées par ONGLET : le niveau du centre qui les débloque.
-      for (const [kind, at] of Object.entries(ARMY_TYPES).filter(([, q]) => !q.convoy && !q.center)) {
+      // (étape 514 : sans les unités hors d'atteinte du centre — la tourelle ancienne, invoquée : minLevel 99 — sinon un onglet « 98 »)
+      const buildable = (q) => !q.convoy && !q.center && (q.minLevel ?? 1) <= Math.max(...Object.values(CENTER_LEVEL_UP));
+      for (const [kind, at] of Object.entries(ARMY_TYPES).filter(([, q]) => buildable(q))) {
         const lv = at.minLevel ?? 1, tab = String(lv);
         const name = armyTypeName(kind, dark);
         // (étape 409 : l'essentiel — sa fonction, le nombre maximum)
@@ -2080,7 +2084,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
           disabled: pr.missing.length > 0, reason: pr.reason, onSelect: () => onTrain?.(id, kind, 1),
         });
       }
-      const levels = [...new Set(Object.values(ARMY_TYPES).filter((q) => !q.convoy && !q.center).map((q) => q.minLevel ?? 1))].sort((p, q) => p - q);
+      const levels = [...new Set(Object.values(ARMY_TYPES).filter(buildable).map((q) => q.minLevel ?? 1))].sort((p, q) => p - q);
       const tabs = levels.map((l) => ({ key: String(l), label: String(l - 1), locked: l > lvNow, dot: tabBusy.has(String(l)), title: `Centre niv. ${l - 1}${tabBusy.has(String(l)) ? ' — production en cours' : ''}` }));
       const defaultTab = String(levels.filter((l) => l <= lvNow).pop() ?? levels[0]);
       return { title: '', items, layout: 'tiles', tabs, defaultTab };

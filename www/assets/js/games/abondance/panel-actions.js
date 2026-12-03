@@ -348,6 +348,7 @@ export function createPanelActions({ parent }) {
   }
 
   let layout = 'list';
+  let oneRow = false; // (étape 515 : toutes les miniatures sur une seule ligne)
   /**
    * Étape 391 : la taille des miniatures, d'après la hauteur disponible — 3 rangées entières. Étape 392 : au plus 14,7 rem (étape 394 : 22 rem)
    * (× 1,5), et les 3 colonnes tiennent dans la largeur du panneau (800 px au plus).
@@ -363,7 +364,8 @@ export function createPanelActions({ parent }) {
     const maxW = panel ? window.innerWidth - panel.getBoundingClientRect().left - 16 : Infinity;
     const other = panel ? panel.offsetWidth - parent.offsetWidth : 0; // (tout ce qui n'est pas la colonne des actions)
     const sidePad = parseFloat(getComputedStyle(parent).paddingLeft) || 0;
-    const byWidth = (maxW - other - sidePad - 2 - 2 * rowGap) / 3;
+    const n = oneRow ? Math.max(3, Number(list.style.getPropertyValue('--cols')) || 3) : 3; // (étape 515 : une seule ligne — autant de colonnes que de miniatures)
+    const byWidth = (maxW - other - sidePad - 2 - (n - 1) * rowGap) / n;
     const t = Math.floor(Math.max(3.5 * rem, Math.min(7.5 * rem, byWidth))); // (étape 395 : plus limitée par la hauteur — les rangées qui ne tiennent pas défilent)
     const v = `${t}px`;
     if (list.style.getPropertyValue('--tile') !== v) list.style.setProperty('--tile', v);
@@ -378,6 +380,9 @@ export function createPanelActions({ parent }) {
     list.classList.toggle('is-pills', lay === 'list' && items.length > 0 && items.every((it) => it.button || it.chip)); // (étape 427 : que des boutons — la colonne se resserre)
     // (étape 407 : avec des onglets — la caserne —, toujours 2 colonnes : la même largeur sur tous les onglets ; sinon 3)
     list.style.setProperty('--cols', tabsEl.hidden ? '3' : '2');
+    // (étape 515 : oneRow — toutes les miniatures de l'onglet sur UNE ligne : le CDC)
+    oneRow = !!lastArgs?.oneRow && lay === 'tiles';
+    if (oneRow) list.style.setProperty('--cols', String(Math.max(1, items.filter((it) => !it.chip && !it.heading).length)));
     rows = items.map((it) => {
       const r = it.unit ? unitRow(it) : it.chip ? chipRow(it) /* (étape 481 : une pastille, même parmi les miniatures) */ : lay === 'tiles' && !it.heading ? tileRow({ ...it, tile: true }) : it.heading ? headRow(it) : it.chip ? chipRow(it) : it.stepper ? stepRow(it) : it.button ? pillRow(it) : actRow(it);
       return { ...r, key: keyOf(it), kind: kindOf(it), tile: lay === 'tiles' };
@@ -390,8 +395,8 @@ export function createPanelActions({ parent }) {
     const tabs = args.tabs ?? null;
     tabsEl.hidden = !tabs?.length;
     if (!tabs?.length) { activeTab = null; tabsSig = ''; tabsEl.replaceChildren(); return args.items; }
-    if (!tabPicked || !tabs.some((t) => t.key === activeTab)) activeTab = args.defaultTab ?? tabs[0].key;
-    const sig = tabs.map((t) => `${t.key}:${t.label}`).join('|');
+    if (!tabPicked || !tabs.some((t) => t.key === activeTab && !t.onSelect)) activeTab = args.defaultTab ?? tabs[0].key;
+    const sig = tabs.map((t) => `${t.key}:${t.label}:${t.onSelect ? 'b' : ''}`).join('|');
     if (sig !== tabsSig) {
       tabsSig = sig;
       tabsEl.replaceChildren(...tabs.map((t) => {
@@ -399,14 +404,16 @@ export function createPanelActions({ parent }) {
         b.type = 'button';
         b.className = 'dn-up-tab';
         b.dataset.key = t.key;
-        b.textContent = t.label;
+        if (t.icon) { b.innerHTML = t.icon; b.classList.add('has-icon'); } else b.textContent = t.label; // (icône fixe, menu-icons.js)
+        // Étape 515 : un « onglet » avec onSelect est un BOUTON direct (ex. Réparer) : il agit, sans changer d'onglet
+        if (t.onSelect) { b.classList.add('is-action'); b.addEventListener('click', () => { hideTip(); t.onSelect(); }); return b; }
         b.addEventListener('click', () => { tabPicked = true; activeTab = t.key; if (lastArgs) { fill(lastArgs.title, applyTabs(lastArgs), lastArgs.layout ?? 'list'); sizeTiles(); } });
         return b;
       }));
     }
     for (const b of tabsEl.children) {
       const t = tabs.find((q) => q.key === b.dataset.key);
-      b.classList.toggle('is-active', b.dataset.key === activeTab);
+      b.classList.toggle('is-active', b.dataset.key === activeTab && !t?.onSelect);
       b.classList.toggle('is-locked', !!t?.locked);
       b.classList.toggle('has-ready', !!t?.dot);
       b.title = t?.title ?? '';
