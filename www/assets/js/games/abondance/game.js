@@ -2678,7 +2678,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const o = ownerOfTarget(t);
     let stars = ''; // (étape 508 : le niveau du centre, en étoiles, sous le nom)
     let name = o !== undefined && nameOfId[o] ? info.title.replace(`${nameOfId[o]} — `, '') : info.title;
-    if (t.kind === 'center') { const lv = ecoAll[t.id]?.ccLevel ?? 1; name = 'Centre de commandement'; stars = ccStars(lv); } // (étape 508 : le niveau seulement en étoiles, sous le nom — niv. 0 : aucune) // (étape 389 : son niveau dans le nom ; étape 390 : + ses étoiles)
+    if (t.kind === 'center') { const lv = ecoAll[t.id]?.ccLevel ?? 1; name = 'CDC'; stars = ccStars(lv); } // (étape 508 : le niveau seulement en étoiles — niv. 0 : aucune ; étape 509 : « CDC », les étoiles à droite) // (étape 389 : son niveau dans le nom ; étape 390 : + ses étoiles)
     const lines = [], status = []; // (étape 489 : status — des pastilles sous les PV)
     let hp = info.hp;
     if (t.kind === 'army') {

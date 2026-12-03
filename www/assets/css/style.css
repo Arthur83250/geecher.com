@@ -1064,12 +1064,12 @@
 .dn-info-title { flex: none; display: flex; align-items: baseline; gap: .4rem; font-weight: 800; font-size: .95rem; line-height: 1.25; overflow-wrap: anywhere; }
 .dn-info-title i { flex: none; width: .65rem; height: .65rem; border-radius: 50%; transform: translateY(.05rem); }
 .dn-info-view {
-  flex: none; width: 200px; height: 200px; /* (étape 215 : + 50 px) */ align-self: flex-start; /* (étape 390 : à gauche, comme le texte) */ border-radius: 10px; overflow: hidden;
+  flex: none; width: 150px; height: 150px; /* (étape 215 : + 50 px ; étape 509 : × 0,75) */ align-self: flex-start; /* (étape 390 : à gauche, comme le texte) */ border-radius: 10px; overflow: hidden;
   background: radial-gradient(circle at 50% 40%, #2a3350, #0c0f1c 75%);
   border: 1px solid color-mix(in srgb, var(--player) 55%, transparent); box-shadow: 0 0 12px color-mix(in srgb, var(--player) 22%, transparent);
 }
 .dn-info-view img { width: 100%; height: 100%; object-fit: cover; display: block; } /* (étape 201 : image fixe, carrée) */
-.dn-info-hp { flex: none; display: flex; flex-direction: column; gap: .2rem; width: 200px; max-width: 100%; align-self: flex-start; } /* (étape 403 : la largeur de l'image au-dessus — jamais plus) */
+.dn-info-hp { flex: none; display: flex; flex-direction: column; gap: .2rem; width: 150px; max-width: 100%; align-self: flex-start; } /* (étape 403 : la largeur de l'image au-dessus — jamais plus) */
 .dn-info-hp b { font-size: .78rem; font-variant-numeric: tabular-nums; }
 .dn-info-bar { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .12); overflow: hidden; }
 .dn-info-bar i { display: block; height: 100%; border-radius: 3px; }
@@ -1637,6 +1637,6 @@ button.confirm-danger:hover:not(:disabled) { box-shadow: 0 10px 28px rgba(220, 5
 .dn-upgrades.is-measuring .dn-upgrades-col { grid-auto-rows: auto; }
 .dn-upgrades.is-measuring .dn-up-btn { height: auto; }
 .dn-upgrades .dn-up-tabs { width: 0; min-width: 100%; } /* (les onglets prennent la largeur des cases, sans l'agrandir) */
-/* Étape 508 : « Unité / bâtiment » — le niveau du centre en étoiles, sous son nom, plus petites */
-.dn-info-stars { flex: none; margin-top: -.15rem; font-size: .62rem; letter-spacing: -.05em; line-height: 1.1; }
+/* Étape 508 : « Unité / bâtiment » — le niveau du centre en étoiles, plus petites (étape 509 : à droite de « CDC ») */
+.dn-info-stars { flex: none; align-self: center; font-size: .62rem; letter-spacing: -.05em; line-height: 1; }
 .dn-info-stars[hidden] { display: none; }
