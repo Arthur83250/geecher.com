@@ -19,6 +19,22 @@ export function createInfoPanel({ parent }) {
   img.alt = '';
   img.decoding = 'async';
   view.append(img);
+  // Étape 517 : en bas de la miniature, le niveau (tourelle) et son bouton « +1 »
+  const lvBar = document.createElement('div');
+  lvBar.className = 'dn-info-level';
+  lvBar.hidden = true;
+  const lvText = document.createElement('b');
+  const lvBtn = document.createElement('button');
+  lvBtn.type = 'button';
+  lvBtn.className = 'dn-info-level-up';
+  const lvFill = document.createElement('i');
+  lvFill.className = 'dn-info-level-fill';
+  const lvLabel = document.createElement('span');
+  lvBtn.append(lvFill, lvLabel);
+  lvBar.append(lvText, lvBtn);
+  view.append(lvBar);
+  let lvClick = null;
+  lvBtn.addEventListener('click', () => { if (!lvBtn.disabled) lvClick?.(); });
   const title = document.createElement('div');
   title.className = 'dn-info-title';
   const dot = document.createElement('i');
@@ -100,6 +116,19 @@ export function createInfoPanel({ parent }) {
       setText(name, info.title);
       stars.hidden = !info.stars;
       setText(stars, info.stars ?? '');
+      lvBar.hidden = !info.level;
+      if (info.level) {
+        setText(lvText, info.level.text);
+        const up = info.level.up;
+        lvBtn.hidden = !up;
+        if (up) {
+          setText(lvLabel, up.label);
+          lvBtn.disabled = !!up.disabled;
+          if (lvBtn.title !== (up.title ?? '')) lvBtn.title = up.title ?? '';
+          lvFill.style.width = Number.isFinite(up.progress) ? `${(up.progress * 100).toFixed(1)}%` : '0%';
+          lvClick = up.onClick ?? null;
+        }
+      }
       const src = unitImageOf(info.image);
       if (img.getAttribute('src') !== src) img.src = src;
       dot.style.display = info.color ? '' : 'none';

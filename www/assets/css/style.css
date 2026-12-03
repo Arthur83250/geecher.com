@@ -1675,3 +1675,25 @@ button.confirm-danger:hover:not(:disabled) { box-shadow: 0 10px 28px rgba(220, 5
 .dn-acts-tabs.is-fit .dn-up-tab { flex: 0 0 auto; }
 .dn-acts-tabs .dn-up-tab.is-action { color: #fff; background: #2f9e4f; border-color: #5ad07a; }
 .dn-acts-tabs .dn-up-tab.is-action:hover { color: #fff; background: #38b85c; border-color: #8ff0a8; }
+/* Étape 517 : le panneau de droite d'une unité en blocs — « Capacités passives », « Capacités actives », puis ses statistiques
+   collées en bas ; le niveau de la tourelle (et « +1 ») en bas de sa miniature */
+.dn-info-side > .dn-info-text { margin-top: auto; padding-top: .5rem; }
+.dn-info-side.has-text:not(.has-actions) > .dn-info-text { margin-top: auto; }
+.dn-acts-list.is-pills .dn-act-head { margin-top: .45rem; }
+.dn-acts-list.is-pills .dn-act-head:first-child { margin-top: 0; }
+.dn-info-view { position: relative; }
+.dn-info-level {
+  position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: .4rem;
+  padding: .25rem .35rem; background: linear-gradient(transparent, rgba(0, 0, 0, .8)); font-size: .78rem;
+}
+.dn-info-level[hidden] { display: none; }
+.dn-info-level b { color: #fff; text-shadow: 0 1px 3px #000; font-variant-numeric: tabular-nums; }
+.dn-info-level-up {
+  position: relative; overflow: hidden; margin: 0; padding: .15rem .55rem; border-radius: 999px; font: inherit; font-size: .76rem; font-weight: 800;
+  color: #fff; background: color-mix(in srgb, var(--player) 60%, #222); border: 1px solid color-mix(in srgb, var(--player) 80%, #fff); box-shadow: none;
+}
+.dn-info-level-up:hover:not(:disabled) { transform: none; box-shadow: none; background: color-mix(in srgb, var(--player) 75%, #222); }
+.dn-info-level-up:disabled { opacity: .55; cursor: default; }
+.dn-info-level-up[hidden] { display: none; }
+.dn-info-level-up span { position: relative; }
+.dn-info-level-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255, 255, 255, .28); }

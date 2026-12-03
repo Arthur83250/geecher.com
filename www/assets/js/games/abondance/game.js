@@ -2161,24 +2161,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       };
     };
     const openRecruit = () => { qty = 1; maxQty = Math.min(affordable(unitCost()), room()); open(recruitMenu); };
-    /** Tourelle mécanique : son niveau (dégâts d'un boulet), « Augmenter le niveau de la tourelle ». */
-    const turretInZone = () => { const p = armies.positionOf(id, clock()); return !!p && inMyZone(p.x, p.z); };
-    const turretMain = (a) => {
-      const level = a?.level ?? 1;
-      const queued = training(); // niveaux en cours (étape 109 : minuteur de l'armée, comme les soldats)
-      const next = level + queued; // le niveau une fois le minuteur fini
-      const pr = priceInfo(TURRET_LEVEL_COST);
-      return {
-        title: `${armyLabel(id)} — niveau ${level}${queued ? ` (+${queued} en cours)` : ''}`,
-        items: [
-          { key: 'detector', chip: '📡 Détecteur', hint: 'Révèle les mines ennemies enterrées et les unités rendues invisibles dans sa zone.' }, // (étape 434 ; étape 481)
-          next >= TURRET_MAX_LEVEL
-            ? { key: 'turret-level', button: true, tone: 'turret', label: 'Niveau max atteint', queue: queued, disabled: true, reason: 'La tourelle ne peut plus monter de niveau' }
-            : { key: 'turret-level', button: true, tone: 'turret', label: '+1 niveau', queue: queued, detailHtml: costHtml(TURRET_LEVEL_COST), keepOpen: true, progress: (() => { const o = order(); return o && o.per > 0 ? Math.max(0, Math.min(1, (clock() - o.from) / o.per)) : undefined; })(), /* (étape 386 : la file des niveaux avance en direct) */ hint: `+${turretDamage(next + 1) - turretDamage(next)} dégâts par salve. Niveau ${TURRET_MAX_LEVEL} au plus.`, /* (étape 447 : court) */
-              disabled: pr.missing.length > 0 || !turretInZone(), reason: !turretInZone() ? 'La tourelle doit être dans ta zone d\'influence (centre, tour ou caserne)' : pr.reason, onSelect: () => onTurretLevel?.(id) },
-        ],
-      };
-    };
+    /** Tourelle mécanique : son détecteur (étape 517 : son niveau et « +1 niveau » sont en bas de sa miniature — turretLevelOf). */
+    const turretMain = () => ({ title: '', items: blocks([DETECTOR], []) });
     /** Étape 288 : le butin que portent des pilleurs (et ce qu'il faut en faire). */
     const lootItem = (a) => {
       const txt = lootLine(a?.loot);
@@ -2193,6 +2177,14 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       return { key: 'sabotage', label: 'Sabotage', detail: 'prêt', hint, onSelect: () => onSabotage?.(id) };
     };
     const troll = () => !!ARMY_TYPES[kindOf(armyList.find((q) => q.id === id))]?.aura;
+    // Étape 517 : le panneau de droite d'une unité, en BLOCS — « Capacités passives » (pastilles), « Capacités actives » (boutons) ;
+    // ses statistiques sont tout en bas (info-panel.js). Un bloc vide n'a pas de titre.
+    const blocks = (passive, active) => [
+      ...(passive.length ? [{ key: 'h-passive', heading: true, label: 'Capacités passives' }, ...passive] : []),
+      ...(active.length ? [{ key: 'h-active', heading: true, label: 'Capacités actives' }, ...active] : []),
+    ];
+    const DETECTOR = { key: 'detector', chip: '📡 Détecteur', hint: 'Révèle les mines ennemies enterrées et les unités rendues invisibles dans sa zone.' };
+    const RADIATION = () => ({ key: 'radiation', chip: '☢️ Nuage radioactif', hint: `Ses radiations font perdre ${ARMY_TYPES.troll.aura} PV par seconde aux armées ennemies dans sa zone (${ARMY_TYPES.troll.range} m) — sauf les géants et les tourelles mécaniques.` });
     /**
      * Étape 221 : « Foudre radioactive » — la préparer (son coût ; un seul à la fois), puis, prête, la jeter dans la zone
      * d'influence du géant (on vise ensuite sur la carte).
@@ -2222,21 +2214,21 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const main = () => {
       const a = armyList.find((q) => q.id === id);
       if (kindOf(a) === 'turret') return turretMain(a);
-      if (kindOf(a) === 'ancient') return { title: '', items: [{ key: 'detector', chip: '📡 Détecteur', hint: 'Révèle les mines ennemies enterrées et les unités rendues invisibles dans sa zone.' }] }; // (étape 462 ; étape 481 : un détecteur)
+      if (kindOf(a) === 'ancient') return { title: '', items: blocks([DETECTOR], []) }; // (étape 462 ; étape 481 : un détecteur)
       if (kindOf(a) === 'messenger') { // étape 285 : le messager — il se déplace ; ses rencontres font les alliances
         // (étape 419 : aucune action ici — les alliances se font dans la box des alliances : pas d'extension à droite)
         return { title: armyLabel(id), items: [] };
       }
       if (kindOf(a) === 'mine') { // étape 234 : la mine d'exploration — elle se déplace ; avec « Mine explosive », elle s'enterre
         const hint = `Invisible une fois enterrée, elle explose sur une armée ennemie : ${MINE_DAMAGE} dégâts.`; // (étape 447 : court)
-        return { title: armyLabel(id), items: [
+        return { title: armyLabel(id), items: blocks([], [
           // (étape 438 : « Enterrer », couleur du séisme ; pendant l'enfouissement, une barre défile dans le bouton)
           a?.buryUntil && clock() < a.buryUntil ? { key: 'bury', button: true, tone: 'quake', label: 'Enterrer', progress: Math.max(0, Math.min(1, 1 - (a.buryUntil - clock()) / BURY_MS)), hint, disabled: true, reason: 'Elle creuse (un ordre de marche l\'interrompt)' }
           : hasMines(eco) ? { key: 'bury', button: true, tone: 'quake', label: 'Enterrer', hint, onSelect: () => { onBuryMine?.(id); } }
             : { key: 'bury', button: true, tone: 'quake', label: 'Enterrer', hint, disabled: true, reason: 'Il faut d\'abord l\'amélioration « Mine explosive »' },
-        ] };
+        ]) };
       }
-      if (kindOf(a) === 'saboteur') return { title: title(), items: [{ key: 'pillage', chip: '🏴 Détourner', desc: `Clic droit sur une exploitation ennemie : ${CAPTURE_MS / 1000} s à portée, elle est à toi.` }] }; // (étape 438)
+      if (kindOf(a) === 'saboteur') return { title: title(), items: blocks([], [{ key: 'pillage', chip: '🏴 Détourner', desc: `Clic droit sur une exploitation ennemie : ${CAPTURE_MS / 1000} s à portée, elle est à toi.` }]) }; // (étape 438 ; étape 517 : une capacité active)
       if (kindOf(a) === 'infantry' || kindOf(a) === 'archer') return { title: title(), items: [] }; // (étape 424 : guerriers, canonniers — étape 426 : pilleurs aussi — pas d'extension à droite ; « Détourner » : clic droit sur une exploitation)
       if (!troll()) {
         // Étape 386 : les soldats se commandent dans une caserne ; l'armée les récupère dans la zone d'une caserne
@@ -2246,12 +2238,12 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         if (kindOf(a) === 'saboteur') items.push(lootItem(a)); // (étape 288 : le butin des pilleurs)
         return { title: title(), items };
       }
-      const items = []; // (étape 418 : ses radiations sont dans la colonne de gauche ; ici, ses capacités — des boutons)
+      const items = []; // (étape 418 : ses capacités — des boutons ; étape 517 : ses radiations, une capacité passive)
       // (étape 430 : ses deux capacités sont toujours là — grisées tant que leur amélioration n'est pas faite)
       const locked = (id, key, label, sym) => ({ key, button: true, tone: key, sym, label, disabled: true, reason: `Il faut d'abord l'amélioration « ${UPGRADES[id]?.name ?? label} » (centre de commandement niv. ${(UPGRADES[id]?.minLevel ?? 5) - 1})` });
       items.push(hasUpgrade(eco, 'quake') && (eco?.ccLevel ?? 1) >= 5 ? quakeItem() : locked('quake', 'quake', 'Séisme', '🌋'));
       items.push(hasUpgrade(eco, 'nuke') && (eco?.ccLevel ?? 1) >= 5 ? boltItem() : locked('nuke', 'bolt', 'Foudre radioactive', '⚡'));
-      return { title: armyLabel(id), items };
+      return { title: armyLabel(id), items: blocks([RADIATION()], items) };
     };
     const shown = () => ({ ...main(), title: '' }); // (étape 433 : sans le nom de l'armée — il est déjà dans la colonne de gauche)
     panelBuild = shown; // (étape 386 : dans le panneau « Unité / bâtiment », plus au clic droit)
@@ -2667,6 +2659,23 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     if (t.kind === 'relic') return null; // (étape 281 : pas encore de miniature)
     return t.kind; // center, mine, boulder, rock
   }
+  /** Étape 517 : le niveau d'une tourelle mécanique et, si elle est à moi, « +1 niveau » — affichés en bas de sa miniature. */
+  function turretLevelOf(a) {
+    const level = a.level ?? 1;
+    const order = buildList.find((b) => b.kind === 'recruit' && b.ref === a.id) ?? null;
+    const queued = order?.count ?? 0, next = level + queued;
+    const out = { text: `Niv. ${level}${queued ? ` (+${queued})` : ''}`, up: null };
+    if (a.owner !== myId || !canAct()) return out;
+    const p = armies.positionOf(a.id, clock());
+    const inZone = !!p && inMyZone(p.x, p.z);
+    const pr = priceInfo(TURRET_LEVEL_COST);
+    const progress = order && order.per > 0 ? Math.max(0, Math.min(1, (clock() - order.from) / order.per)) : null;
+    if (next >= TURRET_MAX_LEVEL) out.up = { label: 'Max', disabled: true, title: `Niveau ${TURRET_MAX_LEVEL} au plus`, progress };
+    else out.up = { label: '+1', disabled: pr.missing.length > 0 || !inZone, progress,
+      title: !inZone ? 'La tourelle doit être dans ta zone d\'influence (centre, tour ou caserne)' : pr.missing.length ? pr.reason : `+1 niveau : ${pr.text} (+${turretDamage(next + 1) - turretDamage(next)} dégâts par salve)`,
+      onClick: () => onTurretLevel?.(a.id) };
+    return out;
+  }
   function panelInfo(t) {
     if (!t) return null;
     if (t.kind === 'group') { // (étape 201 : plusieurs armées : seulement la plus avancée — canonniers avant saboteurs avant guerriers…)
@@ -2709,7 +2718,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     if (t.kind === 'mine') lines.splice(0, lines.length, `💥 Dégâts : ${MINE_DAMAGE} (explosion)`); // (étape 438 : la mine enterrée)
     const neutral = t.kind === 'boulder' || t.kind === 'rock' || t.kind === 'decor' || t.kind === 'relic';
     const reserve = t.kind === 'exploit' && resList[t.index] ? (resources.isExhausted(t.index) ? 0 : Math.max(0, Math.min(1, reserveLeft(t.index) / NODE_RESERVE))) : null; // (étape 421 : la jauge de réserve)
-    return { title: name, stars, image: imageOf(t), owner: neutral ? 'Neutre' : t.kind === 'exploit' ? null : whoText(o), color: info.color, hp, lines, status, reserve, note: t.kind === 'center' || t.kind === 'boulder' ? null : info.note }; // (étape 441 : le rocher — sa phrase est dans les lignes, en blanc)
+    const tl = t.kind === 'army' && ['turret'].includes(ak) ? turretLevelOf(armyList.find((q) => q.id === t.id)) : null; // (étape 517)
+    return { title: name, stars, level: tl, image: imageOf(t), owner: neutral ? 'Neutre' : t.kind === 'exploit' ? null : whoText(o), color: info.color, hp, lines, status, reserve, note: t.kind === 'center' || t.kind === 'boulder' ? null : info.note }; // (étape 441 : le rocher — sa phrase est dans les lignes, en blanc)
   }
   /** Cercle de sélection et ordres de marche de mes armées (à chaque image). */
   function updateArmyOverlays(seconds, dt, nowMs) {
@@ -3075,7 +3085,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const main = () => {
       const m = mineList.find((q) => q.id === id);
       void m;
-      return { title: '', items: [ // (étape 438 : seulement « Déterrer » — couleur du séisme ; ses dégâts sont sous ses PV)
+      return { title: '', items: [ // (étape 438 : seulement « Déterrer » — couleur du séisme ; étape 517 : une capacité active)
+        { key: 'h-active', heading: true, label: 'Capacités actives' },
         { key: 'unbury', button: true, tone: 'quake', label: 'Déterrer', hint: 'Elle réapparaît (visible) et peut de nouveau se déplacer.', onSelect: () => { onUnburyMine?.(id); select(null); } }, // (étape 234)
       ] };
     };

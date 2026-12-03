@@ -377,7 +377,7 @@ export function createPanelActions({ parent }) {
     titleEl.hidden = !title;
     list.classList.toggle('is-tiles', lay === 'tiles');
     list.classList.toggle('is-units', lay === 'units');
-    list.classList.toggle('is-pills', lay === 'list' && items.length > 0 && items.every((it) => it.button || it.chip)); // (étape 427 : que des boutons — la colonne se resserre)
+    list.classList.toggle('is-pills', lay === 'list' && items.length > 0 && items.every((it) => it.button || it.chip || it.heading) && items.some((it) => !it.heading)); // (étape 517 : avec les titres des blocs) // (étape 427 : que des boutons — la colonne se resserre)
     // (étape 407 : avec des onglets — la caserne —, toujours 2 colonnes : la même largeur sur tous les onglets ; sinon 3)
     list.style.setProperty('--cols', tabsEl.hidden ? '3' : '2');
     // (étape 515 : oneRow — toutes les miniatures de l'onglet sur UNE ligne : le CDC)
