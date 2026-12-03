@@ -41,11 +41,8 @@ export function createUpgradesPanel({ parent, onUpgrade }) {
   const tip = document.createElement('div'); // bulle au survol : coût et description
   tip.className = 'dn-up-tip';
   tip.hidden = true;
-  // (étape 542 : les onglets dans l'en-tête, à côté du titre — le reste remonte)
-  const head = panelHeader(el, 'Améliorations', [tabs, grid], 'upgrades');
-  head.classList.add('has-tabs');
-  head.append(tabs);
-  el.append(head, grid);
+  // (étape 553 : les onglets de nouveau SOUS le titre — étape 542 : ils étaient à côté)
+  el.append(panelHeader(el, 'Améliorations', [tabs, grid], 'upgrades'), tabs, grid);
   for (const ev of ['pointerdown', 'pointerup', 'contextmenu', 'wheel']) el.addEventListener(ev, (e) => e.stopPropagation());
   parent.append(el, tip); // (la bulle hors du panneau : son flou d'arrière-plan gênerait sa position)
 
