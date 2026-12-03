@@ -67,8 +67,8 @@ export function createUpgradesPanel({ parent, onUpgrade }) {
     col.className = 'dn-upgrades-col';
     const head = document.createElement('div');
     head.className = 'dn-upgrades-head';
-    head.textContent = `Centre niv. ${level - 1}`; // (affiché de 0 à 4 : niveau 0 = sans étoile)
-    if (level > 1) { const st = document.createElement('span'); st.className = 'dn-stars'; st.textContent = ccStars(level); head.append(st); }
+    head.textContent = 'CDC'; // (étape 511 : « CDC » et ses étoiles sur la même ligne — niveau 0 : sans étoile)
+    if (level > 1) { const st = document.createElement('span'); st.className = 'dn-up-stars'; st.textContent = ccStars(level); head.append(st); }
     col.append(head);
     for (const id of idsOf(level)) {
       const b = document.createElement('button');

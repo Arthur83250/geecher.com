@@ -60,7 +60,12 @@ export function createInfoPanel({ parent }) {
   // Étape 489 : des pastilles d'état sous les PV (ex. « 🔥 Brûlure »)
   const status = document.createElement('div');
   status.className = 'dn-info-status';
-  body.append(title, owner, pic, status, desc); // (étape 389 : le nom, le joueur, l'image, les PV — puis le reste) // (étape 204 : une seule colonne — nom, image 150 × 150, PV, puis le reste, qui défile)
+  // Étape 511 : la miniature descend jusqu'en bas du panneau ; à sa droite (après la jauge des PV), les pastilles d'état et le texte, qui défilent
+  const text = document.createElement('div');
+  text.className = 'dn-info-text';
+  text.append(status, desc);
+  pic.append(text);
+  body.append(title, owner, pic); // (étape 389 : le nom, le joueur, l'image, les PV — puis le reste) // (étape 204 : une seule colonne — nom, image 150 × 150, PV, puis le reste, qui défile)
   const empty = document.createElement('p');
   empty.className = 'dn-info-empty';
   empty.textContent = 'Clic gauche sur une unité, un bâtiment ou une ressource : ses informations s\'affichent ici.';
