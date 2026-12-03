@@ -7328,7 +7328,7 @@ button.confirm-danger:hover:not(:disabled) {
   border: 0;
   color: #4a3200;
   font-weight: 800;
-  text-shadow: 0 1px 0 rgba(255, 245, 200, .55);
+  text-shadow: 0 1px 0 rgba(255, 245, 200, .20);
   background: linear-gradient(180deg, #fff3a8 0%, #ffd23f 45%, #e9a50f 100%);
   box-shadow: 0 0 10px rgba(255, 200, 50, .75), 0 0 22px rgba(255, 180, 30, .4), inset 0 1px 0 rgba(255, 255, 255, .6);
   opacity: 1;
