@@ -81,7 +81,7 @@ export function createUpgradesPanel({ parent, onUpgrade }) {
       b.className = 'dn-up-btn';
       const name = document.createElement('span');
       name.className = 'dn-up-name';
-      name.textContent = CENTER_LEVEL_UP[id] ? `Évoluer ${ccStars(CENTER_LEVEL_UP[id])}` : UPGRADES[id].name;
+      name.textContent = CENTER_LEVEL_UP[id] ? ccStars(CENTER_LEVEL_UP[id]) : UPGRADES[id].name; // (étape 546 : des cases carrées — l'évolution du centre : ses étoiles seules ; le nom au survol)
       if (UPGRADE_ICONS[id]) { const ico = document.createElement('span'); ico.className = 'dn-up-ico'; ico.innerHTML = UPGRADE_ICONS[id]; b.append(ico); b.classList.add('has-ico'); } // (étape 545 : SVG fixe)
       const lock = document.createElement('span');
       lock.className = 'dn-up-lock';

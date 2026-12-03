@@ -7546,3 +7546,31 @@ button.confirm-danger:hover:not(:disabled) {
 .dn-up-btn[data-state="bought"] .dn-up-ico {
   color: #9be3a8;
 }
+/* Étape 546 : « Améliorations » — des cases CARRÉES, le symbole seul (le nom et le coût au survol) ; sans symbole (pas encore
+   dessiné), son nom en petit */
+.dn-upgrades {
+  --up-sq: 3.4rem;
+}
+.dn-upgrades .dn-upgrades-col {
+  grid-template-columns: repeat(3, var(--up-sq));
+  grid-auto-rows: var(--up-sq);
+}
+.dn-upgrades .dn-up-btn,
+.dn-upgrades.is-measuring .dn-up-btn {
+  width: var(--up-sq);
+  height: var(--up-sq);
+  min-height: 0;
+  padding: .2rem;
+}
+.dn-upgrades .dn-up-btn.has-ico .dn-up-name {
+  display: none;
+}
+.dn-upgrades .dn-up-btn:not(.has-ico) .dn-up-name {
+  font-size: .58rem;
+  line-height: 1.05;
+  overflow: hidden;
+}
+.dn-up-ico svg {
+  width: 1.9rem;
+  height: 1.9rem;
+}
