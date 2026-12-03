@@ -3283,7 +3283,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     st.last = now;
     if (!fresh) return;
     attackAt = [x, z];
-    attackBanner.textContent = kind === 'base' ? '⚠ Ta base est attaquée ! · clic : y aller' : '⚠ Une de tes armées est attaquée ! · clic : y aller';
+    attackBanner.textContent = kind === 'base' ? '⚠ Ta base est attaquée !' : '⚠ Une de tes armées est attaquée !';
     attackBanner.hidden = false;
     attackEdge.hidden = false;
     notifSound(); // (étape 195)
