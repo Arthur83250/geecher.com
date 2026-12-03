@@ -34,11 +34,35 @@ export function createPanelActions({ parent }) {
   document.body.append(tip);
   let tipRow = null;
   function showTip(node, it) {
+    if (it.tileTip) { tileTip(node, it); return; } // (étape 544 : une miniature — comme les améliorations)
     if (!it.hint && !(it.disabled && it.reason)) { hideTip(); return; }
     tipRow = node;
     const parts = [];
     if (it.tile && it.label) { const t = document.createElement('strong'); t.textContent = it.label; parts.push(t); } // (miniature : son nom au survol)
     if (it.hint) { const p = document.createElement('p'); p.textContent = it.hint; parts.push(p); }
+    if (it.disabled && it.reason) { const p = document.createElement('p'); p.className = 'dn-act-tip-why'; p.textContent = it.reason; parts.push(p); }
+    tip.replaceChildren(...parts);
+    tip.hidden = false;
+    const r = node.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    const x = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - 8));
+    const y = r.top - h - 8 >= 8 ? r.top - h - 8 : Math.min(r.bottom + 8, window.innerHeight - h - 8);
+    tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  }
+  /**
+   * Étape 544 : la bulle d'une miniature (unité, bâtiment), comme celle des améliorations — son nom ; son coût et son temps de
+   * production sur une ligne ; ses statistiques (PV, dégâts) ; et, si elle est grisée, pourquoi. (Le coût n'est plus sous l'image.)
+   */
+  function tileTip(node, it) {
+    tipRow = node;
+    const parts = [];
+    const t = document.createElement('strong'); t.textContent = it.label ?? ''; parts.push(t);
+    const cost = document.createElement('div'); cost.className = 'dn-act-tip-cost';
+    const sep = '<span class="ctx-cost-sep">·</span>';
+    const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const what = it.detailHtml ?? (it.detail ? esc(it.detail) : ''); // (HTML du jeu : icônes des ressources)
+    cost.innerHTML = [what, it.tipTime ? `⏱ ${esc(it.tipTime)}` : ''].filter(Boolean).join(sep);
+    if (cost.innerHTML) parts.push(cost);
+    for (const line of it.tipStats ?? []) { const p = document.createElement('p'); p.className = 'dn-act-tip-stat'; p.textContent = line; parts.push(p); }
     if (it.disabled && it.reason) { const p = document.createElement('p'); p.className = 'dn-act-tip-why'; p.textContent = it.reason; parts.push(p); }
     tip.replaceChildren(...parts);
     tip.hidden = false;
@@ -241,7 +265,7 @@ export function createPanelActions({ parent }) {
     const cost = document.createElement('div'); cost.className = 'dn-tile-cost';
     wrap.append(b, cost);
     let cur = it, icoHtml = null, costHtml = null;
-    b.addEventListener('mouseenter', () => showTip(b, cur));
+    b.addEventListener('mouseenter', () => showTip(b, { ...cur, tileTip: true })); // (étape 544)
     b.addEventListener('mouseleave', hideTip);
     b.addEventListener('click', () => { if (!cur.disabled) cur.onSelect?.(); });
     const patch = (x) => {
@@ -271,7 +295,7 @@ export function createPanelActions({ parent }) {
       wrap.classList.toggle('is-busy', on);
       wrap.classList.toggle('is-done', !!x.done); // (étape 442 : terminé — la case en vert)
       b.setAttribute('aria-label', x.label ?? '');
-      if (tipRow === b) showTip(b, x);
+      if (tipRow === b) showTip(b, { ...x, tileTip: true });
     };
     patch(it);
     return { el: wrap, patch };

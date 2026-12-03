@@ -53,6 +53,7 @@ import { createBoulders } from './boulders.js';
 import { createInfoPanel } from './info-panel.js'; // (étape 198 : panneau « Unité / bâtiment ») // (étape 196 : rochers destructibles sur des ressources)
 import { createContextMenu } from './context-menu.js';
 import { createResourceBar } from './resource-bar.js';
+import { unitHp, turretMaxHp, ARMY_MEN, BUILD_TIMES } from './zones.js'; // (étape 544 : les PV d'une unité à produire)
 import { EXPLOIT, STOCKS, WORKER_PRICE, ZONE_RADIUS, ZONE_BASE_RADIUS, inZone, zoneRadiusAt, ARMY_MAX, armyMax, recruitPrice, turretDamage, TURRET_LEVEL_COST, SABOTAGE_MS, SABOTAGE_COOLDOWN_MS, CAPTURE_MS, towerRangeAt, ARMY_RANGE, HP, exploitHp, UPGRADES, CENTER_LEVEL_UP, upgradeOffered, centerMaxHp, repairCost, REPAIR_SPEED, ARMY_TYPES, armyTypeOffered, armyRange, armyPrice, isArcher, TOWER_HP, TOWER_MAX, TOWER_LEVEL, towerCost, towerRange, influenceZones, inInfluence, towerSpotOk, MINE_MAX, MINE_RANGE, MINE_COST, MINE_DAMAGE, MINE_HP, hasMines, mineSpotOk, hasUpgrade, NUKE_COST, NUKE_RADIUS, NUKE_DAMAGE, BOLT_MS, QUAKE_COOLDOWN_MS, towerMaxHp, ANTINUKE_COST, canAttack, inEnemyZone, STOCK_NAMES, STOCK_PLURAL, REPAIR_WOOD_PER_HP, QUAKE_MS, QUAKE_DPS, TURRET_SHOT_S, TURRET_MAX_LEVEL, sabotageRange, SABOTAGE_EXTRA_RANGE, ARMY_MAX_MEN, visionCircles, ccStars, buildOf, buildMs, NUKE_DELAY_MS, isBarracks, isConvoy, armyPosAt, BARRACKS_MOVE_LEVEL, BARRACKS_SPEED, TURRET_SALVO, TURRET_SALVO_GAP_S, TOWER_WORKERS, BARRACKS_WORKERS, barracksWorkers, BARRACKS_MAX, BARRACKS_COSTS, barracksCost, barracksMaxHp, barracksRange, barracksLevel, NODE_RESERVE, BOULDER_HP, ROCK_HP, rockMaxHp, BARRACKS_RECT, centerFootprint, barracksFootprint, TOWER_RADIUS, CYCLE_PHASES, productiveMs, isDarkAt, DARK_EVENTS, NIGHT_RELICS, heroPerk, DARK_ARMY, armyTypeName, withCrystals, darkArmyMax, darkArmyCrystals, darkBarracksCost, NIGHT_DECOR, ROCK_WOOD, MESSENGER, isMessenger, PILLAGE, STOCK_PLURAL as STOCK_PLURAL_ALL, BUILDING_YAW, exploitSolid, centerSolid, barracksSolid, CENTER_RESERVE, BURY_MS, CENTER_REBUILD_COST, centerSpotOk, cyclePhaseAt, HERO_ACTIVE_LEVEL, REGEN_HIT_PAUSE_MS, ANCIENT } from './zones.js';
 import { createMines } from './mines.js';
 import { createTowers, TOWER_HEIGHT, BARRACKS_HEIGHTS, barracksSmoke } from './tower.js';
@@ -1885,6 +1886,17 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     for (const [key, el] of cannonBadges) if (!seen.has(key)) { el.remove(); cannonBadges.delete(key); }
   }
 
+  /**
+   * Étape 544 : les statistiques d'une unité à produire (au survol de sa miniature) — ses PV et ses dégâts (rien s'il n'en fait pas).
+   * one : un seul soldat (« +1 »).
+   */
+  function unitStats(kind, dark = false, one = false) {
+    const type = ARMY_TYPES[kind] ?? {}, dk = dark ? DARK_ARMY : null;
+    const men = type.hp ? 1 : one ? 1 : ARMY_MEN;
+    const hp = Math.round((kind === 'turret' ? turretMaxHp(eco) : type.hp ?? men * unitHp(kind)) * (dk?.hp ?? 1));
+    const dmg = damageOf({ kind, men, level: 1, ...(dark && { dark: true }) }, eco);
+    return [`${hp} PV`, ...(dmg > 0 ? [`Dégâts : ${fmtDamage(dmg)}`] : [])];
+  }
   /** Menu du centre de commandement — et, depuis l'étape 120, d'une tour d'influence (`tower` : { kind: 'tower', id }). */
   function centerMenu(x, y, tower = null) {
     const open = (build) => { panelBuild = build; pmenu.update(build()); };
@@ -1908,9 +1920,18 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         workers: `Forme 1 ouvrier (${fmtDuration(buildMs('worker') / 1000)}). Prêts, ils attendent au centre jusqu'à ce qu'une construction les demande.`,
         shield: 'Protège ce bâtiment de la foudre radioactive.',
       };
+      // Étape 544 : au survol d'une miniature — son temps de production et ses statistiques (PV, dégâts)
+      const TIME_KEY = { workers: 'worker', messenger: 'army:messenger', barracks: 'barracks', darkBarracks: 'barracks', tower: 'tower', shield: 'antinuke' };
+      const STATS = {
+        messenger: () => unitStats('messenger'),
+        barracks: () => [`${barracksMaxHp(eco)} PV`], darkBarracks: () => [`${barracksMaxHp(eco)} PV`],
+        tower: () => [`${towerMaxHp(eco)} PV`],
+      };
       const ic = (icon, item) => {
         const n = /\((\d+\/\d+|\d+)\)/.exec(item.label ?? '')?.[1] ?? '';
-        return { ...item, icon: item.icon ?? MENU_ICONS[icon], image: TILE_IMG[icon], count: n, hint: SHORT[icon] ?? item.hint }; // (étape 442 : une icône propre à l'état — l'éclair de la protection active)
+        const tk = TIME_KEY[icon];
+        return { ...item, icon: item.icon ?? MENU_ICONS[icon], image: TILE_IMG[icon], count: n, hint: SHORT[icon] ?? item.hint, // (étape 442 : une icône propre à l'état — l'éclair de la protection active)
+          ...(tk && { tipTime: fmtLeft(buildMs(tk)) }), ...(STATS[icon] && { tipStats: STATS[icon]() }), ...(item.tipTime && { tipTime: item.tipTime }), ...(item.tipStats && { tipStats: item.tipStats }) };
       };
       // Étape 515 : en ONGLETS, une seule ligne de miniatures chacun — « Unités » (ouvrier, messager), « Bâtiments » (casernes,
       // tour d'influence, protection), « Évolution » (étape 526 : le centre) ; « Réparer » n'est pas un onglet : un bouton direct, à côté
@@ -1955,9 +1976,10 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const rebuildItem = () => {
       const making = buildList.find((b) => b.owner === myId && b.kind === 'center');
       const hint = 'Reconstruit ton centre de commandement (niveau 0), où tu veux sur la carte.';
-      if (making) return { key: 'rebuild', label: 'Centre de commandement', image: 'center-0', icon: MENU_ICONS.upgrade, detailHtml: costHtml(CENTER_REBUILD_COST), time: leftText(making), progress: Math.max(0, Math.min(1, (clock() - making.from) / Math.max(1, making.until - making.from))), hint, disabled: true, reason: 'Chantier en cours' };
+      const tipX = { tipTime: fmtLeft(buildMs('center')), tipStats: [`${centerMaxHp(1)} PV`] }; // (étape 544)
+      if (making) return { ...tipX, key: 'rebuild', label: 'Centre de commandement', image: 'center-0', icon: MENU_ICONS.upgrade, detailHtml: costHtml(CENTER_REBUILD_COST), time: leftText(making), progress: Math.max(0, Math.min(1, (clock() - making.from) / Math.max(1, making.until - making.from))), hint, disabled: true, reason: 'Chantier en cours' };
       const pr = priceInfo(CENTER_REBUILD_COST);
-      return { key: 'rebuild', label: 'Centre de commandement', image: 'center-0', icon: MENU_ICONS.upgrade, detailHtml: costHtml(CENTER_REBUILD_COST), hint, disabled: pr.missing.length > 0, reason: pr.reason, onSelect: () => enterTowerMode('center') };
+      return { ...tipX, key: 'rebuild', label: 'Centre de commandement', image: 'center-0', icon: MENU_ICONS.upgrade, detailHtml: costHtml(CENTER_REBUILD_COST), hint, disabled: pr.missing.length > 0, reason: pr.reason, onSelect: () => enterTowerMode('center') };
     };
     /** Étape 285 : « Messager (n/1) » — un seul à la fois ; détruit, il se reconstruit ici (120 bois). */
     const messengerItem = () => {
@@ -1977,9 +1999,10 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       if (!id) return null; // niveau maximum : pas de ligne
       const u = UPGRADES[id];
       const pending = buildingOf('upgrade', id, myId);
-      if (pending) return { key: `up-${id}`, label: `Évolution ${ccStars(level + 1)} en cours`, detail: leftText(pending), time: leftText(pending), progress: Math.max(0, Math.min(1, (clock() - pending.from) / Math.max(1, pending.until - pending.from))), hint: u.desc, disabled: true, reason: 'Le centre garde ses fonctions actuelles jusqu\'à la fin' };
+      const tipX = { tipTime: fmtLeft(buildMs(`upgrade:${id}`)), tipStats: [`${centerMaxHp(level + 1)} PV`] }; // (étape 544)
+      if (pending) return { ...tipX, key: `up-${id}`, label: `Évolution ${ccStars(level + 1)} en cours`, detail: leftText(pending), time: leftText(pending), progress: Math.max(0, Math.min(1, (clock() - pending.from) / Math.max(1, pending.until - pending.from))), hint: u.desc, disabled: true, reason: 'Le centre garde ses fonctions actuelles jusqu\'à la fin' };
       const pr = priceInfo(u.cost);
-      return { key: `up-${id}`, label: `Évoluer ${ccStars(level + 1)}`, detailHtml: costHtml(u.cost), hint: `${u.desc ?? ''} Production : ${fmtDuration(buildMs(`upgrade:${id}`) / 1000)}.`.trim(), disabled: pr.missing.length > 0, reason: pr.reason, onSelect: () => onUpgrade?.(id) };
+      return { ...tipX, key: `up-${id}`, label: `Évoluer ${ccStars(level + 1)}`, detailHtml: costHtml(u.cost), hint: `${u.desc ?? ''} Production : ${fmtDuration(buildMs(`upgrade:${id}`) / 1000)}.`.trim(), disabled: pr.missing.length > 0, reason: pr.reason, onSelect: () => onUpgrade?.(id) };
     };
     /** « Poser une mine (n/10) » : on choisit ensuite où la poser (le curseur devient une zone pointillée qui tourne). */
     const mineItem = () => {
@@ -2085,7 +2108,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
           + (kind === 'mine' ? mineList.filter((m) => m.owner === myId && !!m.dark === dark).length : 0);
         const max = dark ? darkArmyMax(kind) : armyMax(kind);
         const price = owned >= max ? null : withCrystals(armyPrice(kind, owned), dark ? darkArmyCrystals(kind) : 0);
-        const army = { key: `army-${kind}`, tab, image, label: `${name} — nouvelle armée`, count: `${owned}/${max}`, time: cur ? fmtLeft(cur.until - nowMs) : '',
+        const army = { key: `army-${kind}`, tab, image, tipTime: fmtLeft(buildMs(`army:${kind}`)), tipStats: unitStats(kind, dark), label: `${name} — nouvelle armée`, count: `${owned}/${max}`, time: cur ? fmtLeft(cur.until - nowMs) : '',
           progress: cur ? clamp01((nowMs - cur.from) / Math.max(1, cur.until - cur.from)) : undefined,
           hint }; // (étape 409 : court)
         if (price === null) Object.assign(army, { detail: 'max atteint', disabled: true, reason: max === 1 ? 'Un seul à la fois : il faut qu\'il soit détruit pour en reconstruire un' : `Tu as déjà ${max} armées de ce type (en jeu ou en production)` });
@@ -2100,6 +2123,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         const reserve = t.ready?.[kind] ?? 0; // (étape 398 : les soldats prêts de CETTE caserne)
         items.push({
           key: `one-${kind}`, tab, image, overlay: '+1', label: `+1 ${ONE[kind] ?? 'soldat'}`,
+          ...(BUILD_TIMES[`soldier:${kind}`] && { tipTime: fmtLeft(buildMs(`soldier:${kind}`)) }), tipStats: kind === 'turret' ? [] : unitStats(kind, dark, true), // (étape 544)
           count: order ? `${order.count} en cours` : '', time: order ? fmtLeft(order.until - nowMs) : '', // (étape 538 : plus de « prêts N »)
           progress: order ? clamp01((nowMs - order.from) / Math.max(1, order.until - order.from)) : undefined,
           detailHtml: costHtml(unit),

@@ -7488,3 +7488,30 @@ button.confirm-danger:hover:not(:disabled) {
 .dn-upgrades .dn-up-btn {
   padding: .2rem .3rem;
 }
+/* Étape 544 : le coût des unités et bâtiments n'est plus sous leur miniature — au survol, comme les améliorations : le nom, le
+   coût et le temps sur une ligne (en jaune), puis les statistiques */
+.dn-acts-list.is-tiles .dn-tile-cost {
+  display: none;
+}
+.dn-act-tip-cost {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .1rem .3rem;
+  margin-bottom: .3rem;
+  color: #ffd84d;
+  font-weight: 700;
+}
+.dn-act-tip-cost svg {
+  width: .85rem;
+  height: .85rem;
+  vertical-align: -2px;
+}
+.dn-act-tip-cost .ctx-cost {
+  white-space: nowrap;
+}
+.dn-act-tip .dn-act-tip-stat {
+  margin: 0;
+  font-weight: 700;
+  color: rgba(255, 255, 255, .9);
+}
