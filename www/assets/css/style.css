@@ -7417,3 +7417,8 @@ button.confirm-danger:hover:not(:disabled) {
   border-radius: 4px;
   transition: width .2s;
 }
+/* Étape 535 : en pause, le panneau « Unité / bâtiment » garde ses actions affichées — mais aucune ne se clique */
+.dn-info.is-paused .dn-info-side,
+.dn-info.is-paused .dn-info-level {
+  pointer-events: none;
+}

@@ -854,6 +854,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const label = pauseInfo ? 'Reprendre' : 'Pause';
     if (pauseBtn.textContent !== label) iconLabel(pauseBtn, pauseInfo ? SVG_PLAY : SVG_PAUSE, label);
     pauseBtn.classList.toggle('is-paused', !!pauseInfo);
+    infoPanel.element.classList.toggle('is-paused', pausedAtLocal !== null); // (étape 535 : en pause, les actions restent affichées, inactives)
     pauseBox.hidden = !pauseInfo || !!over || !!pauseInfo.system || droppedList.some((d) => d.id !== myId); // (étape 259 : l'encadré du joueur déconnecté à la place)
     updateDropped();
     if (pauseInfo) {
@@ -2911,7 +2912,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   let lastMenuRefresh = 0;
   /** Étape 386 : quel élément à moi est sélectionné (ses actions vont dans le panneau), ou null. */
   function panelKeyNow() {
-    if (!canAct() || groupArmies.length > 1) return null;
+    // (étape 535 : la pause ne vide plus le panneau — ses actions y restent affichées, mais ne se cliquent pas : updatePause)
+    if (!started || over || eliminated.has(myId) || groupArmies.length > 1) return null;
     if (selectedArmy === null && !selectedOther && !inspected) return fallen.has(myId) ? null : 'center'; // (étape 505 : rien de sélectionné — le centre affiché, ses actions aussi)
     if (selectedArmy !== null) return armyList.some((a) => a.id === selectedArmy && a.owner === myId && !isConvoy(a)) ? `army:${selectedArmy}` : null;
     const o = selectedOther;
