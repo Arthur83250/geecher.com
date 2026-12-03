@@ -7481,3 +7481,10 @@ button.confirm-danger:hover:not(:disabled) {
   flex: 1 1 auto;
   min-width: 0;
 }
+/* Étape 543 : le bouton de la capacité active du profil — lignes plus serrées ; les boutons des améliorations — un peu moins de marge */
+.game-players.is-compact .game-me-overlay {
+  line-height: 1.05;
+}
+.dn-upgrades .dn-up-btn {
+  padding: .2rem .3rem;
+}
