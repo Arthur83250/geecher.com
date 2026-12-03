@@ -73,7 +73,9 @@ export function createInfoPanel({ parent }) {
   resBar.className = 'dn-info-bar';
   const resFill = document.createElement('i');
   resBar.append(resFill);
-  resRow.append(resText, resBar);
+  const resLeft = document.createElement('small'); // (étape 539 : le nombre de ressources disponibles, sous la jauge)
+  resLeft.className = 'dn-info-reserve-left';
+  resRow.append(resText, resBar, resLeft);
   resRow.hidden = true;
   desc.append(lines, resRow, note);
   // Étape 489 : des pastilles d'état sous les PV (ex. « 🔥 Brûlure »)
@@ -165,6 +167,8 @@ export function createInfoPanel({ parent }) {
         const k = Math.max(0, Math.min(1, info.reserve));
         resFill.style.width = `${(k * 100).toFixed(1)}%`;
         resFill.style.background = `hsl(${Math.round(k * 120)}, 75%, 48%)`;
+        setText(resLeft, info.reserveText ?? '');
+        resLeft.hidden = !info.reserveText;
       }
       note.hidden = !info.note;
       if (info.note) { setText(note, info.note.text); note.classList.toggle('is-ko', !info.note.ok); }

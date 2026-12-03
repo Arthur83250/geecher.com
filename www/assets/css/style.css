@@ -7430,3 +7430,54 @@ button.confirm-danger:hover:not(:disabled) {
   margin: .15rem 0 0;
   padding: 0;
 }
+/* Étape 539 : sous la jauge de réserve d'une ressource, le nombre encore disponible */
+.dn-info-reserve-left {
+  font-size: .75rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, .8);
+  font-variant-numeric: tabular-nums;
+}
+/* Étape 540 : la colonne du milieu au plus juste — sa largeur suit son texte (titre, nom, joueur, statistiques) ; la jauge des PV
+   s'y adapte et ne l'élargit plus */
+.dn-bottom-left>.dn-info .dn-info-col {
+  width: max-content;
+  min-width: 7rem;
+  max-width: 14rem;
+}
+.dn-info-body>.dn-info-hph {
+  width: auto;
+  min-width: 0;
+  align-self: stretch;
+}
+/* Étape 541 : la colonne des actions (onglets, miniatures) monte tout en haut du panneau, à côté du titre « Unité / bâtiment » —
+   le titre ne surmonte plus que la colonne du milieu */
+.dn-bottom-left>.dn-info {
+  grid-template-columns: auto auto auto;
+}
+.dn-bottom-left>.dn-info>.dn-info-main {
+  display: contents;
+}
+.dn-bottom-left>.dn-info>.dn-info-main>.dn-info-col {
+  grid-column: 2;
+  grid-row: 2;
+  min-height: 0;
+}
+.dn-bottom-left>.dn-info>.dn-info-main>.dn-info-side {
+  grid-column: 3;
+  grid-row: 1 / -1;
+  min-height: 0;
+}
+/* Étape 542 : « Améliorations » — les onglets des niveaux dans l'en-tête, à droite du titre */
+.dn-panel-head.has-tabs {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+}
+.dn-panel-head.has-tabs>.dn-panel-title {
+  flex: none;
+  margin: 0;
+}
+.dn-panel-head.has-tabs>.dn-up-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
