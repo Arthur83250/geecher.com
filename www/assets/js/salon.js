@@ -47,6 +47,9 @@ const els = {
   gameStage: byId('game-stage'),
   gameEnd: byId('game-end'),
   gameLeave: byId('game-leave'),
+  gameExit: byId('game-exit'),
+  gameExitMenu: byId('game-exit-menu'),
+  gameExitCancel: byId('game-exit-cancel'),
 };
 
 // ---------- Stockage (le token de reconnexion reste dans l'onglet) ----------
@@ -1010,6 +1013,20 @@ const confirmEnd = async () => {
   if (state.over || await confirmDialog({ title: 'Terminer la partie ?', text: 'Es-tu sûr de vouloir terminer la partie ? Elle s\'arrête pour tout le monde et chacun revient au salon.', ok: 'Terminer la partie' })) net.send('end_game');
 };
 els.endGame.addEventListener('click', confirmEnd);
+// Étape 530 : la porte de sortie — un menu au centre avec « Terminer la partie » (l'hôte) et « Quitter le salon » ;
+// Échap, « Annuler » ou un clic à côté le referment ; un choix le referme puis demande la confirmation habituelle
+const setExitMenu = (open) => {
+  els.gameExitMenu.hidden = !open;
+  els.gameExit.setAttribute('aria-expanded', String(open));
+  if (open) (els.gameEnd.hidden ? els.gameLeave : els.gameEnd).focus();
+};
+els.gameExit.addEventListener('click', (e) => { e.stopPropagation(); setExitMenu(els.gameExitMenu.hidden); });
+els.gameExitCancel.addEventListener('click', () => setExitMenu(false));
+els.gameExitMenu.addEventListener('click', (e) => { if (e.target === els.gameExitMenu) setExitMenu(false); });
+for (const ev of ['pointerdown', 'pointerup', 'contextmenu', 'wheel']) els.gameExitMenu.addEventListener(ev, (e) => e.stopPropagation());
+els.gameExitMenu.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { setExitMenu(false); els.gameExit.focus(); } });
+els.gameEnd.addEventListener('click', () => setExitMenu(false));
+els.gameLeave.addEventListener('click', () => setExitMenu(false));
 els.gameEnd.addEventListener('click', confirmEnd);
 
 function leaveRoom() {

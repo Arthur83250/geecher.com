@@ -69,8 +69,16 @@ require __DIR__ . '/partials/head.php';
 <div id="game-view" class="game-view" hidden>
   <div id="game-stage" class="game-stage"></div>
   <div class="game-actions">
-    <button id="game-end" type="button" class="secondary" hidden>Terminer la partie</button>
-    <button id="game-leave" type="button" class="secondary">Quitter le salon</button>
+    <!-- Étape 530 : une porte de sortie — ouvre, au centre, le menu « Terminer la partie » / « Quitter le salon » -->
+    <button id="game-exit" type="button" class="secondary game-exit-btn" title="Quitter" aria-label="Quitter" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M13 3.5H6.5a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1H13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 3.5l5 1.6v13.8l-5 1.6z" fill="currentColor" fill-opacity=".25" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="15.3" cy="12" r="1" fill="currentColor"/></svg></button>
+  </div>
+  <div id="game-exit-menu" class="game-exit-menu" hidden>
+    <div class="game-exit-box" role="dialog" aria-label="Quitter">
+      <p class="game-exit-title">Quitter</p>
+      <button id="game-end" type="button" class="secondary" hidden>Terminer la partie</button>
+      <button id="game-leave" type="button" class="secondary">Quitter le salon</button>
+      <button id="game-exit-cancel" type="button" class="game-exit-cancel">Annuler</button>
+    </div>
   </div>
 </div>
 <?php

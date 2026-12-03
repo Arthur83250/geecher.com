@@ -914,6 +914,11 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   const topRow = document.createElement('div');
   topRow.className = 'dn-topleft-row';
   topRow.append(pauseBtn, volumeBox);
+  // Étape 530 : la porte de sortie et les paramètres (la rangée du salon, en haut à droite) rejoignent ces boutons, à gauche :
+  // plein écran, pause, volume, sortie, paramètres — rendus à leur place à la fin de la partie
+  const gameActions = document.querySelector('#game-view .game-actions');
+  const gameActionsHome = gameActions?.parentElement ?? null;
+  if (gameActions) { gameActions.classList.add('is-docked'); topRow.append(gameActions); }
   playMusic(phaseTracks('abondance')); // (en entrant dans la partie ; le son a été autorisé par un clic dans le salon ; étape 259 : la musique de la phase 1)
   topLeft.append(topRow, spectator); // (étape 108 : plus de liste des joueurs ici : elle est à droite, les éliminés barrés)
   const perfHud = createPerfHud({ parent: topLeft, renderer, scene }); // (étape 375 : sous les boutons ; F3 : masquer)
@@ -4139,6 +4144,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       document.removeEventListener('fullscreenchange', fsLabel);
       document.removeEventListener('webkitfullscreenchange', fsLabel);
       fsBtn.remove();
+      if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); } // (étape 530)
       if (fsElement()) (document.exitFullscreen ?? document.webkitExitFullscreen)?.call(document)?.catch?.(() => {}); // retour au salon : on quitte le plein écran
       window.removeEventListener('keydown', onKey);
       chat.dispose();

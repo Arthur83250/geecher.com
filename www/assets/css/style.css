@@ -7188,3 +7188,94 @@ button.confirm-danger:hover:not(:disabled) {
   background: var(--player, #888);
   box-shadow: 0 0 6px var(--player, #888);
 }
+/* Étape 530 : la porte de sortie (« Terminer la partie » / « Quitter le salon » dans un menu au centre) ; dans Abondance, la rangée
+   (sortie, paramètres) rejoint en haut à gauche le plein écran, la pause et le volume */
+.game-exit-btn,
+.game-actions .game-exit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: .45rem .6rem;
+}
+.game-actions.is-docked {
+  position: static;
+  z-index: auto;
+  gap: .5rem;
+  pointer-events: auto;
+}
+.game-actions.is-docked button,
+.game-actions.is-docked .game-exit-btn,
+.game-actions.is-docked .snd-settings-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: .28rem .6rem;
+  line-height: 0;
+  border-radius: var(--r-pill);
+  background: var(--glass-bg-dark);
+  border: 1px solid var(--glass-border);
+  color: var(--text);
+  box-shadow: none;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+.game-actions.is-docked button:hover {
+  transform: none;
+  border-color: rgba(255, 255, 255, .45);
+}
+.game-exit-menu {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, .45);
+}
+.game-exit-menu[hidden] {
+  display: none;
+}
+.game-exit-box {
+  display: flex;
+  flex-direction: column;
+  gap: .55rem;
+  width: 17rem;
+  padding: 1rem 1.1rem 1.1rem;
+  border-radius: var(--r-md);
+  background: rgba(12, 14, 26, .95);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .6);
+}
+.game-exit-title {
+  margin: 0 0 .2rem;
+  text-align: center;
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: .04em;
+}
+.game-exit-box button {
+  width: 100%;
+  margin: 0;
+}
+.game-exit-box button[hidden] {
+  display: none;
+}
+.game-exit-box .game-exit-cancel {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  color: var(--muted);
+}
+/* Étape 530 : plus rien en haut à droite — la box des alliances monte tout en haut ; son logo et son titre ont un fond */
+.dn-void>.game-side {
+  top: 1rem;
+}
+.ally-box-title {
+  padding: .25rem .8rem;
+  border-radius: 999px;
+  background: var(--glass-bg-dark);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
