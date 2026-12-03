@@ -25,7 +25,6 @@ import { createRocks } from './rocks.js';
 import { createRivers } from './rivers.js';
 import { createDecor } from './decor.js';
 import { createCommerce } from './commerce.js';
-import { createWorkforce } from './workforce.js';
 import { createStartSpots } from './start-spots.js';
 import { createConstructionSites } from './construction.js';
 import { createUpgradesPanel } from './upgrades-panel.js';
@@ -268,7 +267,6 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   // « Main-d'œuvre » (étape 149) : acheter des ouvriers avec du bois (étape 500 : plus d'or)
   // Étape 194 : le son d'un achat d'ouvriers (joué au clic, l'action étant déjà vérifiée par le panneau) — étape 500 : plus de vente
   const SFX_BUY = new URL('../../../audio/abondance/ui/achat.mp3', import.meta.url).href;
-  const workforce = createWorkforce({ price: WORKER_PRICE, inline: true, readOnly: true }); // (étape 501 : les ouvriers s'achètent au centre — ici, le bois et les ouvriers prêts)
 
   const overlay = document.createElement('div');
   overlay.className = 'game-overlay';
@@ -285,12 +283,13 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     onPhase: (index) => { const id = CYCLE_PHASES[index].id; if (id === musicPhase) return; musicPhase = id; playMusic(phaseTracks(id), { fade: PHASE_FADE_S }); },
     onAnnounce: (on) => { onboarding?.suspend?.(on); if (on) playSfx(SFX_PHASE); }, // (étape 259 : le didacticiel attend la fin de l'annonce ; étape 268 : le son de l'annonce)
     onNight: (k) => { ocean.setNight(k); falls.setNight(k); } }); // (étape 262 : l'eau devient violette pendant l'Obscurité)
-  // En bas à gauche : « Ressources » (ex-« Commerce », étape 90) et « Améliorations » (étape 92), côte à côte et de la même hauteur
+  // Étape 502 : UNE barre en bas de l'écran (bord à bord, hauteur en dvh) : « Ressources », « Améliorations », « Unité / bâtiment »,
+  // « Production » — des sections séparées par un trait, chacune avec son titre
   const bottomLeft = document.createElement('div');
   bottomLeft.className = 'dn-bottom-left';
   container.append(bottomLeft);
+  for (const ev of ['pointerdown', 'pointerup', 'contextmenu', 'wheel', 'dblclick']) bottomLeft.addEventListener(ev, (e) => e.stopPropagation()); // (étape 502 : la barre couvre tout le bas — ses clics ne vont pas à la carte)
   const commerce = createCommerce({ parent: bottomLeft }); // (étape 500 : plus de vente — les stocks seulement)
-  commerce.buySlot.append(workforce.drawer); // (étape 206 : l'achat des ouvriers est dans ce panneau, à gauche des ressources)
   const upgradesPanel = createUpgradesPanel({ parent: bottomLeft, onUpgrade: (id) => onUpgrade?.(id) });
   // Étape 198 : « Unité / bâtiment » (entre « Armée » et « Production ») : la vue et les informations de ce qui est sélectionné
   const infoPanel = createInfoPanel({ parent: bottomLeft });
@@ -3408,8 +3407,6 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     }
   }
 
-  /** Étape 149 : état du tiroir « Main-d'œuvre » (étape 150 : l'essentiel — étape 500 : le bois pour les achats). */
-  const workforceState = () => ({ wood: Math.floor(liveStock().wood ?? 0), workers: eco?.workers ?? 0 });
 
   /**
    * Étape 162 : casernes en marche (centre au dernier niveau) — leur position à cette image (le serveur la recale une fois
@@ -3437,7 +3434,6 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     resourceBar.update({ workers: eco.workers }); // (les stocks sont dans le panneau « Ressources », en bas : étape 102)
     void shown;
     commerce.update(stock, eco.rates, canAct());
-    if (workforce.isOpen()) workforce.update(workforceState(), canAct());
     // Didacticiel (étape 162) : centre au dernier niveau -> la caserne peut marcher (la flèche la suit)
     if (!onboarding.isDone('barracksWalk') && (eco.ccLevel ?? 1) >= BARRACKS_MOVE_LEVEL) {
       const bk = towerList.find((t) => canWalk(t));
@@ -3873,9 +3869,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       overlay.hidden = true;
       resourceBar.show(true);
       commerce.show(true);
-      // Étape 207 : les panneaux du bas prennent une hauteur FIXE dès le début : celle de « Commerce » avec une ressource à vendre
-      // (ils ne se redimensionnent plus ; on peut toujours les replier ; leur contenu défile s'il le faut)
-      requestAnimationFrame(() => { const h = commerce.measureReference(); if (h > 0) bottomLeft.style.setProperty('--dn-panel-h', `${h}px`); });
+      // (étape 502 : la barre du bas a sa propre hauteur, en dvh — plus mesurée sur « Ressources »)
       upgradesPanel.show(true);
       infoPanel.element.hidden = false;
       onboarding.preloadVoices(); // (étape 211 : les voix off, prêtes avant la 1re fenêtre)

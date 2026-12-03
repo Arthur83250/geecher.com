@@ -455,7 +455,7 @@
 .dn-alive li.is-out { color: var(--muted); opacity: .6; text-decoration: line-through; }
 .dn-alive li.is-out i { filter: grayscale(1); }
 .dn-toast {
-  position: absolute; left: 50%; bottom: 1.5rem; transform: translateX(-50%); z-index: 14;
+  position: absolute; left: 50%; bottom: calc(var(--dn-hud-h, 0px) + 1rem); /* (étape 502 : au-dessus de la barre du bas) */ transform: translateX(-50%); z-index: 14;
   padding: .5rem 1rem; border-radius: var(--r-pill); max-width: 90vw; text-align: center;
   background: var(--glass-bg-dark); border: 1px solid var(--glass-border); color: var(--text); font-size: .9rem;
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); pointer-events: none;
@@ -747,14 +747,16 @@
 }
 .dn-commerce-qty::-webkit-inner-spin-button, .dn-commerce-qty::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 
-/* Abondance : bas à gauche, « Commerce » et « Améliorations » côte à côte, de la même hauteur (étape 92) */
-.dn-bottom-left { position: absolute; left: 1rem; bottom: 1rem; z-index: 12; display: flex; align-items: flex-end; gap: .6rem; max-width: calc(100vw - 2rem); pointer-events: none; }
-.dn-bottom-left > * { pointer-events: auto; }
-/* Étape 207 : hauteur FIXE des panneaux du bas, mesurée au début de la partie (« Commerce » avec une ressource à vendre) :
-   ils ne se redimensionnent plus (repliés : seulement leur titre) ; leur contenu défile s'il le faut */
-.dn-bottom-left > .dn-commerce:not(.is-collapsed), .dn-bottom-left > .dn-upgrades:not(.is-collapsed),
-.dn-bottom-left > .dn-info:not(.is-collapsed), .dn-bottom-left > .dn-production:not(.is-collapsed) { height: var(--dn-panel-h, auto); max-height: var(--dn-panel-h, calc(100vh - 8rem)); }
-.dn-bottom-left > .dn-production:not(.is-collapsed) .dn-pp-list, .dn-bottom-left > .dn-upgrades:not(.is-collapsed) .dn-upgrades-grid { min-height: 0; }
+/* Abondance (étape 502) : UNE barre en bas de l'écran, bord à bord, de hauteur fixe (--dn-hud-h, en dvh) : ses sections
+   (« Ressources », « Améliorations », « Unité / bâtiment », « Production ») côte à côte, séparées par un trait (règles en fin de fichier) */
+:root { --dn-hud-h: 18dvh; }
+.dn-bottom-left {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 12; height: var(--dn-hud-h); box-sizing: border-box;
+  display: flex; align-items: stretch; gap: 0; overflow: hidden;
+  background: var(--glass-bg-dark); border-top: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
+.dn-bottom-left > .dn-production .dn-pp-list, .dn-bottom-left > .dn-upgrades .dn-upgrades-grid { min-height: 0; }
 .dn-upgrades {
   max-height: calc(100vh - 8rem); overflow: hidden; box-sizing: border-box; padding: .65rem .75rem .75rem; box-sizing: border-box; display: flex; flex-direction: column; gap: .55rem;
   background: var(--glass-bg-dark); border: 1px solid var(--glass-border); border-radius: var(--r-md); color: var(--text);
@@ -1600,3 +1602,21 @@ button.confirm-danger:hover:not(:disabled) { box-shadow: 0 10px 28px rgba(220, 5
 .dn-float .dn-pill { display: inline-flex; align-items: center; gap: .1rem; margin: 0 .2rem; }
 .dn-float .dn-pill-ico { display: inline-flex; width: .95rem; height: .95rem; color: var(--res, #fff); filter: drop-shadow(0 0 3px var(--res, #fff)); font-style: normal; }
 .dn-float .dn-pill-ico svg { width: 100%; height: 100%; }
+
+/* ---------- Étape 502 : les sections de la barre du bas ---------- */
+.dn-bottom-left > .dn-commerce, .dn-bottom-left > .dn-upgrades, .dn-bottom-left > .dn-info, .dn-bottom-left > .dn-production {
+  height: 100%; max-height: none; min-height: 0; margin: 0; padding: .5rem .8rem; gap: .35rem; overflow: hidden;
+  background: none; border: 0; border-radius: 0; -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+/* le séparateur, bien visible, entre deux sections affichées */
+.dn-bottom-left > :not([hidden]) ~ :not([hidden]) { border-left: 2px solid rgba(255, 255, 255, .22); }
+.dn-bottom-left > .dn-production { margin-left: auto; } /* (« Production » tout à droite) */
+/* « Ressources » : une seule colonne — l'icône, le nom, le stock */
+.dn-bottom-left > .dn-commerce { flex: none; min-width: 11rem; }
+.dn-commerce-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: .25rem; scrollbar-width: thin; }
+.dn-commerce-res { display: flex; align-items: center; gap: .45rem; white-space: nowrap; font-size: .85rem; }
+.dn-commerce-res[hidden] { display: none; }
+.dn-commerce-res .res-icon { width: 1.05rem; height: 1.05rem; flex: none; display: inline-flex; color: var(--res); }
+.dn-commerce-res .res-icon svg { width: 100%; height: 100%; }
+.dn-commerce-res .dn-commerce-name { font-weight: 700; opacity: .85; }
+.dn-commerce-res .dn-commerce-have { margin-left: auto; padding-left: .8rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--res); }
