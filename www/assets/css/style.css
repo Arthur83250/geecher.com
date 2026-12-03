@@ -2547,7 +2547,7 @@
 /* Abondance (étape 502) : UNE barre en bas de l'écran, bord à bord, de hauteur fixe (--dn-hud-h, en dvh) : ses sections
    (« Ressources », « Améliorations », « Unité / bâtiment », « Production ») côte à côte, séparées par un trait (règles en fin de fichier) */
 :root {
-  --dn-hud-h: 18dvh; /* (étape 551 : 21 -> 18 — la hauteur maximum, sur les grands écrans) */
+  --dn-hud-h: 15dvh; /* (étape 551 : 21 -> 18 — la hauteur maximum, sur les grands écrans) */
 }
 
 /* écrans larges (étape 510 : 18 -> 21) */
