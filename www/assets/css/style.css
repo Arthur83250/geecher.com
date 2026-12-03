@@ -755,8 +755,8 @@
 .dn-bottom-left {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 12; height: var(--dn-hud-h); box-sizing: border-box;
   display: flex; align-items: stretch; gap: 0; overflow: hidden;
-  /* (étape 504 : un fond de plaques de métal rivetées — assombri légèrement pour que les textes restent lisibles) */
-  background: linear-gradient(rgba(0, 0, 0, .28), rgba(0, 0, 0, .28)), #2a2218 url('/assets/img/abondance/fond-barre.jpg') center / cover no-repeat;
+  /* (étape 504 : un fond de métal ouvragé) */
+  background: #1c1915 url('/assets/img/abondance/fond-barre.jpg') center / cover no-repeat; /* (étape 505 : le nouveau fond, déjà sombre — plus d'assombrissement) */
   border-top: 1px solid rgba(255, 210, 140, .35); box-shadow: 0 -4px 18px rgba(0, 0, 0, .45);
 }
 .dn-bottom-left > .dn-production .dn-pp-list, .dn-bottom-left > .dn-upgrades .dn-upgrades-grid { min-height: 0; }

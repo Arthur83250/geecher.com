@@ -2453,6 +2453,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       if (army.length) selectArmies([...selectedArmyIds(), ...army]);
       return;
     }
+    if (!army.length && !inside.length) return; // (étape 505 : un cadre vide ne désélectionne plus rien)
     if (army.length >= inside.length) { selectArmies(army); return; } // à égalité : les armées
     inside.sort((p, q) => Math.hypot(p.p[0] - d.x, p.p[1] - d.y) - Math.hypot(q.p[0] - d.x, q.p[1] - d.y));
     select(inside[0].sel); // un seul bâtiment : le plus proche du point de départ du cadre
@@ -2553,10 +2554,11 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const node = !m && (hit?.kind === 'boulder' || hit?.kind === 'rock' || hit?.kind === 'decor') ? { kind: hit.kind, index: hit.index } // (étapes 198, 201 : les rochers se sélectionnent, comme une ressource ; étape 281 : la statue, les ruines)
       : !m && hit?.kind === 'relic' && relics.has(hit.id) ? { kind: 'relic', id: hit.id } // (étape 281 : les objets de la nuit aussi)
       : !m && hit?.kind === 'resource' && exploited[hit.index] !== myId && hpState.exploits?.[hit.index] === undefined ? { kind: 'node', index: hit.index } : null;
+    const foe = !m && !['boulder', 'rock', 'decor', 'relic'].includes(hit?.kind) ? enemyTarget(hit) : null;
+    if (!m && !node && !foe) return; // (étape 505 : un clic dans le vide ne désélectionne plus — ce qui est affiché le reste)
     select(m ?? node); // un de mes éléments (mines comprises) ou une ressource libre : sélectionné (la sélection passe de l'un à l'autre)
     // Étape 142 : clic gauche sur un bâtiment adverse : son étiquette complète (nom, PV…) s'affiche, sans le sélectionner
     if (node?.kind === 'boulder' && !onboarding.isOpen()) { const r = resList[node.index]; if (r) onboarding.show('boulder', { x: r[1], z: r[2], radius: 6, height: 4 }); } // (étape 201 : 1re fois)
-    const foe = !m && !['boulder', 'rock', 'decor', 'relic'].includes(hit?.kind) ? enemyTarget(hit) : null;
     inspected = foe ? (foe.kind === 'tower' || foe.kind === 'army' ? { ...foe, owner: hit.owner } : foe) : null; // (étape 222 : une armée ennemie aussi)
   };
   /**
@@ -2782,7 +2784,10 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
             : selectedOther.kind === 'boulder' || selectedOther.kind === 'rock' || selectedOther.kind === 'decor' ? { kind: selectedOther.kind, index: selectedOther.index }
               : selectedOther.kind === 'relic' ? { kind: 'relic', id: selectedOther.id } : { kind: 'exploit', index: selectedOther.index }; // (une ressource libre : sa production)
     if (panelTarget?.kind === 'group' && sel) panelTarget = null;
-    infoPanel.show(panelInfo(panelTarget));
+    // Étape 505 : rien de sélectionné (début de partie, Échap, élément disparu) : le panneau montre mon centre de commandement
+    let shownInfo = panelInfo(panelTarget);
+    if (!shownInfo && !fallen.has(myId) && !eliminated.has(myId) && placement.zoneOf(myId)) { panelTarget = { kind: 'center', id: myId }; shownInfo = panelInfo(panelTarget); }
+    infoPanel.show(shownInfo);
     // Zone d'influence (ce que l'armée peut attaquer) : armée survolée, sinon l'armée sélectionnée
     const shownArmy = hoveredArmy ?? selectedArmy;
     const ra = shownArmy !== null ? armyList.find((a) => a.id === shownArmy) : null;
@@ -2852,6 +2857,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   /** Étape 386 : quel élément à moi est sélectionné (ses actions vont dans le panneau), ou null. */
   function panelKeyNow() {
     if (!canAct() || groupArmies.length > 1) return null;
+    if (selectedArmy === null && !selectedOther && !inspected) return fallen.has(myId) ? null : 'center'; // (étape 505 : rien de sélectionné — le centre affiché, ses actions aussi)
     if (selectedArmy !== null) return armyList.some((a) => a.id === selectedArmy && a.owner === myId && !isConvoy(a)) ? `army:${selectedArmy}` : null;
     const o = selectedOther;
     if (o?.kind === 'center') return fallen.has(myId) ? null : 'center';
