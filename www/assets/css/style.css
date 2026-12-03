@@ -7088,9 +7088,23 @@ button.confirm-danger:hover:not(:disabled) {
 .game-players.is-compact .game-me-tip { display: none; }
 .game-players.is-compact .game-me-overlay {
   position: absolute;
-  left: 2px;
-  right: 2px;
-  bottom: 2px;
+  left: .45rem;
+  right: .45rem;
+  bottom: .45rem;
   width: auto;
-  border-radius: 0 0 8px 8px;
+  border-radius: 999px;
+}
+/* Étape 528 : jamais d'ombre au survol, quelle que soit la capacité */
+.game-players.is-compact .game-me-overlay:hover,
+.game-players.is-compact .game-me-overlay:focus-visible {
+  box-shadow: none !important;
+  transform: none;
+}
+/* Étape 528 : la box des alliances prenait la largeur de mon profil — il n'y est plus : une largeur par défaut */
+.game-profile-stack {
+  width: 16rem;
+}
+.game-profile-stack>.ally-box {
+  width: 100%;
+  min-width: 0;
 }
