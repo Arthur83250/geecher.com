@@ -2546,11 +2546,79 @@
 
 /* Abondance (étape 502) : UNE barre en bas de l'écran, bord à bord, de hauteur fixe (--dn-hud-h, en dvh) : ses sections
    (« Ressources », « Améliorations », « Unité / bâtiment », « Production ») côte à côte, séparées par un trait (règles en fin de fichier) */
-/* (étape 555 : une hauteur quasi FIXE sur tous les écrans — le contenu de la barre est en rem, il ne grandit pas avec l'écran :
-   jamais moins de 140 px (tout y tient), jamais plus de 190 px (plus de place perdue sur les grands écrans) ; entre les deux,
-   22 % de la hauteur de l'écran. Plus de hauteurs différentes selon la largeur de l'écran.) */
+/* ---------- Étape 557 : la HAUTEUR de la barre du bas, écran par écran ----------
+   Une valeur fixe (en px) par tranche de HAUTEUR d'écran (la hauteur visible de la page : barre du navigateur déduite, sauf en
+   plein écran), puis des ajustements selon la LARGEUR (écrans étroits, ultra-larges) et l'orientation (portrait).
+   Chaque règle remplace la précédente quand elle s'applique : pour régler un type d'écran, change seulement sa ligne.
+
+   Hauteur visible   Exemples d'écrans                                         Barre
+   ---------------   -------------------------------------------------------   -----
+   < 600 px          petites tablettes en paysage, très petits portables       130 px
+   600 – 699 px      portable 1366 × 768 (avec la barre du navigateur)         145 px
+   700 – 799 px      portable 1366 × 768 plein écran, 1280 × 800               155 px
+   800 – 899 px      1440 × 900, 1600 × 900, 1920 × 1080 avec le navigateur     165 px
+   900 – 999 px      1920 × 1080 avec le navigateur (barres d'outils fines)     175 px
+   1000 – 1099 px    1920 × 1080 plein écran                                    183 px
+   1100 – 1299 px    1920 × 1200, 2560 × 1440 à 125 %                           195 px
+   1300 – 1599 px    2560 × 1440, 2560 × 1600                                   210 px
+   ≥ 1600 px         4K (3840 × 2160), écrans très hauts                        225 px  */
 :root {
-  --dn-hud-h: clamp(140px, 159px, 183px); /* (étape 556 : 190 -> 183 px au plus) */
+  --dn-hud-base: 130px;
+}
+
+@media (min-height: 600px) {
+  :root { --dn-hud-base: 145px; }
+}
+
+@media (min-height: 700px) {
+  :root { --dn-hud-base: 155px; }
+}
+
+@media (min-height: 800px) {
+  :root { --dn-hud-base: 165px; }
+}
+
+@media (min-height: 900px) {
+  :root { --dn-hud-base: 175px; }
+}
+
+@media (min-height: 1000px) {
+  :root { --dn-hud-base: 183px; }
+}
+
+@media (min-height: 1100px) {
+  :root { --dn-hud-base: 195px; }
+}
+
+@media (min-height: 1300px) {
+  :root { --dn-hud-base: 210px; }
+}
+
+@media (min-height: 1600px) {
+  :root { --dn-hud-base: 225px; }
+}
+
+/* Écrans ÉTROITS (moins de 1280 px de large : tablettes, petits portables) — les sections manquent de largeur et leur contenu
+   passe à la ligne : un peu plus de hauteur (+ 15 px sur la valeur de la hauteur d'écran) */
+@media (max-width: 1279px) {
+  :root { --dn-hud-h-narrow: 15px; }
+}
+
+/* Écrans ULTRA-LARGES (21:9 et plus : 2560 × 1080, 3440 × 1440…) — beaucoup de largeur, la carte est déjà basse : la barre
+   un peu plus basse (- 10 px) */
+@media (min-aspect-ratio: 21/9) {
+  :root { --dn-hud-h-wide: -10px; }
+}
+
+/* PORTRAIT (tablette tenue verticalement, écran pivoté) — la largeur manque vraiment : + 40 px */
+@media (orientation: portrait) {
+  :root { --dn-hud-h-narrow: 40px; }
+}
+
+/* La hauteur finale (--dn-hud-h, utilisée par la barre, la miniature, le portrait, les alertes) : celle de la hauteur d'écran,
+   plus les ajustements de largeur et d'orientation */
+:root {
+  --dn-hud-h: calc(var(--dn-hud-base) + var(--dn-hud-h-narrow, 0px) + var(--dn-hud-h-wide, 0px));
 }
 
 /* tablettes */
