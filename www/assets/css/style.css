@@ -2547,7 +2547,7 @@
 /* Abondance (étape 502) : UNE barre en bas de l'écran, bord à bord, de hauteur fixe (--dn-hud-h, en dvh) : ses sections
    (« Ressources », « Améliorations », « Unité / bâtiment », « Production ») côte à côte, séparées par un trait (règles en fin de fichier) */
 :root {
-  --dn-hud-h: 21dvh;
+  --dn-hud-h: 18dvh; /* (étape 551 : 21 -> 18 — la hauteur maximum, sur les grands écrans) */
 }
 
 /* écrans larges (étape 510 : 18 -> 21) */
@@ -7584,4 +7584,36 @@ button.confirm-danger:hover:not(:disabled) {
   width: 2em;
   height: 2em;
   vertical-align: -.55em;
+}
+/* Étape 551 : les étoiles SVG — 0,8 × (1,6 em), centrées verticalement sur le texte */
+.dn-star {
+  width: 1.6em;
+  height: 1.6em;
+  vertical-align: middle;
+}
+.dn-info-title {
+  align-items: center;
+}
+.dn-info-stars,
+.dn-up-stars {
+  display: inline-flex;
+  align-items: center;
+}
+.dn-upgrades-head {
+  align-items: center;
+}
+/* Étape 552 : le bouton de la capacité active du profil — sa largeur suit son texte (centré en bas de l'image), un peu plus haut,
+   rectangulaire aux coins légèrement arrondis */
+.game-players.is-compact .game-me-overlay {
+  left: 50%;
+  right: auto;
+  width: max-content;
+  max-width: calc(100% - .9rem);
+  transform: translateX(-50%);
+  padding: .45rem .7rem;
+  border-radius: 6px;
+}
+.game-players.is-compact .game-me-overlay:hover,
+.game-players.is-compact .game-me-overlay:focus-visible {
+  transform: translateX(-50%);
 }
