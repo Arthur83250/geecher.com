@@ -110,7 +110,8 @@ const ERRORS = {
   messengers_apart: 'Vos messagers doivent être à 5 m l\'un de l\'autre',
   no_request: 'Cette demande d\'alliance n\'est plus valable',
   bad_phase: "Action impossible pour l'instant",
-  not_enough_workers: "Pas assez d'ouvriers",
+  not_enough_workers: "Pas assez d'ouvriers prêts : forme-les au centre de commandement",
+  no_center: 'Il te faut un centre de commandement', // (étape 501 : les ouvriers s'y forment)
   already_exploited: 'Cette ressource est déjà exploitée',
   not_yours: "Cette ressource n'est pas à toi",
   not_enough_resources: 'Pas assez de ressources',

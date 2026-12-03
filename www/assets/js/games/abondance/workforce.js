@@ -26,7 +26,7 @@ function chip(cls) {
  * price : bois par ouvrier ; onBuy(n) : acheter n ouvriers. inline (étape 206) : le tiroir est toujours ouvert — il est posé dans le
  * panneau « Ressources » (une colonne « Acheter », d'une autre couleur que les stocks) ; le bouton « + » ne sert plus.
  */
-export function createWorkforce({ price, onBuy, inline = false }) {
+export function createWorkforce({ price, onBuy, inline = false, readOnly = false }) { // (étape 501 : readOnly — plus d'achat ici : ils se forment au centre de commandement)
   // Bouton « + » (à placer au bout de la ligne « Ouvriers »)
   const toggle = document.createElement('button');
   toggle.type = 'button';
@@ -72,8 +72,8 @@ export function createWorkforce({ price, onBuy, inline = false }) {
   const sWood = stat('wood', 'Bois', '#d9a15a'), sWorkers = stat('workers', 'Ouvriers', '#ffd84d');
   const buyLabel = document.createElement('div');
   buyLabel.className = 'dn-wf-buylabel';
-  buyLabel.textContent = `Acheter des ouvriers · ${price} bois l’unité`;
-  if (inline) drawer.append(title, sWood.row, sWorkers.row, buyLabel, grid);
+  buyLabel.textContent = readOnly ? `Formés au centre de commandement · ${price} bois l’unité` : `Acheter des ouvriers · ${price} bois l’unité`;
+  if (inline) drawer.append(title, sWood.row, sWorkers.row, buyLabel, ...(readOnly ? [] : [grid]));
   else drawer.append(title, grid);
   // (le tiroir est cliquable : ses clics ne vont pas à la carte)
   for (const el of [toggle, drawer]) for (const ev of ['pointerdown', 'pointerup', 'contextmenu', 'wheel', 'dblclick']) el.addEventListener(ev, (e) => e.stopPropagation());

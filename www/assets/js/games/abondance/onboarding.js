@@ -48,8 +48,8 @@ const STEPS = {
     text: 'Ce rocher recouvre une ressource : tant qu\'il est là, cette ressource est inexploitable. Sélectionne une armée, fais un clic droit sur le rocher et choisis « Attaquer » : une fois détruit, la ressource apparaît et tu peux l\'exploiter.',
   },
   workers: {
-    title: 'Acheter des ouvriers',
-    text: 'Bravo ! Ta première exploitation est prête. Avec ton bois, achète des ouvriers dans le panneau « Ressources », en bas à gauche. Il en faut pour chaque nouvelle exploitation, caserne ou tour d\'influence.',
+    title: 'Former des ouvriers',
+    text: 'Bravo ! Ta première exploitation est prête. Avec ton bois, forme des ouvriers dans ton centre de commandement (case « +1 ouvrier »). Prêts, ils y attendent : il en faut pour chaque nouvelle exploitation, caserne ou tour d\'influence.',
     voice: false, // (étape 500 : la voix enregistrée parle encore de l'or)
   },
 };

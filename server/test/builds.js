@@ -75,7 +75,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
 
   await step('amélioration du centre : payée tout de suite, appliquée au bout de 30 s ; pas deux fois en même temps', () => {
     { const e = ea; e.stock.wood += (e.rates.wood ?? 0) * Math.max(0, t - e.at) / 1000; e.at = t; e.rates.wood = 0; } // (stock figé)
-    ea.workers = Math.max(ea.workers, 20); ea.stock.wood = Math.max(ea.stock.wood ?? 0, 500);
+    ea.workers = Math.max(ea.workers, 20); ea.stock.wood = Math.round(Math.max(ea.stock.wood ?? 0, 500));
     const w0 = ea.workers, b0 = ea.stock.wood;
     assert.ok(manager.upgrade(room, pa, { id: 'cc2' }, t).ok);
     assert.equal(b0 - ea.stock.wood, 100, 'payée (100 bois)');
@@ -382,6 +382,23 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(barracks.path, null, 'arrivée');
     assert.ok(Math.hypot(barracks.x - far[0], barracks.z - far[1]) < 17, 'au point demandé (ou tout près)');
     ea.ccLevel = lvl0;
+  });
+
+  await step('étape 501 : les ouvriers se forment au centre, un par un, payés tout de suite, puis attendent au centre', () => {
+    const w0 = ea.workers;
+    ea.stock.wood = 100;
+    assert.ok(manager.buyWorker(room, pa, { qty: 3 }, t).ok);
+    assert.equal(ea.stock.wood, 100 - 3 * zones.WORKER_PRICE, 'payés à la commande');
+    assert.equal(ea.workers, w0, 'pas encore prêts');
+    const q = () => (game.builds ?? []).find((b) => b.kind === 'workers' && b.owner === pa.id);
+    assert.equal(q()?.count, 3, 'en formation');
+    assert.ok(manager.buyWorker(room, pa, { qty: 2 }, t).ok);
+    assert.equal(q().count, 5, 'une seule file : on ajoute');
+    tick(sec('worker'));
+    assert.equal(ea.workers, w0 + 1, 'un ouvrier prêt');
+    tick(4 * sec('worker'));
+    assert.equal(ea.workers, w0 + 5, 'tous prêts');
+    assert.equal(q(), undefined, 'file terminée');
   });
 
   manager.shutdown();

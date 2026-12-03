@@ -268,7 +268,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   // « Main-d'œuvre » (étape 149) : acheter des ouvriers avec du bois (étape 500 : plus d'or)
   // Étape 194 : le son d'un achat d'ouvriers (joué au clic, l'action étant déjà vérifiée par le panneau) — étape 500 : plus de vente
   const SFX_BUY = new URL('../../../audio/abondance/ui/achat.mp3', import.meta.url).href;
-  const workforce = createWorkforce({ price: WORKER_PRICE, inline: true, onBuy: (n) => { onBuyWorker?.(n); playSfx(SFX_BUY, { volume: 0.7 }); } });
+  const workforce = createWorkforce({ price: WORKER_PRICE, inline: true, readOnly: true }); // (étape 501 : les ouvriers s'achètent au centre — ici, le bois et les ouvriers prêts)
 
   const overlay = document.createElement('div');
   overlay.className = 'game-overlay';
@@ -1095,6 +1095,27 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       // (étape 140 : SOUS l'étiquette de la caserne — qui s'affiche au-dessus de ce point — pour ne jamais la chevaucher)
       bar.el.style.transform = `translate(${(((_fp.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - _fp.y) / 2) * h).toFixed(1)}px) translate(-50%, 2px)`;
     }
+    // Étape 501 : au-dessus de MON centre, les ouvriers prêts (ils y attendent qu'une construction les demande)
+    const cc = started && !fallen.has(myId) && !eliminated.has(myId) ? placement.zoneOf(myId) : null;
+    const nW = eco?.workers ?? 0;
+    if (cc && nW > 0) {
+      seen.add('cc');
+      let bar = bkBars.get('cc');
+      if (!bar) { bar = { el: document.createElement('div'), sig: '' }; bar.el.className = 'dn-bk-bar'; bkLayer.append(bar.el); bkBars.set('cc', bar); }
+      const sig = `w${nW}`;
+      if (bar.sig !== sig) {
+        bar.sig = sig;
+        const chip = document.createElement('span');
+        chip.className = 'dn-bk-chip';
+        chip.title = `${nW} ouvrier${nW > 1 ? 's' : ''} prêt${nW > 1 ? 's' : ''} au centre : ils partent quand une construction les demande`;
+        const i = document.createElement('i'); i.textContent = '👷';
+        const b = document.createElement('b'); b.textContent = String(nW);
+        chip.append(i, b);
+        bar.el.replaceChildren(chip);
+      }
+      _fp.set(cc[0], GROUND_Y + centerHeight(eco?.ccLevel ?? 1), cc[1]).project(camera);
+      bar.el.style.transform = `translate(${(((_fp.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - _fp.y) / 2) * h).toFixed(1)}px) translate(-50%, 2px)`;
+    }
     for (const [id, bar] of bkBars) if (!seen.has(id)) { bar.el.remove(); bkBars.delete(id); }
   }
   const STOCK_LABEL = { wood: 'bois', coal: 'charbon', oil: 'pétrole', uranium: 'uranium', crystal: 'cristal' };
@@ -1636,7 +1657,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         const costs = Object.entries(rule.cost ?? {});
         exploit.detail = [`${rule.workers} ouvriers`, ...costs.map(([k, q]) => `${q} ${SELL_NAMES[k]}`)].join(' · ');
         const missing = [];
-        if (have < rule.workers) missing.push(`${rule.workers} ouvriers (tu en as ${have} — bouton + à côté de « Ouvriers », en haut à droite)`);
+        if (have < rule.workers) missing.push(`${rule.workers} ouvriers (tu en as ${have} — forme-les au centre de commandement)`);
         for (const [k, q] of costs) if (stock[k] < q) missing.push(`${q} ${SELL_NAMES[k]} (tu en as ${Math.floor(stock[k])})`);
         exploit.disabled = missing.length > 0;
         exploit.reason = `Il faut ${missing.join(' et ')}`;
@@ -1846,7 +1867,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   /** Menu du centre de commandement — et, depuis l'étape 120, d'une tour d'influence (`tower` : { kind: 'tower', id }). */
   function centerMenu(x, y, tower = null) {
     const open = (build) => { panelBuild = build; pmenu.update(build()); };
-    // (étape 148 : l'achat des ouvriers n'est plus ici — il est dans le panneau « Ressources »)
+    // (étape 501 : les ouvriers se forment de nouveau ici — une case « +1 ouvrier », comme « +1 guerrier » à la caserne)
     const main = () => {
       const owned = armyList.filter((a) => a.owner === myId).length;
       const level = eco?.ccLevel ?? 1;
@@ -1854,7 +1875,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       // Étape 388 : en MINIATURES dans le panneau — l'image de ce qu'on construit (sinon le pictogramme), « n/max » en surimpression,
       // le coût en dessous ; le libellé et la description au survol
       const bl = barracksLevel(eco); // (étape 408 : la caserne du niveau actuel du centre)
-      const TILE_IMG = { barracks: `barracks-${bl}`, darkBarracks: `barracks-dark-${bl}`, messenger: 'messenger', tower: 'tower', upgrade: `center-${Math.min(4, level)}` };
+      const TILE_IMG = { barracks: `barracks-${bl}`, darkBarracks: `barracks-dark-${bl}`, messenger: 'messenger', tower: 'tower', upgrade: `center-${Math.min(4, level)}`, workers: 'workers' };
       // Étape 409 : au survol, l'ESSENTIEL — la fonction principale et le nombre maximum (le reste, le joueur le découvre)
       const SHORT = {
         barracks: `Produit tes armées. ${BARRACKS_MAX} au plus.`,
@@ -1863,6 +1884,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         tower: `Étend ta zone d'influence de ${towerRange(eco)} m. Sans limite.`,
         repair: `Répare tes bâtiments et tes armées dans ta zone : ${REPAIR_WOOD_PER_HP} bois par PV.`,
         upgrade: 'Fait évoluer ton centre au niveau suivant.',
+        workers: `Forme 1 ouvrier (${fmtDuration(buildMs('worker') / 1000)}). Prêts, ils attendent au centre jusqu'à ce qu'une construction les demande.`,
         shield: 'Protège ce bâtiment de la foudre radioactive.',
       };
       const ic = (icon, item) => {
@@ -1870,6 +1892,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         return { ...item, icon: item.icon ?? MENU_ICONS[icon], image: TILE_IMG[icon], count: n, hint: SHORT[icon] ?? item.hint }; // (étape 442 : une icône propre à l'état — l'éclair de la protection active)
       };
       const items = [
+        ...(fallen.has(myId) ? [] : [ic('workers', workersItem())]), // étape 501 : les ouvriers se forment au centre
         ic('barracks', barracksItem()), // étape 133 : les armées se construisent dans les casernes
         ...(darkUnlocked() ? [ic('darkBarracks', barracksItem(true))] : []), // étape 272 : la caserne obscure (étape 309 : seulement après un premier cristal luminescent)
         ic('messenger', messengerItem()), // étape 285 : le messager
@@ -1887,6 +1910,22 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         return { title: '', items, layout: 'tiles' };
       }
       return { title: '', items, layout: 'tiles' }; // (étape 388 : le nom est déjà à gauche, dans le panneau)
+    };
+    /** Étape 501 : « +1 ouvrier » — formé au centre, un par un ; prêts, ils y attendent (la pastille au-dessus du centre). */
+    const workersItem = () => {
+      const order = buildList.find((b) => b.owner === myId && b.kind === 'workers') ?? null;
+      const ready = eco?.workers ?? 0;
+      const nowMs = clock();
+      const cost = { wood: WORKER_PRICE };
+      const pr = priceInfo(cost);
+      return {
+        key: 'workers', label: '+1 ouvrier', overlay: '+1',
+        count: order ? `${order.count} en cours` : `prêts ${ready}`, time: order ? leftText(order) : '',
+        progress: order ? Math.max(0, Math.min(1, (nowMs - order.from) / Math.max(1, order.until - order.from))) : undefined,
+        detailHtml: costHtml(cost) + (order ? `<span class="ctx-cost-sep">|</span>prêts ${ready}` : ''),
+        disabled: pr.missing.length > 0, reason: pr.reason, keepOpen: true,
+        onSelect: () => { onBuyWorker?.(1); playSfx(SFX_BUY, { volume: 0.7 }); },
+      };
     };
     /** Étape 448 : « Centre de commandement » — le reconstruire (niveau 0), n'importe où sur la carte, depuis une tour. */
     const rebuildItem = () => {
@@ -1942,7 +1981,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       }
       // (étape 146 : + 15 ouvriers, qui partent du centre en convoi ; le chantier commence à leur arrivée)
       const w = eco?.workers ?? 0;
-      if (w < TOWER_WORKERS) missing.push(`${TOWER_WORKERS} ouvriers (tu en as ${w} — bouton + à côté de « Ouvriers », en haut à droite)`);
+      if (w < TOWER_WORKERS) missing.push(`${TOWER_WORKERS} ouvriers (tu en as ${w} — forme-les au centre de commandement)`);
       return { key: 'tower', label, detailHtml: costHtml(cost, { workers: TOWER_WORKERS }), hint, disabled: missing.length > 0, reason: `Il faut ${missing.join(' et ')}`, onSelect: () => enterTowerMode() };
     };
     /** « Construire une caserne (n/5) » (étape 133) : on choisit ensuite où la poser, comme une tour d'influence. */
@@ -1955,7 +1994,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         if (!cost) return { key: 'barracks-dark', label, detail: 'max atteint', hint, disabled: true, reason: `Tu as déjà ${DARK_ARMY.barracksMax} casernes obscures` }; // (étape 374 : deux au plus)
         const pr = priceInfo(cost);
         const w = eco?.workers ?? 0, nW = barracksWorkers(n);
-        if (w < nW) pr.missing.push(`${nW} ouvriers (tu en as ${w} — achète-les dans le panneau « Ressources »)`);
+        if (w < nW) pr.missing.push(`${nW} ouvriers (tu en as ${w} — forme-les au centre de commandement)`);
         return { key: 'barracks-dark', label, detailHtml: costHtml(cost, { workers: nW }), hint, disabled: pr.missing.length > 0, reason: `Il faut ${pr.missing.join(' et ')}`, onSelect: () => enterTowerMode('darkBarracks') };
       }
       const hint = `Les armées se construisent dans les casernes et apparaissent autour d'elles. Une caserne suit l'évolution de ton centre de commandement : aujourd'hui ${barracksMaxHp(eco)} PV (ils grandissent à chaque évolution) et une zone d'influence de ${barracksRange(eco)} m. Elle se pose dans ta zone d'influence, jamais dans celle d'un autre joueur. Construction : ${fmtDuration(buildMs('barracks') / 1000)}. ${BARRACKS_MAX} au plus, de plus en plus chères (${BARRACKS_COSTS.join(', ')} bois). ${barracksWorkers(n)} ouvriers partent du centre en convoi : le chantier commence à leur arrivée (si le convoi est détruit, la caserne est perdue).`;
@@ -1964,7 +2003,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       const pr = priceInfo(cost);
       const w = eco?.workers ?? 0; // (étape 146 : + 10 ouvriers, en convoi depuis le centre)
       const nW = barracksWorkers(n);
-      if (w < nW) pr.missing.push(`${nW} ouvriers (tu en as ${w} — achète-les dans le panneau « Ressources »)`);
+      if (w < nW) pr.missing.push(`${nW} ouvriers (tu en as ${w} — forme-les au centre de commandement)`);
       return { key: 'barracks', label, detailHtml: costHtml(cost, { workers: nW }), hint, disabled: pr.missing.length > 0, reason: `Il faut ${pr.missing.join(' et ')}`, onSelect: () => enterTowerMode('barracks') };
     };
     panelBuild = main; // (étape 386 : dans le panneau « Unité / bâtiment », plus au clic droit)
@@ -3412,9 +3451,11 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       if (forest) onboarding.show('cc', { x: forest.r[1], z: forest.r[2], radius: 5.5, height: RESOURCE_INFO.forest?.height ?? 3 });
     }
     // Didacticiel (étape 155) : « Acheter des ouvriers », une fois sa première exploitation prête (étape 500 : plus de « Commerce »)
-    // (dès qu'il peut payer 5 ouvriers en bois ; le tiroir « Main-d'œuvre » s'ouvre et le panneau « Ressources » est surligné)
-    if (firstExploitReady && !onboarding.isDone('workers') && (stock.wood ?? 0) >= 5 * WORKER_PRICE
-      && onboarding.show('workers', null, { highlight: commerce.element })) { workforce.reveal(); workforce.update(workforceState(), canAct()); }
+    // (dès qu'il peut payer 5 ouvriers en bois — étape 501 : la flèche montre le centre de commandement, où ils se forment)
+    if (firstExploitReady && !onboarding.isDone('workers') && (stock.wood ?? 0) >= 5 * WORKER_PRICE) {
+      const c = placement.zoneOf(myId);
+      if (c && !fallen.has(myId)) onboarding.show('workers', { x: c[0], z: c[1], radius: centerFootprint(eco.ccLevel ?? 1), height: centerHeight(eco.ccLevel ?? 1) });
+    }
     upgradesPanel.update(eco, { workers: eco.workers ?? 0, ...stock }, canAct(), buildList.filter((b) => b.owner === myId && b.kind === 'upgrade'), nowMs);
     productionPanel.update({ builds: buildList.filter((b) => b.owner === myId), armies: armyList.filter((a) => a.owner === myId && !isConvoy(a)), label: armyLabel, nowMs, color: colorFor(spawnOf[myId]), ready: eco?.ready ?? null,
       convoys: armyList.filter((a) => a.owner === myId && isConvoy(a)).map((a) => ({ id: a.id, from: a.at, until: a.arriveAt ?? a.at, type: a.convoy?.tower != null ? (isBarracks(towerList.find((t) => t.id === a.convoy.tower)) ? 'caserne' : 'tour') : resList[a.convoy?.index]?.[0] })) }); // (étape 144 : ouvriers en route)

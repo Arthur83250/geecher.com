@@ -3559,12 +3559,22 @@ class RoomManager {
   buyWorker(room, player, msg = {}, now = Date.now()) {
     const eco = this.#economyOf(room, player, now);
     if (!eco) return fail(room.game?.pause ? 'paused' : 'bad_phase');
+    const game = room.game;
     const qty = msg.qty ?? 1;
-    if (!Number.isInteger(qty) || qty < 1 || qty > 1e6) return fail('bad_message');
+    if (!Number.isInteger(qty) || qty < 1 || qty > 1000) return fail('bad_message');
+    if (game.fallen?.[player.id]) return fail('no_center'); // (étape 501 : ils se forment au centre de commandement)
     this.#settle(eco, now);
     if (!RoomManager.#canPay(eco, { wood: zones.WORKER_PRICE }, qty)) return fail('not_enough_resources');
     RoomManager.#pay(eco, { wood: zones.WORKER_PRICE }, qty);
-    eco.workers += qty;
+    // Étape 501 : payés tout de suite, formés au centre un par un (comme les soldats à la caserne) ; prêts, ils attendent au centre
+    const per = this.instantBuilds ? 0 : this.#bms(game, 'worker', player.id, now);
+    let b = (game.builds ?? []).find((q) => q.kind === 'workers' && q.owner === player.id);
+    if (b) { b.count += qty; b.total = (b.total ?? 0) + qty; }
+    else {
+      b = this.#startBuild(game, player.id, 'workers', player.id, 'worker', now);
+      Object.assign(b, { count: qty, total: qty, per, until: now + per });
+    }
+    if (this.instantBuilds) this.#buildStep(room, now);
     this.#announceEconomy(room, now);
     return { ok: true };
   }
@@ -4159,6 +4169,16 @@ class RoomManager {
           b.count -= n;
           changed = true;
         }
+        if (b.count <= 0) game.builds = game.builds.filter((q) => q !== b);
+        continue;
+      }
+      if (b.kind === 'workers') { // étape 501 : ouvriers formés au centre, un par un — prêts, ils attendent au centre (eco.workers)
+        const eco = game.economy[b.owner];
+        if (!eco || game.eliminated.includes(b.owner) || game.fallen?.[b.owner]) { game.builds = game.builds.filter((q) => q !== b); changed = true; continue; } // (centre détruit : la commande est perdue)
+        let n = 0;
+        if (!(b.per > 0)) n = b.count;
+        else while (n < b.count && now >= b.until) { n++; b.from = b.until; b.per = this.#bms(game, 'worker', b.owner, b.from); b.until += b.per; }
+        if (n > 0) { eco.workers += n; b.count -= n; changed = true; }
         if (b.count <= 0) game.builds = game.builds.filter((q) => q !== b);
         continue;
       }

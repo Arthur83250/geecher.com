@@ -11,7 +11,7 @@ import { panelHeader } from './panel-toggle.js';
 
 const ARMY_ICON = { infantry: '⚔️', saboteur: '🎒', archer: '🎯', turret: '💣', troll: '☢️', mine: '🕷️', messenger: '🐎' }; // (étape 285 : le messager)
 // Secteurs (étape 130) : améliorations en vert (celles du centre de commandement en jaune : étape 131), armées (et soldats) en rouge, constructions en bleu
-const CAT = { upgrade: 'upgrade', army: 'army', recruit: 'army', exploit: 'build', tower: 'build', barracks: 'build', mine: 'build', antinuke: 'build', nuke: 'build' };
+const CAT = { upgrade: 'upgrade', army: 'army', recruit: 'army', workers: 'build', exploit: 'build', tower: 'build', barracks: 'build', mine: 'build', antinuke: 'build', nuke: 'build' };
 const NOTE_MS = 4500; // durée d'une notification
 const NOTE_MAX = 4;   // au plus 4 à la fois (les plus anciennes partent)
 const kindOf = (a) => a?.kind ?? 'infantry';
@@ -101,6 +101,10 @@ export function createProductionPanel({ onArmyReady, onUpgradeDone, parent, cont
           frozen: b.stalled,
         };
       }
+      case 'workers': { // (étape 501 : ouvriers formés au centre, un par un — l'encadré : combien en attente)
+        const per = b.per > 0 ? b.per : Math.max(1, b.until - b.from);
+        return { icon: '👷', text: 'Ouvriers · au centre', badge: b.count ? String(b.count) : '', badgeTitle: `${plural(b.count, 'ouvrier')} en formation`, start: b.from, until: b.from + per };
+      }
       case 'exploit': return { icon: '⛏️', text: `Exploitation · ${RESOURCE_NAMES[resourceType(b.ref)] ?? 'ressource'}`, start: b.from, until: b.until };
       case 'tower': return { icon: '📡', text: 'Tour d\'influence', start: b.from, until: b.until };
       case 'barracks': return { icon: '🛖', text: 'Caserne', start: b.from, until: b.until }; // (étape 133)
@@ -133,7 +137,8 @@ export function createProductionPanel({ onArmyReady, onUpgradeDone, parent, cont
           const a = k >= 0 ? fresh.splice(k, 1)[0] : null;
           note(b.ref === 'messenger' ? '✅ Ton messager est prêt, près du centre' : `✅ Nouvelle armée : ${a ? label(a.id) : armyTypeName(b.ref, b.dark)}`); // (étape 285)
           onArmyReady?.(b.ref, !!b.dark); // (étape 222 : la voix de l'armée ; étape 278 : obscure)
-        } else if (b.kind === 'exploit') note(`✅ Exploitation prête : ${RESOURCE_NAMES[resourceType(b.ref)] ?? 'ressource'}`);
+        } else if (b.kind === 'workers') note('✅ Ouvriers prêts au centre de commandement'); // (étape 501 : toute la commande)
+        else if (b.kind === 'exploit') note(`✅ Exploitation prête : ${RESOURCE_NAMES[resourceType(b.ref)] ?? 'ressource'}`);
         else if (b.kind === 'tower') note('✅ Tour d\'influence prête');
         else if (b.kind === 'barracks') note('✅ Caserne prête : tu peux y construire des armées');
         else if (b.kind === 'mine') note('✅ Mine explosive prête');

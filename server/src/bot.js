@@ -156,6 +156,19 @@ class Bot {
     return r;
   }
 
+  /**
+   * Étape 501 : les ouvriers se forment au centre (un par un). A-t-on `need` ouvriers prêts ? Sinon, commande ceux qui manquent
+   * (en comptant ceux déjà en formation) et renvoie false : la construction attendra une prochaine réflexion.
+   */
+  ensureWorkers(need, stock, now) {
+    const eco = this.room.game.economy[this.p.id];
+    if (eco.workers >= need) return true;
+    const queued = (this.room.game.builds ?? []).filter((b) => b.owner === this.p.id && b.kind === 'workers').reduce((n, b) => n + b.count, 0);
+    const buy = need - eco.workers - queued;
+    if (buy > 0) this.buyWorkers(buy, stock, now);
+    return false;
+  }
+
   /** Étape 500 : un prix, plus les ouvriers qui manquent (achetés en bois avant). */
   withWorkers(cost, missingW) {
     return missingW > 0 ? { ...cost, wood: (cost?.wood ?? 0) + missingW * zones.WORKER_PRICE } : { ...cost };
@@ -262,12 +275,18 @@ class Bot {
       for (const [k, q] of Object.entries(this.withWorkers(rule.cost, Math.max(0, rule.workers - eco.workers)))) reserve[k] = (reserve[k] ?? 0) + q;
     }
     if (!ccReachable) ccCost = null;
+    // Étape 501 : les ouvriers se forment un par un au centre — on commande à l'avance ceux du prochain chantier (centre, exploitation)
+    const wantW = Math.max(ccCost ? ccWorkers : 0, nextEx ? zones.EXPLOIT[nextEx.r[0]].workers ?? 0 : 0);
+    if (wantW > 0) {
+      const queued = (this.room.game.builds ?? []).filter((b) => b.owner === this.p.id && b.kind === 'workers').reduce((n, b) => n + b.count, 0);
+      const buyW = Math.min(wantW - eco.workers - queued, Math.floor((stock.wood ?? 0) / zones.WORKER_PRICE));
+      if (buyW > 0) this.buyWorkers(buyW, stock, now);
+    }
 
     // Améliorer le centre dès que possible (après quelques exploitations)
     if (this.budget > 0 && ccCost && owned.length >= Math.min(L.maxExploits, L.ccAfter + lvl)) {
       if (this.payFull(ccCost, eco, stock, now)) { // (étape 344 : et les ouvriers qui manquent, en bois)
-        if (eco.workers < ccWorkers) this.buyWorkers(ccWorkers - eco.workers, stock, now);
-        did(this.m.upgrade(this.room, this.p, { id: ccId }, now));
+        if (this.ensureWorkers(ccWorkers, stock, now)) did(this.m.upgrade(this.room, this.p, { id: ccId }, now)); // (étape 501 : les ouvriers formés d'abord)
       }
     }
     // Exploiter
@@ -276,7 +295,7 @@ class Bot {
         const rule = zones.EXPLOIT[r[0]];
         const needWorkers = Math.max(0, rule.workers - eco.workers);
         if (!this.payFull(this.withWorkers(rule.cost, needWorkers), eco, stock, now)) continue; // (étape 500 : les ouvriers en bois)
-        if (needWorkers > 0 && !this.buyWorkers(needWorkers, stock, now).ok) break;
+        if (!this.ensureWorkers(rule.workers, stock, now)) break; // (étape 501 : ils se forment au centre — on attend)
         const res = this.m.exploit(this.room, this.p, { index: i }, now);
         if (res.ok) { this.budget--; break; }
         if (process.env.BOT_DEBUG) console.log('exploit refusé', this.p.bot, r[0], res.code);
@@ -309,8 +328,7 @@ class Bot {
         const missingW = Math.max(0, zones.TOWER_WORKERS - eco.workers); // (étape 146 : 15 ouvriers, achetés avant)
         const full = this.withWorkers(cost, missingW);
         const ok = progression ? this.payFull(full, eco, stock, now) : this.pay(full, eco, stock, this.avail(stock, reserve), now);
-        if (ok && missingW > 0) this.buyWorkers(missingW, stock, now);
-        if (ok) {
+        if (ok && this.ensureWorkers(zones.TOWER_WORKERS, stock, now)) { // (étape 501 : les ouvriers formés d'abord)
           const spot = this.towerSpot(targets.slice(0, 3), influence, eco, game);
           if (spot && this.m.buildTower(this.room, this.p, { x: spot[0], z: spot[1] }, now).ok) { this.budget--; this.lastExpand = now; }
           else this.towerFail = now;
@@ -347,8 +365,8 @@ class Bot {
       const wood = Math.floor(first && (mine.length === 0 || lvl >= 2) ? stock.wood : av.wood ?? 0);
       if (wood >= need) {
         const spot = this.barracksSpot(influence, game, C);
-        if (spot && missingW > 0) this.buyWorkers(missingW, stock, now);
-        if (spot && this.m.buildBarracks(this.room, this.p, { x: spot[0], z: spot[1] }, now).ok) this.budget--;
+        if (spot && !this.ensureWorkers(zones.barracksWorkers(myBarracks.length), stock, now)) { /* (étape 501 : les ouvriers se forment — on attend) */ }
+        else if (spot && this.m.buildBarracks(this.room, this.p, { x: spot[0], z: spot[1] }, now).ok) this.budget--;
         else this.barracksFail = now;
       }
     }

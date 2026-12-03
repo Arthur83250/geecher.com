@@ -157,6 +157,7 @@ export const BUILD_TIMES = {
   'army:turret': 1 * MIN, 'soldier:turret': 25 * S, // (tourelle : chaque niveau en plus)
   'army:troll': 1.5 * MIN, 'army:mine': 30 * S, // (étape 234 : la mine d'exploration, à la caserne)
   'army:messenger': 15 * S, // (étape 285 : le messager, au centre de commandement)
+  worker: 2 * S, // (étape 501 : chaque ouvrier formé au centre de commandement, un par un)
   // Améliorations
   'upgrade:reinforce': 1 * MIN, 'upgrade:armySpeed': 1.5 * MIN, 'upgrade:sabotage': 50 * S,
   'upgrade:archerRange': 2 * MIN, 'upgrade:towerRange': 3 * MIN, 'upgrade:towerArmor': 2 * MIN,
@@ -216,6 +217,8 @@ export const ROCK_WOOD = [20, 250];
 export const ROCK_WOOD_SKEW = 2.5;
 export const BOULDER_NODES = { coal: 2, oil: 3, uranium: 5 }; // (étape 439 : plus de rocher sur les forêts — pas réaliste)
 // (Étape 500 : plus d'or, donc plus de vente des ressources au centre de commandement.)
+// Étape 501 : les ouvriers se forment au centre de commandement, un par un (BUILD_TIMES.worker), comme les soldats à la caserne ;
+// prêts, ils attendent au centre (eco.workers) jusqu'à ce qu'une construction les demande.
 export const WORKER_PRICE = 10; // prix d'un ouvrier, en bois (étape 500 : avant, en or)
 
 // ---------- Zone d'influence du centre de commandement ----------
