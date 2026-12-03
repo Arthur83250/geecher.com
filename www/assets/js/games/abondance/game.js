@@ -249,14 +249,14 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   shieldBtn.innerHTML = '<i class="game-hero-btn-fill"></i><span class="game-hero-btn-label">Bouclier</span>';
   shieldBtn.title = 'Bouclier : il encaisse 3000 dégâts sur une de tes armées ou un de tes bâtiments, dans ta zone d\'influence. Détruit, il se recharge en 3 min.';
   shieldBtn.addEventListener('click', (e) => { e.stopPropagation(); if (shieldBtn.disabled) return; if (heroPerk({ teams: teamOfId }, myId, 'nightEye')) { onHeroEye?.(); playSfx(SFX_PLACE, { volume: 0.8 }); return; } /* (étape 496 : Néoptis) */ if (heroPerk({ teams: teamOfId }, myId, 'blaze')) { enterBlazeMode(); return; } /* (étape 489 : Kleomène) */ if (heroPerk({ teams: teamOfId }, myId, 'invisibility')) { enterInvisMode(); return; } /* (étape 480 : Akhenor) */ if (heroPerk({ teams: teamOfId }, myId, 'stormStrike')) { onHeroStorm?.(); return; } /* (étape 474 ; étape 476 : l'orage, sans visée) */ if (heroPerk({ teams: teamOfId }, myId, 'ancientTurret')) { onHeroAncient?.(); sayArmy('ancient', 1); } /* (étape 466 : sa voix à l'invocation) */ else enterShieldMode(); }); // (étape 462 : Atlasien — la tourelle ancienne)
-  const rosterPanel = createRosterPanel({ portrait: portraitImage, describe: (team) => DIEU_ROIS[team] ?? null, under: (p) => (p.id === myId && (heroPerk({ teams: teamOfId }, myId, 'shield') || heroPerk({ teams: teamOfId }, myId, 'ancientTurret') || heroPerk({ teams: teamOfId }, myId, 'stormStrike') || heroPerk({ teams: teamOfId }, myId, 'invisibility') || heroPerk({ teams: teamOfId }, myId, 'blaze') || heroPerk({ teams: teamOfId }, myId, 'nightEye')) ? shieldBtn : null) }); // (étape 496 : ou l'œil de Néoptis) // (étape 489 : ou la déflagration de Kleomène) // (étape 480 : ou l'invisibilité d'Akhenor) // (étape 474 : ou l'éclair de Childéric) // (étape 462 : ou la tourelle ancienne) // (étape 449 : le bouclier de Valérion, sous le portrait) // (étapes 189, 191 : mon portrait en haut, sa description au survol)
+  const rosterPanel = createRosterPanel({ portrait: portraitImage, describe: (team) => DIEU_ROIS[team] ?? null, under: (p) => (p.id === myId && (heroPerk({ teams: teamOfId }, myId, 'shield') || heroPerk({ teams: teamOfId }, myId, 'ancientTurret') || heroPerk({ teams: teamOfId }, myId, 'stormStrike') || heroPerk({ teams: teamOfId }, myId, 'invisibility') || heroPerk({ teams: teamOfId }, myId, 'blaze') || heroPerk({ teams: teamOfId }, myId, 'nightEye')) ? shieldBtn : null), compact: true }); // (étape 496 : ou l'œil de Néoptis) // (étape 489 : ou la déflagration de Kleomène) // (étape 480 : ou l'invisibilité d'Akhenor) // (étape 474 : ou l'éclair de Childéric) // (étape 462 : ou la tourelle ancienne) // (étape 449 : le bouclier de Valérion, sous le portrait) // (étapes 189, 191 : mon portrait en haut, sa description au survol)
   const side = document.createElement('div');
   side.className = 'game-side';
   const resourceBar = createResourceBar();
   // (étape 402 : le profil et la box des alliances, empilés à la MÊME largeur — celle du profil)
   const profileStack = document.createElement('div');
   profileStack.className = 'game-profile-stack';
-  profileStack.append(rosterPanel.element);
+  // (étape 527 : mon profil n'est plus ici : il est dans la barre du bas, à gauche)
   // Étape 410 : un clic sur mon profil centre la caméra sur mon centre de commandement (le zoom ne change pas)
   rosterPanel.element.addEventListener('click', (e) => {
     if (!e.target.closest?.('.game-me')) return;
@@ -289,6 +289,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   bottomLeft.className = 'dn-bottom-left';
   container.append(bottomLeft);
   for (const ev of ['pointerdown', 'pointerup', 'contextmenu', 'wheel', 'dblclick']) bottomLeft.addEventListener(ev, (e) => e.stopPropagation()); // (étape 502 : la barre couvre tout le bas — ses clics ne vont pas à la carte)
+  bottomLeft.append(rosterPanel.element); // (étape 527 : mon profil — le portrait et le bouton de la capacité active — en premier, à gauche)
   const commerce = createCommerce({ parent: bottomLeft }); // (étape 500 : plus de vente — les stocks seulement)
   const upgradesPanel = createUpgradesPanel({ parent: bottomLeft, onUpgrade: (id) => onUpgrade?.(id) });
   // Étape 198 : « Unité / bâtiment » (entre « Armée » et « Production ») : la vue et les informations de ce qui est sélectionné

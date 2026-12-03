@@ -7,10 +7,12 @@ import { colorFor } from './palette.js';
  * Crée la liste (<ul>) ; `update({ list, me, hostId, out })` la redessine (`out` : ids des joueurs éliminés, leur nom est barré),
  * `element` est à insérer dans la page.
  */
-export function createRosterPanel({ portrait = null, describe = null, under = null } = {}) { // (étape 449 : under(p) — un élément sous le portrait, ex. le bouton du bouclier de Valérion)
+export function createRosterPanel({ portrait = null, describe = null, under = null, compact = false } = {}) { // (étape 449 : under(p) — un élément sous le portrait, ex. le bouton du bouclier de Valérion)
+  // (étape 527 : compact — seulement MON portrait et, collé en bas de l'image, le bouton de la capacité active ; ni nom, ni équipe,
+  // ni « hôte », ni les autres joueurs)
   const element = document.createElement('ul');
-  element.className = 'game-players';
-  element.setAttribute('aria-label', 'Joueurs');
+  element.className = compact ? 'game-players is-compact' : 'game-players';
+  element.setAttribute('aria-label', compact ? 'Mon profil' : 'Joueurs');
 
   /** Étape 189 : ma carte, en haut (jeux à équipes) : le portrait de mon équipe, mon pseudo, mon équipe, hôte ou non. */
   function meCard(p, hostId, out) {
@@ -54,6 +56,7 @@ export function createRosterPanel({ portrait = null, describe = null, under = nu
       pic.append(tip);
     }
     const extra = under?.(p);
+    if (compact) { li.append(pic); if (extra) { extra.classList.add('game-me-overlay'); li.append(extra); } return li; } // (étape 527)
     if (extra) { const side = document.createElement('div'); side.className = 'game-me-side'; side.append(pic, extra); li.append(side, info); }
     else li.append(pic, info);
     return li;
@@ -61,6 +64,7 @@ export function createRosterPanel({ portrait = null, describe = null, under = nu
 
   function update({ list, me, hostId, out = null }) {
     const mine = portrait ? list.find((p) => p.id === me && p.team) : null;
+    if (compact) { element.hidden = !mine; element.replaceChildren(...(mine ? [meCard(mine, hostId, out)] : [])); return; } // (étape 527)
     element.replaceChildren(
       ...(mine ? [meCard(mine, hostId, out)] : []),
       ...list.filter((p) => p !== mine).map((p) => {
