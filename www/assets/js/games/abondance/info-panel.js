@@ -28,14 +28,15 @@ export function createInfoPanel({ parent }) {
   title.append(dot, name, stars);
   const owner = document.createElement('div');
   owner.className = 'dn-info-owner';
+  // Étape 510 : les PV — une jauge VERTICALE à droite de la miniature, de sa hauteur, sans nombre (elle se vide par le haut)
   const hpRow = document.createElement('div');
-  hpRow.className = 'dn-info-hp';
-  const hpText = document.createElement('b');
-  const hpBar = document.createElement('div');
-  hpBar.className = 'dn-info-bar';
+  hpRow.className = 'dn-info-hpv';
+  hpRow.title = 'Points de vie';
   const hpFill = document.createElement('i');
-  hpBar.append(hpFill);
-  hpRow.append(hpText, hpBar);
+  hpRow.append(hpFill);
+  const pic = document.createElement('div'); // la miniature et sa jauge de PV, côte à côte
+  pic.className = 'dn-info-pic';
+  pic.append(view, hpRow);
   const lines = document.createElement('ul');
   lines.className = 'dn-info-lines';
   const note = document.createElement('p');
@@ -59,7 +60,7 @@ export function createInfoPanel({ parent }) {
   // Étape 489 : des pastilles d'état sous les PV (ex. « 🔥 Brûlure »)
   const status = document.createElement('div');
   status.className = 'dn-info-status';
-  body.append(title, owner, view, hpRow, status, desc); // (étape 389 : le nom, le joueur, l'image, les PV — puis le reste) // (étape 204 : une seule colonne — nom, image 150 × 150, PV, puis le reste, qui défile)
+  body.append(title, owner, pic, status, desc); // (étape 389 : le nom, le joueur, l'image, les PV — puis le reste) // (étape 204 : une seule colonne — nom, image 150 × 150, PV, puis le reste, qui défile)
   const empty = document.createElement('p');
   empty.className = 'dn-info-empty';
   empty.textContent = 'Clic gauche sur une unité, un bâtiment ou une ressource : ses informations s\'affichent ici.';
@@ -102,9 +103,8 @@ export function createInfoPanel({ parent }) {
       setText(owner, info.owner ?? '');
       hpRow.hidden = !info.hp;
       if (info.hp) {
-        setText(hpText, `${Math.max(0, Math.ceil(info.hp.hp))} / ${Math.ceil(info.hp.max)} PV`);
         const k = Math.max(0, Math.min(1, info.hp.hp / (info.hp.max || 1)));
-        hpFill.style.width = `${(k * 100).toFixed(1)}%`;
+        hpFill.style.height = `${(k * 100).toFixed(1)}%`; // (étape 510 : plus de nombre de PV)
         hpFill.style.background = `hsl(${Math.round(k * 120)}, 75%, 48%)`;
       }
       const st = (info.status ?? []).map((c) => `${c.tone}|${c.text}`).join('\n');
