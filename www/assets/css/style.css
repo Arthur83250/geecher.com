@@ -749,12 +749,15 @@
 
 /* Abondance (étape 502) : UNE barre en bas de l'écran, bord à bord, de hauteur fixe (--dn-hud-h, en dvh) : ses sections
    (« Ressources », « Améliorations », « Unité / bâtiment », « Production ») côte à côte, séparées par un trait (règles en fin de fichier) */
-:root { --dn-hud-h: 18dvh; }
+:root { --dn-hud-h: 18dvh; } /* écrans larges */
+@media (max-width: 1400px) { :root { --dn-hud-h: 25dvh; } } /* écrans moyens */
+@media (max-width: 1024px) { :root { --dn-hud-h: 30dvh; } } /* tablettes */
 .dn-bottom-left {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 12; height: var(--dn-hud-h); box-sizing: border-box;
   display: flex; align-items: stretch; gap: 0; overflow: hidden;
-  background: var(--glass-bg-dark); border-top: 1px solid var(--glass-border);
-  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  /* (étape 504 : un fond de plaques de métal rivetées — assombri légèrement pour que les textes restent lisibles) */
+  background: linear-gradient(rgba(0, 0, 0, .28), rgba(0, 0, 0, .28)), #2a2218 url('/assets/img/abondance/fond-barre.jpg') center / cover no-repeat;
+  border-top: 1px solid rgba(255, 210, 140, .35); box-shadow: 0 -4px 18px rgba(0, 0, 0, .45);
 }
 .dn-bottom-left > .dn-production .dn-pp-list, .dn-bottom-left > .dn-upgrades .dn-upgrades-grid { min-height: 0; }
 .dn-upgrades {
