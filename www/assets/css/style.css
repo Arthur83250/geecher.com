@@ -7368,3 +7368,52 @@ button.confirm-danger:hover:not(:disabled) {
 .game-players.is-compact .game-me-overlay:disabled .game-hero-btn-fill {
   background: linear-gradient(90deg, rgba(255, 210, 63, .35), rgba(255, 210, 63, .6));
 }
+/* Étape 534 : « Unité / bâtiment » en TROIS divisions — la miniature tout à gauche (toute la hauteur du panneau) ; au milieu, le
+   titre, le nom, le joueur et la jauge des PV (horizontale) ; à droite, les actions */
+.dn-bottom-left>.dn-info {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: .8rem;
+  row-gap: .35rem;
+  align-content: stretch;
+}
+.dn-bottom-left>.dn-info>.dn-info-hero {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  --pic: calc(var(--dn-hud-h) - 1rem);
+  width: var(--pic);
+  height: var(--pic);
+  align-self: center;
+}
+.dn-bottom-left>.dn-info>.dn-panel-head {
+  grid-column: 2;
+  grid-row: 1;
+}
+.dn-bottom-left>.dn-info>.dn-info-main {
+  grid-column: 2;
+  grid-row: 2;
+  min-height: 0;
+}
+.dn-bottom-left>.dn-info .dn-info-col {
+  width: 12rem;
+}
+.dn-info-hph {
+  flex: none;
+  position: relative;
+  width: 100%;
+  height: 7px;
+  margin-top: .2rem;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, .12);
+  overflow: hidden;
+}
+.dn-info-hph i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  display: block;
+  border-radius: 4px;
+  transition: width .2s;
+}

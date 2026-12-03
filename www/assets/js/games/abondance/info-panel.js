@@ -49,15 +49,13 @@ export function createInfoPanel({ parent }) {
   title.append(dot, name, stars);
   const owner = document.createElement('div');
   owner.className = 'dn-info-owner';
-  // Étape 510 : les PV — une jauge VERTICALE à droite de la miniature, de sa hauteur, sans nombre (elle se vide par le haut)
+  // Étape 510 : les PV — une jauge sans nombre ; étape 534 : HORIZONTALE, sous le nom et le joueur (elle se vide par la droite)
   const hpRow = document.createElement('div');
-  hpRow.className = 'dn-info-hpv';
+  hpRow.className = 'dn-info-hph';
   hpRow.title = 'Points de vie';
   const hpFill = document.createElement('i');
   hpRow.append(hpFill);
-  const pic = document.createElement('div'); // la miniature et sa jauge de PV, côte à côte
-  pic.className = 'dn-info-pic';
-  pic.append(view, hpRow);
+  // (étape 534 : la miniature sort de cette colonne — tout à gauche du panneau, sur toute sa hauteur)
   const lines = document.createElement('ul');
   lines.className = 'dn-info-lines';
   const note = document.createElement('p');
@@ -86,7 +84,7 @@ export function createInfoPanel({ parent }) {
   const text = document.createElement('div');
   text.className = 'dn-info-text';
   text.append(status, desc);
-  body.append(title, owner, pic); // (étape 389 : le nom, le joueur, l'image, les PV — puis le reste) // (étape 204 : une seule colonne — nom, image 150 × 150, PV, puis le reste, qui défile)
+  body.append(title, owner, hpRow); // (étape 389 : le nom, le joueur, l'image, les PV — puis le reste) // (étape 204 : une seule colonne — nom, image 150 × 150, PV, puis le reste, qui défile)
   const empty = document.createElement('p');
   empty.className = 'dn-info-empty';
   empty.textContent = 'Clic gauche sur une unité, un bâtiment ou une ressource : ses informations s\'affichent ici.';
@@ -101,7 +99,10 @@ export function createInfoPanel({ parent }) {
   main.className = 'dn-info-main';
   side.append(text); // (étape 512)
   main.append(col, side);
-  el.append(panelHeader(el, 'Unité / bâtiment', [main], 'unit'), main);
+  // Étape 534 : TROIS divisions — tout à gauche, la miniature (toute la hauteur du panneau) ; au milieu, le titre de la section,
+  // le nom, le joueur et la jauge des PV ; à droite, les actions (inchangées)
+  view.classList.add('dn-info-hero');
+  el.append(view, panelHeader(el, 'Unité / bâtiment', [main], 'unit'), main);
   parent.append(el);
 
   let sig = '', statusSig = '';
@@ -116,6 +117,7 @@ export function createInfoPanel({ parent }) {
      */
     show(info) {
       body.hidden = !info;
+      view.hidden = !info; // (étape 534)
       empty.hidden = !!info;
       if (!info) { sig = ''; statusSig = ''; status.replaceChildren(); side.classList.remove('has-text'); return; }
       setText(name, info.title);
@@ -145,7 +147,7 @@ export function createInfoPanel({ parent }) {
       hpRow.hidden = !info.hp || info.hpBar === false; // (étape 520 : pas de jauge pour les armées qui se renforcent sans cesse)
       if (info.hp) {
         const k = Math.max(0, Math.min(1, info.hp.hp / (info.hp.max || 1)));
-        hpFill.style.height = `${(k * 100).toFixed(1)}%`; // (étape 510 : plus de nombre de PV)
+        hpFill.style.width = `${(k * 100).toFixed(1)}%`; // (étape 510 : plus de nombre de PV ; étape 534 : horizontale)
         hpFill.style.background = `hsl(${Math.round(k * 120)}, 75%, 48%)`;
       }
       const st = (info.status ?? []).map((c) => `${c.tone}|${c.text}`).join('\n');
