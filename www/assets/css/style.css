@@ -7680,3 +7680,27 @@ button.confirm-danger:hover:not(:disabled) {
   min-width: 0;
   align-self: flex-start;
 }
+/* Étape 559 : l'ouvrier (👷) — un SVG : un profil coiffé d'un casque de chantier, à la taille du texte */
+.dn-ico-worker {
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: middle;
+  flex: none;
+}
+.dn-ico-worker .w-body {
+  fill: currentColor;
+  opacity: .85;
+}
+.dn-ico-worker .w-helmet {
+  fill: #ffc928;
+  stroke: #9a6200;
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+.dn-ico-worker .w-ridge {
+  fill: none;
+  stroke: #9a6200;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+}

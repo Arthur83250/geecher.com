@@ -2775,11 +2775,13 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       }
     } else if (t.kind === 'center') { /* (étape 389 : le niveau est dans le nom ; rien d'autre sous les PV) */ }
     else if (t.kind === 'exploit') lines.push(o === undefined ? 'Ressource libre' : `Exploitée par ${whoText(o)}`); // (étape 421 : libre ou prise)
-    else if (t.kind === 'boulder') lines.push('Détruis-le avec une armée pour libérer la ressource'); // (étape 441 : seulement cette phrase, en blanc)
-    else if (t.kind === 'rock') lines.push(ROCKS[t.index]?.bridge ? 'Objet neutre : un rocher qui bloque le pont' : 'Objet neutre : un rocher du décor', `Détruit, il rapporte ${ROCK_WOOD[0]} à ${ROCK_WOOD[1]} bois`); // (étape 307 ; étape 321 : de l'or ; étape 500 : du bois)
-    else if (t.kind === 'decor') lines.push(decorKindLine(t.index), // (étape 281 ; étape 307 : des cristaux)
-      ...(isDark() ? [`Maudit pendant l'Obscurité : brise-le — ${lootText(NIGHT_DECOR[DECOR[t.index]?.kind]?.crystal)}`, 'Brisé, il libère le passage ; il réapparaîtra pendant l\'Abondance'] : [`Il ne se brise que pendant l'Obscurité (${lootText(NIGHT_DECOR[DECOR[t.index]?.kind]?.crystal)})`]));
-    else if (t.kind === 'relic') lines.push('Objet de la nuit : neutre, visible de tous', `Brise-le — ${lootText(NIGHT_RELICS.types[relics.dataOf(t.id)?.type]?.crystal)}`, 'Il tombe en poussière à la fin de l\'Obscurité'); // (étape 281)
+    // Étape 558 : un objet neutre — ses PV et ce qu'il rapporte (plus de description) ; le rocher sur gisement : ses PV seuls
+    else if (t.kind === 'boulder' || t.kind === 'rock' || t.kind === 'decor' || t.kind === 'relic') {
+      if (hp) lines.push(`${Math.max(0, Math.ceil(hp.hp))} PV`);
+      if (t.kind === 'rock') lines.push(`Gains : ${ROCK_WOOD[0]} à ${ROCK_WOOD[1]} bois`);
+      else if (t.kind === 'decor') lines.push(`Gains : ${lootText(NIGHT_DECOR[DECOR[t.index]?.kind]?.crystal)}`);
+      else if (t.kind === 'relic') lines.push(`Gains : ${lootText(NIGHT_RELICS.types[relics.dataOf(t.id)?.type]?.crystal)}`);
+    }
     const ak = t.kind === 'army' ? kindOf(armyList.find((q) => q.id === t.id)) : null;
     if (info.tag && t.kind !== 'center' && t.kind !== 'army') lines.push(...info.tag.split('\n')); // (étape 518 : une unité — seulement ses PV et ses dégâts)
     if (t.kind === 'mine') lines.splice(0, lines.length, `Dégâts : ${MINE_DAMAGE}`); // (étape 438 : la mine enterrée ; étape 518 : le nombre seul)
@@ -2789,7 +2791,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const reserveText = reserve === null ? null : `${Math.max(0, Math.floor(resources.isExhausted(t.index) ? 0 : reserveLeft(t.index))).toLocaleString('fr-FR')} disponibles`; // (étape 539 : le nombre, sous la jauge)
     const tl = t.kind === 'army' && ['turret'].includes(ak) ? turretLevelOf(armyList.find((q) => q.id === t.id)) : null; // (étape 517)
     const hpBar = !['infantry', 'saboteur', 'archer'].includes(ak); // (étape 520 : guerriers, pilleurs, canonniers — leurs PV changent sans cesse : pas de jauge)
-    return { title: name, stars, level: tl, hpBar, image: imageOf(t), owner: neutral ? 'Neutre' : t.kind === 'exploit' ? null : whoText(o), color: info.color, hp, lines, status, reserve, reserveText, note: t.kind === 'center' || t.kind === 'boulder' ? null : info.note }; // (étape 441 : le rocher — sa phrase est dans les lignes, en blanc)
+    return { title: name, stars, level: tl, hpBar, image: imageOf(t), owner: neutral ? 'Neutre' : t.kind === 'exploit' ? null : whoText(o), color: info.color, hp, lines, status, reserve, reserveText, note: t.kind === 'center' || neutral ? null : info.note }; // (étape 441 : le rocher — sa phrase est dans les lignes, en blanc)
   }
   /** Cercle de sélection et ordres de marche de mes armées (à chaque image). */
   function updateArmyOverlays(seconds, dt, nowMs) {

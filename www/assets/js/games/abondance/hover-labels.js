@@ -151,13 +151,14 @@ export function createHoverLabels({ canvas, camera, container, resources, placem
     d, key: `b${index}`, x, z, y: BOULDER_HEIGHT, color: null,
     getLabel: () => 'Rocher sur gisement', // (étape 441 : sans dire la ressource)
     getHp: () => hpOf('boulder', index),
-    getNote: () => ({ text: 'Détruis-le avec une armée pour libérer la ressource', ok: true }),
+    getNote: () => null, // (étape 558 : plus de phrase — au survol, sa jauge seule, comme un bâtiment ennemi/allié)
     bld: () => true, // (étape 200 : au survol, seulement sa jauge de vie)
   });
   // Étape 201 : un rocher du décor (neutre, destructible)
   const decorCand = (index, x, z, d = 0) => ({ // (étape 281)
     d, key: `dc${index}`, x, z, y: decor?.topOf(index) - groundY + 0.6, color: null,
     getLabel: () => decorAt(index)?.name ?? 'Décor', getHp: () => hpOf('decor', index),
+    getNote: () => null, bld: () => true, // (étape 558 : temple, ruines, statue… — au survol, la jauge seule, plus de bulle)
   });
   const rockCand = (index, x, z, d = 0) => ({
     d, key: `k${index}`, x, z, y: rocks?.topOf(index) - groundY + 0.6, color: null,
@@ -169,7 +170,7 @@ export function createHoverLabels({ canvas, camera, container, resources, placem
   const relicCand = (id, x, z, d = 0) => ({
     d, key: `r${id}`, x, z, y: (relics?.topOf(id) ?? groundY + 2) - groundY + 0.6, color: null,
     getLabel: () => relicOf(id)?.name ?? 'Objet de la nuit', getHp: () => hpOf('relic', id),
-    getNote: () => ({ text: 'Brise-le avec une armée : des ressources… ou un sort', ok: true }),
+    getNote: () => null, // (étape 558 : plus de phrase au survol)
     bld: () => true,
   });
   // Étape 134 : une armée n'a que sa jauge de vie au survol (ni nom ni nombre de PV), et rien quand elle est sélectionnée
