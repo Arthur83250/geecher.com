@@ -2808,6 +2808,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const tl = t.kind === 'army' && ['turret'].includes(ak) ? turretLevelOf(armyList.find((q) => q.id === t.id)) : null; // (étape 517)
     const hpBar = !['infantry', 'saboteur', 'archer'].includes(ak); // (étape 520 : guerriers, pilleurs, canonniers — leurs PV changent sans cesse : pas de jauge)
     return { title: name, stars, level: tl, hpBar, image: imageOf(t), badge: t.kind === 'decor' && !isDark() ? 'Indestructible' : null, // (étape 569 : la pastille sur la miniature)
+      foeTeam: o != null && o !== myId && !isAlly(o) && !neutral ? teamOfId[o] ?? null : null, // (étape 589 : le portrait du Dieu-roi ennemi)
       owner: neutral ? 'Neutre' : t.kind === 'exploit' ? null : whoText(o), color: info.color, hp, lines, status, reserve, reserveText, note: t.kind === 'center' || neutral ? null : info.note }; // (étape 441 : le rocher — sa phrase est dans les lignes, en blanc)
   }
   /** Cercle de sélection et ordres de marche de mes armées (à chaque image). */

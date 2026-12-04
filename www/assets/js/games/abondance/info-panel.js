@@ -6,6 +6,7 @@
 import { panelHeader } from './panel-toggle.js';
 
 import { unitImageOf } from './unit-images.js';
+import { portraitImage } from './loading-screen.js'; // (étape 589 : le portrait du Dieu-roi ennemi sur la miniature)
 
 export function createInfoPanel({ parent }) {
   const el = document.createElement('section');
@@ -24,6 +25,12 @@ export function createInfoPanel({ parent }) {
   badge.className = 'dn-info-badge';
   badge.hidden = true;
   view.append(badge);
+  // Étape 589 : un élément ENNEMI — le portrait de son Dieu-roi par-dessus la miniature, en haut à gauche (1/5 de l'image)
+  const foe = document.createElement('span');
+  foe.className = 'dn-info-foe';
+  foe.hidden = true;
+  view.append(foe);
+  let foeTeam = null;
   // Étape 517 : en bas de la miniature, le niveau (tourelle) et son bouton « +1 »
   const lvBar = document.createElement('div');
   lvBar.className = 'dn-info-level';
@@ -145,6 +152,12 @@ export function createInfoPanel({ parent }) {
         }
       }
       const src = unitImageOf(info.image);
+      if ((info.foeTeam ?? null) !== foeTeam) {
+        foeTeam = info.foeTeam ?? null;
+        foe.replaceChildren(...(foeTeam ? [portraitImage(foeTeam, () => { foe.hidden = true; })] : []));
+        foe.title = foeTeam ?? '';
+      }
+      foe.hidden = !foeTeam || !foe.firstChild;
       badge.hidden = !info.badge;
       if (badge.textContent !== (info.badge ?? '')) badge.textContent = info.badge ?? '';
       if (img.getAttribute('src') !== src) img.src = src;
