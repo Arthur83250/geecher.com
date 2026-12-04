@@ -1399,7 +1399,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
    * est sous la case) ; pendant l'installation, la case se remplit ; installée, elle passe au vert, un éclair blanc et « Protection
    * active » dessous. Une seule à la fois par bâtiment, rachetable une fois utilisée (ou détruite).
    */
-  const BOLT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2 5 13.5h6L9.5 22 19 9.8h-6.2z" fill="#fff"/></svg>';
+  const BOLT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path transform="translate(12 12) scale(.68) translate(-12 -12)" d="M14 2 5 13.5h6L9.5 22 19 9.8h-6.2z" fill="#fff"/></svg>'; // (étape 606 : réduit — la taille des autres icônes des cases)
   function shieldItem(target) {
     const key = target.kind === 'center' ? `center:${myId}` : `tower:${target.id}`;
     const hint = `Une foudre radioactive jetée sur ce bâtiment est rejetée, sans dégâts. Installation : ${fmtDuration(buildMs('antinuke') / 1000)}. Une fois utilisée, elle se rachète au même prix.`;
