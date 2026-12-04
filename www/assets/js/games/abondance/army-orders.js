@@ -9,22 +9,13 @@ import { selRingGeometry, SEL_RING_SPIN } from './sel-ring.js'; // (étape 580)
 
 const Y = 0.2; // juste au-dessus du sol (étape 464 : un peu plus haut — visible sur les ponts)
 const SHOW_PATH = false; // étape 246 : l'itinéraire en pointillés est masqué (seul le sceau de destination reste)
-// Étape 580 : plus de sceau de marche ni d'attaque. Une marche : une petite gerbe de traits légers qui jaillissent du point visé,
-// à la couleur du joueur (une seule pour un groupe d'armées) ; une attaque : l'arc de sélection (sel-ring.js) sous la cible.
-const BURST_S = 0.55;      // s : durée de la gerbe
-const BURST_N = 12;        // traits
-const BURST_R0 = 0.5, BURST_R1 = 2.6; // m : rayon de départ et d'arrivée des traits
-const BURST_MERGE = 2.5;   // m : une gerbe déjà partie à moins de cette distance (il y a moins de 0,3 s) : pas d'autre
-function burstGeometry() {
-  const pos = [];
-  for (let k = 0; k < BURST_N; k++) {
-    const a = (k / BURST_N) * Math.PI * 2 + (k % 2 ? 0.12 : -0.08), l = k % 3 === 0 ? 0.55 : 0.4; // (des longueurs un peu variées)
-    pos.push(Math.cos(a) * (1 - l), 0, Math.sin(a) * (1 - l), Math.cos(a), 0, Math.sin(a));
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  return g;
-}
+// Étape 580 : plus de sceau de marche ni d'attaque ; une attaque : l'arc de sélection (sel-ring.js) sous la cible, à ma couleur.
+// Étape 587 : une marche — un simple CERCLE qui naît au point visé, s'agrandit jusqu'à son diamètre final et s'efface (opacité
+// 100 % -> 0), à la couleur du joueur (un seul pour un groupe d'armées).
+const BURST_S = 0.6;       // s : durée du cercle
+const BURST_R1 = 2.6;      // m : son rayon final
+const BURST_MERGE = 2.5;   // m : un cercle déjà parti à moins de cette distance (il y a moins de 0,3 s) : pas d'autre
+const burstGeometry = () => new THREE.RingGeometry(0.93, 1, 64).rotateX(-Math.PI / 2); // (rayon 1 : mis à l'échelle)
 
 const pathMaterial = (color) => new THREE.ShaderMaterial({
   transparent: true,
@@ -80,8 +71,9 @@ export function createArmyOrders({ scene, groundY = 0 }) {
   const bursts = []; // { mesh, mat, t0 } (étape 580)
   function spawnBurst(x, z, color, t) {
     if (bursts.some((b) => t - b.t0 < 0.3 && Math.hypot(b.x - x, b.z - z) < BURST_MERGE)) return; // (un groupe : une seule gerbe)
-    const mat = noFog(new THREE.LineBasicMaterial({ color, transparent: true, opacity: 1, depthWrite: false }));
-    const mesh = new THREE.LineSegments(burstGeo, mat);
+    const mat = noFog(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1, depthWrite: false, side: THREE.DoubleSide }));
+    const mesh = new THREE.Mesh(burstGeo, mat);
+    mesh.scale.setScalar(0.001);
     mesh.position.set(x, groundY + Y + 0.05, z);
     mesh.renderOrder = 20;
     mesh.frustumCulled = false;
@@ -168,12 +160,12 @@ export function createArmyOrders({ scene, groundY = 0 }) {
         }
       }
       for (const id of [...orders.keys()]) if (!seen.has(id)) remove(id);
-      for (let i = bursts.length - 1; i >= 0; i--) { // (étape 580 : les traits jaillissent et s'effacent)
+      for (let i = bursts.length - 1; i >= 0; i--) { // (étape 587 : le cercle grandit et s'efface)
         const b = bursts[i], k = (seconds - b.t0) / BURST_S;
         if (k >= 1 || k < 0) { group.remove(b.mesh); b.mat.dispose(); bursts.splice(i, 1); continue; }
-        const e = 1 - (1 - k) ** 3;
-        b.mesh.scale.setScalar(BURST_R0 + (BURST_R1 - BURST_R0) * e);
-        b.mat.opacity = 1 - k * k;
+        const e = 1 - (1 - k) ** 2; // (étape 587 : de 0 au rayon final ; l'opacité de 1 à 0)
+        b.mesh.scale.setScalar(Math.max(0.001, BURST_R1 * e));
+        b.mat.opacity = 1 - k;
       }
     },
     dispose() {
