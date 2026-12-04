@@ -2758,7 +2758,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       if (!list.length) return null;
       const top = list.reduce((b, a) => (armyRank(a) > armyRank(b) ? a : b), list[0]);
       const info = panelInfo({ kind: 'army', id: top.id, owner: top.owner });
-      if (info) info.lines.push(`${list.length} armées sélectionnées`);
+      // (étape 582 : plus de « N armées sélectionnées » — elles sont dans le panneau « Armée »)
       return info;
     }
     const info = labels.infoOf(t);

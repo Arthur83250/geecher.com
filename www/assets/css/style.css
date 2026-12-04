@@ -7767,3 +7767,28 @@ button.dn-attack-alert:active:not(:disabled) {
   border: 1px solid rgba(255, 255, 255, .25);
   background: #0c0f1c;
 }
+/* Étape 582 : miniatures de « Armée » × 2 (50 px) ; au-delà de 15 armées, des onglets sous le titre */
+.dn-army-grid {
+  --thumb: 50px;
+}
+.dn-army-tabs {
+  display: flex;
+  gap: .25rem;
+}
+.dn-army-tab {
+  margin: 0;
+  min-width: 1.6rem;
+  padding: .1rem .4rem;
+  border: 0;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, .08);
+  color: rgba(255, 255, 255, .7);
+  font: inherit;
+  font-size: .72rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.dn-army-tab.is-active {
+  background: #ffd23f;
+  color: #3a2a00;
+}
