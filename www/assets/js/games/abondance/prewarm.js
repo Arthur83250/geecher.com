@@ -9,6 +9,8 @@
 //  4. un premier rendu de tout, dans une petite image invisible : textures et géométries envoyées à la carte graphique (étape 594 :
 //     la carte d'ombre comprise — les shaders d'ombre portée).
 // Étape 594 : aussi les images de l'interface, décodées ; les éclairs d'électrocution et les objets de la nuit (game.js : warm()).
+// Étape 595 : les variantes de shader (transparent, double face : survol, sélection, mort), le fantôme de chaque armée, les
+// météorites, l'exploitation sélectionnée ; les éclats des tourelles et les corps des soldats, calculés d'avance.
 // La progression (0 à 1) est donnée à l'écran de chargement au fil de ces étapes.
 import * as THREE from 'three';
 import { createCommandCenters } from './command-center.js';
@@ -87,9 +89,14 @@ function buildWarmContent(root, { groundY, camera, effects }) {
   Object.keys(ARMY_TYPES).forEach((kind, i) => {
     for (const dark of [false, true]) al.push({ id: 9000 + i * 2 + (dark ? 1 : 0), owner: 'w', kind, dark, men: 40, hp: 100, maxHp: 100, x: X + i * 15, z: Z + 280 + (dark ? 15 : 0), path: null, at: 0, speed: 1.5, ...(kind === 'workers' && { convoy: { kind: 'build' } }) });
   });
-  al.push({ id: 8999, owner: 'w', kind: 'infantry', men: 40, hp: 100, maxHp: 100, x: X - 20, z: Z + 280, path: null, at: 0, speed: 1.5, invisible: true }); // (étape 493 : le fantôme d'Akhenor — son shader à part)
+  // (étape 493 : le fantôme d'Akhenor — son shader à part ; étape 595 : pour chaque sorte d'armée, classique et obscure)
+  Object.keys(ARMY_TYPES).forEach((kind, i) => {
+    for (const dark of [false, true]) al.push({ id: 9500 + i * 2 + (dark ? 1 : 0), owner: 'w', kind, dark, men: 40, hp: 100, maxHp: 100, x: X + i * 15, z: Z + 310 + (dark ? 8 : 0), path: null, at: 0, speed: 1.5, invisible: true, ...(kind === 'workers' && { convoy: { kind: 'build' } }) });
+  });
   armies.set(al, col, false);
   armies.update(0.016, 0);
+  armies.warmDeaths?.(); // (étape 595 : les éclats des tourelles et les corps des soldats, calculés d'avance)
+  res.highlight(1, '#c84040'); // (étape 595 : l'exploitation sélectionnée — sa copie vive et transparente)
   // Étape 493 : les effets des Dieux-rois (leurs propres exemplaires, dans le groupe de préchauffage — pas mis à jour ensuite,
   // ils restent là jusqu'à la compilation) : bouclier et ses éclats (Valérion), « + » de soin (Valérion, Childéric), halo de
   // prospérité (Atlasien), cratères (tourelle ancienne, orage), le feu — flammes, braises, brasier (Kleomène)
@@ -167,6 +174,33 @@ export async function prewarmScene({ renderer, scene, camera, groundY = 0, effec
     if (renderer.compileAsync) await renderer.compileAsync(scene, camera);
     else renderer.compile(scene, camera);
   } catch (e) { console.warn('prewarm : compilation', e); }
+  // 3 bis (étape 595) : les VARIANTES — en partie, un même matériau change de shader quand il devient transparent (survol,
+  // sélection, mort d'une armée qui s'efface), double face (les éclats d'une tourelle), ou perd ses couleurs de sommets (les
+  // éclats de la tourelle ancienne). Chaque matériau éclairé du préchauffage passe par ces états, le temps d'une compilation,
+  // puis revient tel quel : la carte graphique garde ces variantes prêtes (le préchauffage n'est jamais libéré).
+  try {
+    const lit = new Set();
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (m && !m.transparent && (m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshStandardMaterial)) lit.add(m);
+      }
+    });
+    const saved = [...lit].map((m) => [m, m.transparent, m.side, m.vertexColors]);
+    const restore = () => { for (const [m, tr, side, vc] of saved) { m.transparent = tr; m.side = side; m.vertexColors = vc; m.needsUpdate = true; } };
+    const variants = [
+      (m) => { m.transparent = true; },
+      (m) => { m.transparent = true; m.side = THREE.DoubleSide; },
+      (m) => { m.transparent = true; m.side = THREE.DoubleSide; m.vertexColors = false; },
+    ];
+    for (const v of variants) {
+      restore();
+      for (const [m] of saved) v(m);
+      if (renderer.compileAsync) await renderer.compileAsync(root, camera, scene);
+      else renderer.compile(root, camera, scene);
+    }
+    restore();
+  } catch (e) { console.warn('prewarm : variantes', e); }
   tm.compile = Math.round(performance.now() - t1); t1 = performance.now();
   onProgress(0.85);
   await frame();

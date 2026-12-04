@@ -21,6 +21,10 @@ const armyBlobMaterial = () => (armyBlobMat ??= (() => { const m = blobParts().m
  * (effet de Fresnel : une surbrillance autour de l'asset). Le shader d'origine (la marche, le brouillard) est gardé : on l'enchaîne.
  */
 const GHOST_COLOR = new THREE.Color('#8a5cff'), GHOST_EMI = new THREE.Color('#2c1468');
+// Étape 595 : les éclats d'une tourelle détruite et les corps des soldats tombés — calculés une fois pour toutes (partagés entre
+// toutes les parties de la page), et à l'avance pendant le chargement (warmDeaths) : la première mort ne les calcule plus en partie
+const chunkCache = new WeakMap(); // géométrie -> ses éclats
+const corpseGeo = new Map(); // modèle -> { skin, flag } (géométries partagées)
 function ghostify(m) {
   if (m.userData.ghost0) return;
   const g = m.userData.ghost0 = { color: m.color?.clone(), emissive: m.emissive?.clone(), opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite,
@@ -504,7 +508,6 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
    * son arme (bouclier, lance, fusil, sac, dague : les pièces à la couleur du joueur), qui tombe à côté de lui ; la bannière
    * bascule. Puis tout s'efface.
    */
-  const corpseGeo = new Map(); // modèle -> { skin, flag } (géométries partagées)
   function corpseGeometries(model) {
     if (!corpseGeo.has(model)) {
       const mk = (arr) => { const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(arr, 3)); g.computeVertexNormals(); return g; };
@@ -566,7 +569,6 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
     group.add(root);
     return { root, parts };
   }
-  const chunkCache = new WeakMap();
   /** Une géométrie découpée en éclats (au plus 8 : un par octant autour de son centre), chacun centré sur son origine. */
   function chunksOf(geo) {
     if (chunkCache.has(geo)) return chunkCache.get(geo);
@@ -881,6 +883,11 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
     setSelected(ids, color) { selectedIds = ids ?? new Set(); selectedColor = color ?? null; },
     /** Armée sélectionnée (couleurs vives, légèrement transparente), ou null. */
     /** Armée(s) sélectionnée(s) : un id, un Set d'ids, ou null. */
+    /** Étape 595 : préchargement — les éclats de chaque tourelle présente et les corps de chaque sorte de soldats, calculés d'avance. */
+    warmDeaths() {
+      for (const it of items.values()) it.turret?.root.traverse((o) => { if (o.isMesh) chunksOf(o.geometry); });
+      for (const model of [WARRIOR, GUNNER, SABOTEUR]) corpseGeometries(model);
+    },
     highlight(id, color = null) {
       const on = (k) => (id instanceof Set ? id.has(k) : k === id);
       for (const [k, it] of items) setHighlighted(Object.values(it.materials), on(k), color);

@@ -3808,7 +3808,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   return {
     /** Étape 354 : pendant l'écran de chargement — textures, assets de tous les niveaux, shaders, premier rendu ; `onProgress(p)`, p de 0 à 1. */
     async prewarm(onProgress) {
-      try { aura.warm(); electro.warm(); relics.warm(); } catch (e) { console.warn('prewarm : warm()', e); } // (étape 594)
+      try { aura.warm(); electro.warm(); relics.warm(); sky.warm(); } catch (e) { console.warn('prewarm : warm()', e); } // (étape 594 ; étape 595 : les météorites)
       const r = await prewarmScene({ renderer, scene, camera, groundY: GROUND_Y, effects, images: imagesReady, onProgress });
       onClientLog?.('prewarm', `${r.ms} ms (assets ${r.build}, textures ${r.textures}, shaders ${r.compile}, rendu ${r.render})`);
       return r;

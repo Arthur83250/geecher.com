@@ -305,6 +305,19 @@ export function createSky({ scene, groundY = 0, effects, strike, onImpact = null
   }
 
   return {
+    /**
+     * Étape 595 : préchargement — une météorite complète (roche, traînée de flammes, halo, éclats, marque au sol), cachée, gardée
+     * dans le groupe : ses shaders sont compilés au chargement, et restent prêts (jamais libérés) pour la première chute en partie.
+     */
+    warm() {
+      const node = new THREE.Group();
+      node.visible = false;
+      node.position.set(4000, groundY + 5, 4700);
+      const shard = new THREE.Mesh(shardGeo, shardBase), scar = new THREE.Mesh(scarGeo, scarBase);
+      node.add(new THREE.Mesh(rockGeo, rockMat), new THREE.Mesh(flameGeo, flameBase), new THREE.Sprite(glowMat), shard, scar);
+      node.traverse((o) => { o.userData.noPick = true; o.frustumCulled = false; });
+      group.add(node);
+    },
     /** Événements annoncés par le serveur ; offset : écart serveur - local. */
     add,
     /** À chaque image (horloge de jeu locale : figée en pause). */
