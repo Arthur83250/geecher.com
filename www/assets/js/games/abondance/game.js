@@ -10,10 +10,13 @@ import { createModes } from './modes.js'; // (étape 597 : un seul mode de visé
 import { createFullscreenButton } from './hud/fullscreen.js'; // (étape 600 : les blocs d'interface sortis de game.js)
 import { createAttackAlert } from './hud/attack-alert.js';
 import { createFloats, STOCK_LABEL } from './hud/floats.js';
+import { createPauseUi } from './hud/pause.js'; // (étape 601)
+import { createVolumeControl } from './hud/volume.js';
+import { createEndScreens } from './hud/end-screens.js';
 import { PLAYABLE_TEAMS } from './reglages.js'; // (étape 494) // (étape 354 : tout prêt au départ — textures, assets, shaders)
 import { DIEU_ROIS, DIEU_REINES } from './dieu-rois.js';
 import { createIsland, GROUND_Y } from './island.js';
-import { playMusic, stopMusic, getVolume, setVolume, onVolumeChange, playSfx, preloadSfx, playSfxHandle, setAudioPaused, preloadMusic } from '../../sound.js';
+import { playMusic, stopMusic, playSfx, preloadSfx, playSfxHandle, setAudioPaused, preloadMusic } from '../../sound.js';
 
 /**
  * La musique de la partie (étapes 175-176) : les morceaux sont joués l'un après l'autre, en boucle
@@ -749,24 +752,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   // ----- Fin de partie : spectateur, « Vous avez perdu », encadré final -----
   let over = null; // { winnerId, winnerName, closeAtLocal } quand la partie est gagnée
   const canAct = () => started && !over && !eliminated.has(myId) && pausedAtLocal === null;
-  const spectator = document.createElement('div');
-  spectator.className = 'spectator-badge';
-  spectator.textContent = 'Mode spectateur';
-  spectator.hidden = true;
-  const lost = document.createElement('div');
-  lost.className = 'end-box end-box-lost';
-  lost.textContent = 'VOUS AVEZ PERDU';
-  lost.hidden = true;
-  const final = document.createElement('div');
-  final.className = 'end-box end-box-final';
-  final.hidden = true;
-  const finalText = document.createElement('p');
-  const finalCount = document.createElement('small');
-  const finalBtn = document.createElement('button');
-  finalBtn.type = 'button';
-  finalBtn.textContent = 'Terminer';
-  finalBtn.addEventListener('click', () => { finalBtn.disabled = true; onCloseGame?.(); });
-  final.append(finalText, finalCount, finalBtn);
+  const endScreens = createEndScreens({ onClose: () => onCloseGame?.() }); // (étape 601 : hud/end-screens.js)
   // En haut à gauche : badge spectateur, puis les joueurs de la partie (les éliminés barrés et grisés)
   const topLeft = document.createElement('div');
   topLeft.className = 'dn-topleft';
@@ -774,167 +760,31 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   let hostId = null;
   let pauseInfo = null;      // { by, byName } pendant une pause
   let resumePending = false; // « reprise » reçue : on attend l'économie recalée par le serveur avant de relancer l'horloge
-  const pauseBtn = document.createElement('button');
-  pauseBtn.type = 'button';
-  pauseBtn.className = 'dn-pause-btn';
-  pauseBtn.hidden = true;
-  // Étape 229 : de vraies icônes SVG (plus d'emoji) pour la pause et la reprise
-  const SVG_PAUSE = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></svg>';
-  const SVG_PLAY = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.2v13.6a1 1 0 0 0 1.5.86l11-6.8a1 1 0 0 0 0-1.72l-11-6.8A1 1 0 0 0 8 5.2z" fill="currentColor"/></svg>';
-  const iconLabel = (el, svg, text) => { const span = document.createElement('span'); span.textContent = text; el.innerHTML = svg; el.append(span); };
-  const pauseBox = document.createElement('div');
-  pauseBox.className = 'dn-paused';
-  pauseBox.hidden = true;
-  const pauseTitle = document.createElement('strong');
-  pauseTitle.textContent = 'Partie en pause';
-  const pauseWho = document.createElement('small');
-  const pauseResume = document.createElement('button');
-  pauseResume.type = 'button';
-  iconLabel(pauseResume, SVG_PLAY, 'Reprendre');
-  pauseResume.classList.add('dn-icon-label');
-  pauseBox.append(pauseTitle, pauseWho, pauseResume);
-  const canResume = () => !!pauseInfo && !pauseInfo.system && !droppedList.length && (myId === hostId || myId === pauseInfo.by); // (étape 259 : pas tant qu'on attend un joueur déconnecté)
-  // Étape 259 : joueurs déconnectés en pleine partie — la partie est en pause ; un compte à rebours d'1 min, puis « Exclure »
-  let droppedList = []; // [{ id, name, kickAt (heure locale) }]
-  const dropBox = document.createElement('div');
-  dropBox.className = 'dn-dropped';
-  dropBox.hidden = true;
-  const dropTitle = document.createElement('strong');
-  dropTitle.textContent = 'Joueur déconnecté';
-  const dropList = document.createElement('div');
-  dropList.className = 'dn-dropped-list';
-  const dropNote = document.createElement('small');
-  dropNote.textContent = 'La partie reprendra dès son retour. Au bout d\'1 min, vous pouvez l\'exclure et continuer sans lui.';
-  dropBox.append(dropTitle, dropList, dropNote);
-  for (const ev of ['pointerdown', 'pointerup', 'contextmenu', 'wheel']) dropBox.addEventListener(ev, (e) => e.stopPropagation());
-  const dropRows = new Map(); // id -> { row, time, btn }
-  function updateDropped() {
-    const list = over ? [] : droppedList.filter((d) => d.id !== myId);
-    dropBox.hidden = !list.length;
-    if (!list.length) return;
-    const t = list.length > 1 ? 'Joueurs déconnectés' : 'Joueur déconnecté';
-    if (dropTitle.textContent !== t) dropTitle.textContent = t;
-    for (const [id, r] of dropRows) if (!list.some((d) => d.id === id)) { r.row.remove(); dropRows.delete(id); }
-    for (const d of list) {
-      let r = dropRows.get(d.id);
-      if (!r) {
-        const row = document.createElement('div');
-        row.className = 'dn-dropped-row';
-        const name = document.createElement('span');
-        name.className = 'dn-dropped-name';
-        name.textContent = d.name ?? nameOfId[d.id] ?? 'Un joueur';
-        const color = colorFor(spawnOf[d.id] ?? 1);
-        name.style.color = color;
-        const time = document.createElement('span');
-        time.className = 'dn-dropped-time';
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'secondary dn-dropped-kick';
-        btn.textContent = 'Exclure';
-        btn.addEventListener('click', () => { if (!btn.disabled) { btn.disabled = true; onKickDropped?.(d.id); } });
-        row.append(name, time, btn);
-        dropList.append(row);
-        r = { row, time, btn };
-        dropRows.set(d.id, r);
-      }
-      const left = Math.max(0, Math.ceil((d.kickAt - Date.now()) / 1000));
-      const txt = left > 0 ? `reconnexion en attente… ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'ne s\'est pas reconnecté';
-      if (r.time.textContent !== txt) r.time.textContent = txt;
-      const can = left <= 0 && (!!placement.zoneOf(myId) && !eliminated.has(myId) || myId === hostId);
-      if (r.btn.dataset.can !== String(can)) { r.btn.dataset.can = String(can); r.btn.disabled = !can; }
-      r.btn.title = can ? 'Exclure ce joueur : il compte comme parti, la partie reprend' : 'Possible au bout d\'1 min sans reconnexion';
-    }
-  }
-  const unlock = () => setTimeout(() => { pauseResume.disabled = pauseBtn.disabled = false; }, 1500); // si le serveur refuse
-  const askResume = () => { if (canResume()) { pauseResume.disabled = pauseBtn.disabled = true; onResume?.(); unlock(); } };
-  pauseBtn.addEventListener('click', () => {
-    if (pauseInfo) askResume();
-    else { pauseBtn.disabled = true; onPause?.(); unlock(); }
+  let droppedList = []; // (étape 259 : joueurs déconnectés en pleine partie — [{ id, name, kickAt (heure locale) }])
+  // (étape 601 : l'interface de la pause et des joueurs déconnectés — hud/pause.js ; l'horloge de la pause reste ici)
+  const pauseUi = createPauseUi({
+    onPause: () => onPause?.(), onResume: () => onResume?.(), onKick: (id) => onKickDropped?.(id),
+    nameOf: (id) => nameOfId[id], colorOf: (id) => colorFor(spawnOf[id] ?? 1),
   });
-  pauseResume.addEventListener('click', askResume);
   /** Bouton et encadré de pause, à chaque image (n'écrit dans la page que si quelque chose change). */
   function updatePause() {
-    const inGame = !!placement.zoneOf(myId) && !eliminated.has(myId);
-    const show = started && !over && (inGame || myId === hostId) && (!pauseInfo || canResume());
-    if (pauseBtn.hidden !== !show) pauseBtn.hidden = !show;
-    const label = pauseInfo ? 'Reprendre' : 'Pause';
-    if (pauseBtn.textContent !== label) iconLabel(pauseBtn, pauseInfo ? SVG_PLAY : SVG_PAUSE, label);
-    pauseBtn.classList.toggle('is-paused', !!pauseInfo);
+    pauseUi.update({ started, over, myId, hostId, inGame: !!placement.zoneOf(myId) && !eliminated.has(myId), pauseInfo, dropped: droppedList });
     infoPanel.element.classList.toggle('is-paused', pausedAtLocal !== null); // (étape 535 : en pause, les actions restent affichées, inactives)
-    pauseBox.hidden = !pauseInfo || !!over || !!pauseInfo.system || droppedList.some((d) => d.id !== myId); // (étape 259 : l'encadré du joueur déconnecté à la place)
-    updateDropped();
-    if (pauseInfo) {
-      const who = pauseInfo.by === myId ? 'toi' : pauseInfo.byName ?? nameOfId[pauseInfo.by] ?? 'un joueur';
-      const host = nameOfId[hostId] ?? 'l\'hôte';
-      const text = canResume()
-        ? `Mise en pause par ${who}`
-        : `Mise en pause par ${who} · seul ${pauseInfo.by === hostId ? who : `${host} (hôte) ou ${who}`} peut relancer`;
-      if (pauseWho.textContent !== text) pauseWho.textContent = text;
-      pauseResume.hidden = !canResume();
-    }
   }
-  // Étape 175 : bouton du son (haut-parleur), à droite de la pause. Étape 179 : un clic déplie vers la droite un curseur
-  // de volume (musique et effets ensemble) ; à 0, le haut-parleur est barré
-  const volumeBox = document.createElement('div');
-  volumeBox.className = 'dn-volume';
-  const volumeBtn = document.createElement('button');
-  volumeBtn.type = 'button';
-  volumeBtn.className = 'dn-volume-btn';
-  volumeBtn.title = 'Volume';
-  volumeBtn.setAttribute('aria-label', 'Volume');
-  volumeBtn.setAttribute('aria-expanded', 'false');
-  const volumeSlide = document.createElement('div');
-  volumeSlide.className = 'dn-volume-slide';
-  const volumeRange = document.createElement('input');
-  volumeRange.type = 'range';
-  volumeRange.min = '0';
-  volumeRange.max = '100';
-  volumeRange.step = '1';
-  volumeRange.setAttribute('aria-label', 'Volume du son');
-  volumeRange.tabIndex = -1;
-  volumeSlide.append(volumeRange);
-  volumeBox.append(volumeBtn, volumeSlide);
-  const SPEAKER = '<path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor"/>';
-  const wave = (d) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`;
-  const ICONS = {
-    off: `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">${SPEAKER}${wave('M15.5 9.5l5 5M20.5 9.5l-5 5')}</svg>`,
-    low: `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">${SPEAKER}${wave('M15.2 9a4 4 0 0 1 0 6')}</svg>`,
-    high: `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">${SPEAKER}${wave('M15.2 9a4 4 0 0 1 0 6M17.6 6.6a7.4 7.4 0 0 1 0 10.8')}</svg>`,
-  };
-  let volumeIcon = '';
-  const showVolume = (v) => {
-    const icon = v <= 0 ? 'off' : v < 0.5 ? 'low' : 'high';
-    if (icon !== volumeIcon) { volumeIcon = icon; volumeBtn.innerHTML = ICONS[icon]; }
-    volumeBtn.classList.toggle('is-muted', v <= 0);
-    const pct = String(Math.round(v * 100));
-    if (volumeRange.value !== pct) volumeRange.value = pct;
-    volumeRange.style.setProperty('--fill', `${pct}%`);
-    volumeRange.title = `Volume : ${pct} %`;
-  };
-  showVolume(getVolume());
-  const offMute = onVolumeChange(showVolume);
-  const openVolume = (open) => {
-    volumeBox.classList.toggle('is-open', open);
-    volumeBtn.setAttribute('aria-expanded', String(open));
-    volumeRange.tabIndex = open ? 0 : -1;
-  };
-  volumeBtn.addEventListener('click', () => openVolume(!volumeBox.classList.contains('is-open')));
-  volumeRange.addEventListener('input', () => setVolume(Number(volumeRange.value) / 100));
-  const closeVolume = (e) => { if (volumeBox.classList.contains('is-open') && !volumeBox.contains(e.target)) openVolume(false); };
-  document.addEventListener('pointerdown', closeVolume, true);
+  const volume = createVolumeControl(); // (étape 601 : hud/volume.js — étapes 175, 179)
   const topRow = document.createElement('div');
   topRow.className = 'dn-topleft-row';
-  topRow.append(pauseBtn, volumeBox);
+  topRow.append(pauseUi.button, volume.element);
   // Étape 530 : la porte de sortie et les paramètres (la rangée du salon, en haut à droite) rejoignent ces boutons, à gauche :
   // plein écran, pause, volume, sortie, paramètres — rendus à leur place à la fin de la partie
   const gameActions = document.querySelector('#game-view .game-actions');
   const gameActionsHome = gameActions?.parentElement ?? null;
   if (gameActions) { gameActions.classList.add('is-docked'); topRow.append(gameActions); }
   playMusic(phaseTracks('abondance')); // (en entrant dans la partie ; le son a été autorisé par un clic dans le salon ; étape 259 : la musique de la phase 1)
-  topLeft.append(topRow, spectator); // (étape 108 : plus de liste des joueurs ici : elle est à droite, les éliminés barrés)
+  topLeft.append(topRow, endScreens.spectator); // (étape 108 : plus de liste des joueurs ici : elle est à droite, les éliminés barrés)
   const perfHud = createPerfHud({ parent: topLeft, renderer, scene }); // (étape 375 : sous les boutons ; F3 : masquer)
   const devConsole = createDevConsole({ parent: topLeft, onSend: (text) => onCheat?.(text) }); // (étape 376 : sous les statistiques ; F4)
-  container.append(topLeft, lost, final, pauseBox, dropBox);
+  container.append(topLeft, endScreens.lost, endScreens.final, pauseUi.box, pauseUi.dropBox);
   profileStack.append(allyBox); // (étape 285 : la box des alliances, sous mon profil ; étape 402 : à sa largeur)
   // Liste des joueurs à droite (étape 108 : la seule ; un joueur qui a perdu y est barré)
   let rosterList = [], rosterSig = '';
@@ -946,31 +796,18 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     rosterSig = sig;
     rosterPanel.update({ list, me: myId, hostId, out: eliminated });
   }
-  let lostTimer = 0;
-
   function showEliminated() {
     select(null);
-    spectator.hidden = false;
-    lost.hidden = false;
-    clearTimeout(lostTimer);
-    lostTimer = setTimeout(() => { lost.classList.add('is-fading'); }, 6000); // le gros encadré s'efface, le badge reste
+    endScreens.eliminated();
   }
   function showOver(o, offset) {
     over = { ...o, closeAtLocal: o.closeAt - offset };
     select(null);
-    lost.hidden = true;
-    final.hidden = false;
-    const won = o.winnerId === myId || (o.winnerIds ?? []).includes(myId); // (étape 180 : la victoire d'une équipe)
-    final.classList.toggle('is-winner', won);
-    finalText.textContent = won ? (o.winnerTeam && (o.winnerIds ?? []).length > 1 ? `Bravo, l'équipe ${o.winnerTeam} a gagné la partie !` : 'Bravo, vous avez gagné la partie !')
-      : o.winnerTeam ? `L'équipe ${o.winnerTeam} (${o.winnerName}) a gagné la partie.` : o.winnerName ? `${o.winnerName} a gagné la partie.` : 'Partie terminée.';
-    if (eliminated.has(myId)) spectator.hidden = false;
+    endScreens.over(o, o.winnerId === myId || (o.winnerIds ?? []).includes(myId) /* (étape 180 : la victoire d'une équipe) */, eliminated.has(myId));
   }
   function updateOver(nowMs) {
     if (!over) return;
-    const left = Math.max(0, Math.ceil((over.closeAtLocal - nowMs) / 1000));
-    const v = `Retour au salon dans ${left} s`;
-    if (finalCount.textContent !== v) finalCount.textContent = v;
+    endScreens.tick(over.closeAtLocal, nowMs);
   }
 
   /** Le joueur a-t-il « Renforcé les exploitations » ? (une muraille entoure alors ses exploitations) */
@@ -3878,7 +3715,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
      * ne repart qu'avec l'économie suivante, déjà recalée par le serveur (sinon tout sauterait de la durée de la pause).
      */
     setPause(p) {
-      pauseResume.disabled = pauseBtn.disabled = false;
+      pauseUi.enable();
       if (p) {
         pauseInfo = { by: p.by, byName: p.byName, system: !!p.system };
         setAudioPaused(true); // (étape 260 : la musique et les sons s'arrêtent aussi)
@@ -3897,7 +3734,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     /** Étape 259 : les joueurs déconnectés : [{ id, name, at, kickAt }] (heures du serveur) ; offset : serveur - local. */
     setDropped(list, offset = 0) {
       droppedList = (list ?? []).map((d) => ({ ...d, kickAt: d.kickAt - offset }));
-      for (const r of dropRows.values()) r.btn.dataset.can = ''; // (recalculé)
+      pauseUi.refreshKicks(); // (recalculé)
       updatePause();
     },
     setCountdown() {}, // le compte à rebours 3, 2, 1 est remplacé par le placement
@@ -4091,7 +3928,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     dispose() {
       running = false;
       // (étape 233 : la musique et les sons s'arrêtent EN PREMIER — une erreur plus bas ne doit pas la laisser jouer)
-      try { setAudioPaused(false); stopMusic(); offMute(); document.removeEventListener('pointerdown', closeVolume, true); } catch (err) { console.error(err); }
+      try { setAudioPaused(false); stopMusic(); volume.dispose(); endScreens.dispose(); /* (étape 601) */ } catch (err) { console.error(err); }
       try { for (const h of effectSounds.values()) h.stop(0.3); armyVoice?.stop(0.2); attackAlert.stopVoice(); } catch (err) { console.error(err); }
       boulders.dispose();
       cancelAnimationFrame(raf);
