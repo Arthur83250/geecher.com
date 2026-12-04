@@ -7792,3 +7792,9 @@ button.dn-attack-alert:active:not(:disabled) {
   background: #ffd23f;
   color: #3a2a00;
 }
+/* Étape 583 : les onglets de « Armée » — une largeur fixe */
+.dn-army-tab {
+  flex: none;
+  width: 50px;
+  min-width: 0;
+}

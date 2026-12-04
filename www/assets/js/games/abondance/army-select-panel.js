@@ -6,8 +6,8 @@
 import { panelHeader } from './panel-toggle.js';
 import { unitImageOf } from './unit-images.js';
 
-export const ARMY_GRID_COLS = 5;
-export const ARMY_GRID_ROWS = 3;
+export const ARMY_GRID_COLS = 6; // (étape 583 : 6 colonnes, 2 lignes)
+export const ARMY_GRID_ROWS = 2;
 const ORDER = ['infantry', 'saboteur', 'archer', 'turret', 'ancient', 'mine', 'troll', 'messenger'];
 const rank = (kind) => { const i = ORDER.indexOf(kind); return i < 0 ? ORDER.length : i; };
 
