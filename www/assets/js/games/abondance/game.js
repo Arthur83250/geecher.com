@@ -562,7 +562,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   });
   const ring = createZoneRing({ scene, groundY: GROUND_Y });
   // didacticiel (étape 123) ; étape 211 : sa voix off est féminine si le Dieu-roi de mon équipe est une Dieu-reine
-  const onboarding = createOnboarding({ container, scene, groundY: GROUND_Y, camera, canvas, voiceOf: () => (DIEU_REINES.has(teamOfId[myId]) ? 'femme' : 'homme') });
+  const onboarding = createOnboarding({ container, scene, groundY: GROUND_Y, camera, canvas }); // (étape 563 : muet)
   const selDisc = createSelectionDiscs(scene, GROUND_Y); // disques de sélection (bâtiments et armées)
   const foeDisc = createSelectionDiscs(scene, GROUND_Y); // (étape 222 : l'élément adverse inspecté, à la couleur de son joueur)
   // Étape 308 : le sceau de sélection dépasse juste un peu de l'asset 3D — r = le rayon visible de l'asset × SEL_PAD
@@ -2774,7 +2774,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         if (a.burnUntil > clock()) status.push({ text: `🔥 Brûlure · ${Math.ceil((a.burnUntil - clock()) / 1000)} s`, tone: 'burn' }); // (étape 489 : Kleomène)
       }
     } else if (t.kind === 'center') { /* (étape 389 : le niveau est dans le nom ; rien d'autre sous les PV) */ }
-    else if (t.kind === 'exploit') lines.push(o === undefined ? 'Ressource libre' : `Exploitée par ${whoText(o)}`); // (étape 421 : libre ou prise)
+    else if (t.kind === 'exploit' && !buildingOf('exploit', t.index)) lines.push(o === undefined ? 'Ressource libre' : `Exploitée par ${whoText(o)}`); // (étape 421 : libre ou prise ; étape 564 : rien pendant sa construction)
     // Étape 558 : un objet neutre — ses PV et ce qu'il rapporte (plus de description) ; le rocher sur gisement : ses PV seuls
     else if (t.kind === 'boulder' || t.kind === 'rock' || t.kind === 'decor' || t.kind === 'relic') {
       if (hp) lines.push(`${Math.max(0, Math.ceil(hp.hp))} PV`);
@@ -2783,7 +2783,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       else if (t.kind === 'relic') lines.push(`Gains : ${lootText(NIGHT_RELICS.types[relics.dataOf(t.id)?.type]?.crystal)}`);
     }
     const ak = t.kind === 'army' ? kindOf(armyList.find((q) => q.id === t.id)) : null;
-    if (info.tag && t.kind !== 'center' && t.kind !== 'army') lines.push(...info.tag.split('\n')); // (étape 518 : une unité — seulement ses PV et ses dégâts)
+    if (info.tag && t.kind !== 'center' && t.kind !== 'army' && !(t.kind === 'exploit' && buildingOf('exploit', t.index))) lines.push(...info.tag.split('\n')); // (étape 518 : une unité — seulement ses PV et ses dégâts)
     if (t.kind === 'mine') lines.splice(0, lines.length, `Dégâts : ${MINE_DAMAGE}`); // (étape 438 : la mine enterrée ; étape 518 : le nombre seul)
     if ((t.kind === 'center' || t.kind === 'tower' || t.kind === 'exploit') && hp) lines.unshift(`${Math.max(0, Math.ceil(hp.hp))} PV`); // (étape 537 : les bâtiments aussi — leurs PV, comme les unités)
     const neutral = t.kind === 'boulder' || t.kind === 'rock' || t.kind === 'decor' || t.kind === 'relic';
@@ -2950,7 +2950,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const o = selectedOther;
     if (o?.kind === 'center') return fallen.has(myId) ? null : 'center';
     if (o?.kind === 'tower') { const t = towerList.find((q) => q.id === o.id); return t && t.owner === myId ? `${isBarracks(t) ? 'barracks' : 'tower'}:${t.id}` : null; }
-    if (o?.kind === 'exploit') return exploited[o.index] === myId ? `exploit:${o.index}` : null;
+    if (o?.kind === 'exploit') return exploited[o.index] === myId && !buildingOf('exploit', o.index) ? `exploit:${o.index}` : null; // (étape 564 : en construction — pas d'actions à droite)
     if (o?.kind === 'mine') return mineList.some((m) => m.id === o.id && m.owner === myId) ? `mine:${o.id}` : null;
     return null;
   }
@@ -3970,7 +3970,6 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       // (étape 502 : la barre du bas a sa propre hauteur, en dvh — plus mesurée sur « Ressources »)
       upgradesPanel.show(true);
       infoPanel.element.hidden = false;
-      onboarding.preloadVoices(); // (étape 211 : les voix off, prêtes avant la 1re fenêtre)
       { const who = DIEU_REINES.has(teamOfId[myId]) ? 'femme' : 'homme'; preloadSfx(['base', 'armee'].map((k) => new URL(`../../../audio/abondance/voix/${who}/alerte-${k}.mp3`, import.meta.url).href)); } // (étape 228)
       productionPanel.show(false); // (étape 386 : plus de panneau « Production » — ses notifications « prêt » restent)
       refreshBar(clock());

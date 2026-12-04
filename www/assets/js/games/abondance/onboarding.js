@@ -18,7 +18,7 @@
 
 import * as THREE from 'three';
 import { createZoneRing } from './zone-ring.js';
-import { playSfx, preloadSfx, playVoice, stopVoice, preloadVoices, pauseVoice, resumeVoice } from '../../sound.js';
+import { playSfx, preloadSfx } from '../../sound.js'; // (étape 563 : le didacticiel est muet — plus de voix off)
 
 /** Étape 190 : sons de l'interface du didacticiel (une fenêtre qui apparaît, un clic sur ses boutons). */
 const SFX_NOTIF = new URL('../../../audio/abondance/ui/notification.mp3', import.meta.url).href;
@@ -53,8 +53,6 @@ const STEPS = {
     voice: false, // (étape 500 : la voix enregistrée parle encore de l'or)
   },
 };
-const VOICE_DIR = '/assets/audio/abondance/voix/';
-const voiceUrl = (who, id) => `${VOICE_DIR}${who === 'femme' ? 'femme' : 'homme'}/${id}.mp3`;
 
 // (Avant l'étape 126, l'état était gardé dans le navigateur : on efface cette ancienne clé.)
 try { localStorage.removeItem('dn-onboarding'); } catch { /* navigation privée */ }
@@ -73,7 +71,7 @@ function makeArrow(material) {
 /**
  * container : l'élément du jeu (la fenêtre s'y ajoute) ; scene, groundY : la scène 3D ; camera : pour l'épaisseur du cercle.
  */
-export function createOnboarding({ container, scene, groundY = 0, camera, canvas, voiceOf = () => 'homme' }) { // voiceOf : 'homme' | 'femme' (le Dieu-roi de son équipe)
+export function createOnboarding({ container, scene, groundY = 0, camera, canvas }) {
   let state = {}; // pour cette partie seulement : { skipped: true } | { done: { cc: true, … } }
   const isDone = (id) => !getPref('onboarding') || !!state.skipped || !!state.done?.[id]; // (étape 303 : décoché dans les paramètres = ignoré)
 
@@ -154,16 +152,14 @@ export function createOnboarding({ container, scene, groundY = 0, camera, canvas
     fadeFrom = performance.now(); // la flèche et le cercle s'effacent en 2 s
   }
   ok.addEventListener('click', () => { playSfx(SFX_BUTTON, { volume: 0.8 }); close(false); });
-  skip.addEventListener('click', () => { playSfx(SFX_BUTTON, { volume: 0.8 }); stopVoice(); close(true); setPref('onboarding', false); }); // (didacticiel ignoré : la voix se tait ; étape 303 : décoché dans les paramètres)
+  skip.addEventListener('click', () => { playSfx(SFX_BUTTON, { volume: 0.8 }); close(true); setPref('onboarding', false); }); // (didacticiel ignoré : la voix se tait ; étape 303 : décoché dans les paramètres)
   // Étape 303 : la case « Didacticiel » des paramètres — décochée, la fenêtre en cours se ferme ; recochée, les étapes reprennent
   const offPref = onPrefChange((k, v) => {
     if (k !== 'onboarding') return;
-    if (!v && current) { stopVoice(); close(true); }
+    if (!v && current) close(true);
     if (v) state = { ...state, skipped: false };
   });
   preloadSfx([SFX_NOTIF, SFX_BUTTON]);
-  let voicesLoaded = null;
-  const preloadVoice = () => { const who = voiceOf(); if (voicesLoaded === who) return; voicesLoaded = who; preloadVoices(Object.keys(STEPS).filter((id) => STEPS[id].voice !== false).map((id) => voiceUrl(who, id))); };
 
   return {
     /**
@@ -174,14 +170,12 @@ export function createOnboarding({ container, scene, groundY = 0, camera, canvas
     show(id, at, { highlight = null } = {}) {
       if (isDone(id) || current === id || !STEPS[id]) return false;
       if (suspended) { pending = [id, at, { highlight }]; return false; } // (étape 259 : après l'annonce de la phase)
-      preloadVoice();
       if (current) state = { ...state, done: { ...(state.done ?? {}), [current]: true } }; // l'ancienne fenêtre est remplacée
       current = id;
       title.textContent = STEPS[id].title;
       text.textContent = STEPS[id].text;
       box.hidden = false;
       playSfx(SFX_NOTIF, { volume: 0.5 }); // (étape 190 : une nouvelle fenêtre du didacticiel)
-      if (STEPS[id].voice !== false) playVoice(voiceUrl(voiceOf(), id)); // (étape 211 : la voix off ; la précédente, si elle parlait encore, s'éteint en fondu)
       place();
       spot = at;
       fadeFrom = null;
@@ -199,8 +193,8 @@ export function createOnboarding({ container, scene, groundY = 0, camera, canvas
     suspend(on) {
       if (on === suspended) return;
       suspended = on;
-      if (on) { if (current) { box.hidden = true; pauseVoice(); } return; }
-      if (current) { box.hidden = false; place(); resumeVoice(); }
+      if (on) { if (current) box.hidden = true; return; }
+      if (current) { box.hidden = false; place(); }
       const p = pending;
       pending = null;
       if (p) this.show(...p);
@@ -222,8 +216,6 @@ export function createOnboarding({ container, scene, groundY = 0, camera, canvas
       ring.update(seconds, dt);
     },
     /** (Tests et réglages) : tout remettre à zéro. */
-    /** Étape 211 : précharge les voix off (celles du Dieu-roi de son équipe). */
-    preloadVoices: () => preloadVoice(),
     /** Étape 201 : une fenêtre est-elle ouverte ? */
     isOpen: () => !!current,
     reset() { state = {}; },
