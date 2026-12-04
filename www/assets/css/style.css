@@ -7808,3 +7808,43 @@ button.dn-attack-alert:active:not(:disabled) {
   width: 50px;
   min-width: 0;
 }
+/* Étape 585 : la pastille « Passif » en haut à droite de mon portrait ; au survol, le passif du Dieu-roi (bulle au-dessus) */
+.game-players.is-compact .game-me-passive {
+  position: absolute;
+  top: .35rem;
+  right: .35rem;
+  z-index: 2;
+  padding: .08rem .38rem;
+  border-radius: 5px;
+  background: rgba(20, 16, 10, .78);
+  color: #ffd23f;
+  font-size: .62rem;
+  font-weight: 800;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  line-height: 1.35;
+  cursor: help;
+  box-shadow: 0 0 0 1px rgba(255, 210, 63, .45);
+}
+.game-passive-tip {
+  position: fixed;
+  z-index: 60;
+  max-width: 17rem;
+  padding: .5rem .65rem;
+  border-radius: 8px;
+  background: rgba(18, 15, 10, .95);
+  border: 1px solid rgba(255, 210, 63, .35);
+  color: #fff;
+  font-size: .8rem;
+  line-height: 1.35;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .5);
+  pointer-events: none;
+}
+.game-passive-tip strong {
+  display: block;
+  margin-bottom: .2rem;
+  color: #ffd23f;
+}
+.game-passive-tip p {
+  margin: 0;
+}

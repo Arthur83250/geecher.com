@@ -7,12 +7,17 @@ import { colorFor } from './palette.js';
  * Crée la liste (<ul>) ; `update({ list, me, hostId, out })` la redessine (`out` : ids des joueurs éliminés, leur nom est barré),
  * `element` est à insérer dans la page.
  */
-export function createRosterPanel({ portrait = null, describe = null, under = null, compact = false } = {}) { // (étape 449 : under(p) — un élément sous le portrait, ex. le bouton du bouclier de Valérion)
+export function createRosterPanel({ portrait = null, describe = null, under = null, compact = false, passive = null } = {}) { // (étape 585 : passive(team) — le texte du passif du Dieu-roi, ou null) // (étape 449 : under(p) — un élément sous le portrait, ex. le bouton du bouclier de Valérion)
   // (étape 527 : compact — seulement MON portrait et, collé en bas de l'image, le bouton de la capacité active ; ni nom, ni équipe,
   // ni « hôte », ni les autres joueurs)
   const element = document.createElement('ul');
   element.className = compact ? 'game-players is-compact' : 'game-players';
   element.setAttribute('aria-label', compact ? 'Mon profil' : 'Joueurs');
+  // (étape 585 : la bulle du passif — hors de la barre du bas, qui coupe ce qui dépasse : position fixe, au-dessus de la pastille)
+  const passiveTip = document.createElement('div');
+  passiveTip.className = 'game-passive-tip';
+  passiveTip.hidden = true;
+  if (compact) document.body.append(passiveTip);
 
   /** Étape 189 : ma carte, en haut (jeux à équipes) : le portrait de mon équipe, mon pseudo, mon équipe, hôte ou non. */
   function meCard(p, hostId, out) {
@@ -56,7 +61,31 @@ export function createRosterPanel({ portrait = null, describe = null, under = nu
       pic.append(tip);
     }
     const extra = under?.(p);
-    if (compact) { li.append(pic); if (extra) { extra.classList.add('game-me-overlay'); li.append(extra); } return li; } // (étape 527)
+    if (compact) {
+      li.append(pic);
+      if (extra) { extra.classList.add('game-me-overlay'); li.append(extra); }
+      const pv = passive?.(p.team);
+      if (pv) { // (étape 585 : la pastille « Passif », en haut à droite du portrait ; au survol, le passif du Dieu-roi)
+        const badge = document.createElement('span');
+        badge.className = 'game-me-passive';
+        badge.textContent = 'Passif';
+        badge.tabIndex = 0;
+        const show = () => {
+          passiveTip.replaceChildren(Object.assign(document.createElement('strong'), { textContent: `Passif — ${p.team}` }), Object.assign(document.createElement('p'), { textContent: pv }));
+          passiveTip.hidden = false;
+          const r = badge.getBoundingClientRect(), w = passiveTip.offsetWidth;
+          passiveTip.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
+          passiveTip.style.bottom = `${innerHeight - r.top + 8}px`;
+        };
+        const hide = () => { passiveTip.hidden = true; };
+        badge.addEventListener('pointerenter', show);
+        badge.addEventListener('pointerleave', hide);
+        badge.addEventListener('focus', show);
+        badge.addEventListener('blur', hide);
+        li.append(badge);
+      }
+      return li;
+    } // (étape 527)
     if (extra) { const side = document.createElement('div'); side.className = 'game-me-side'; side.append(pic, extra); li.append(side, info); }
     else li.append(pic, info);
     return li;
@@ -90,5 +119,5 @@ export function createRosterPanel({ portrait = null, describe = null, under = nu
     );
   }
 
-  return { element, update };
+  return { element, update: (...args) => { passiveTip.hidden = true; update(...args); }, dispose() { passiveTip.remove(); } }; // (étape 585)
 }
