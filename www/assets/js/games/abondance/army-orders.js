@@ -96,6 +96,7 @@ export function createArmyOrders({ scene, groundY = 0 }) {
      */
     update(list, seconds) {
       const seen = new Set();
+      const shown = []; // (étape 577 : les sceaux déjà affichés — des armées qui convergent au même endroit n'en ont qu'un)
       for (const { id, points, color, target = null, r = null, site = false } of list) { // (étape 361 : site — l'emplacement d'un bâtiment commandé)
         seen.add(id);
         if (!orders.has(id)) orders.set(id, make(color));
@@ -104,10 +105,13 @@ export function createArmyOrders({ scene, groundY = 0 }) {
         // (étape 161 : attaque — le rond est sous la cible elle-même, à la taille de son emprise ; sinon au point d'arrivée)
         const m = target ?? end;
         o.marker.position.set(m[0], groundY + Y + 0.01, m[1]);
+        const dup = !site && shown.some((q) => q.target === !!target && Math.hypot(q.x - m[0], q.z - m[1]) < 3);
+        o.marker.visible = !dup;
+        if (!dup && !site) shown.push({ x: m[0], z: m[1], target: !!target });
         // (étape 232 : sceau de marche, ou sceau d'attaque sous la cible, à la taille de son emprise ; ils tournent en sens inverses)
         const tex = target ? attackTex : moveTex;
         if (o.markerMat.alphaMap !== tex) { o.markerMat.alphaMap = tex; o.markerMat.needsUpdate = true; }
-        const sc = (target || site) && r ? r * 0.85 : 1.8; // (étape 308 : le sceau dépasse juste un peu de la cible ; au sol, un sceau de marche plus petit ; étape 361 : un chantier, à sa taille)
+        const sc = site && r ? r * 0.85 : (target && r ? r * 0.85 : 1.8) * 2; // (étape 577 : le sceau de cible et de marche ×2) // (étape 308 : le sceau dépasse juste un peu de la cible ; au sol, un sceau de marche plus petit ; étape 361 : un chantier, à sa taille)
         o.marker.scale.set(sc, 1, sc);
         o.marker.rotation.y = target ? -seconds * 0.6 : seconds * 0.35;
         for (let k = 0; k < o.paths.length || k < points.length - 1; k++) {
