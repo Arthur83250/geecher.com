@@ -54,6 +54,21 @@ export function createElectrocution({ scene, camera, groundY = 0, colors = null,
   }
 
   return {
+    /**
+     * Étape 594 : préchargement — un éclair invisible (un triangle, couleurs par sommet) reste dans le groupe, caché : son shader
+     * est compilé avec le reste pendant l'écran de chargement, et le premier vrai éclair ne fait plus de saccade.
+     */
+    warm() {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.01, 0, 0, 0, 0.01, 0], 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
+      const m = new THREE.Mesh(g, mat);
+      m.visible = false;
+      m.frustumCulled = false;
+      m.renderOrder = 7;
+      m.userData.noPick = true;
+      group.add(m);
+    },
     /** Une armée frappée en (x, z) : rayon r, hauteur h (m), pendant `ms`. */
     zap(x, z, r = 2, h = 2.5, ms = 1500) {
       if (document.hidden) return; // (étape 346 : page cachée — rien ne s'accumule pour le retour)

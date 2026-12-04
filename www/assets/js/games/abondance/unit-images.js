@@ -29,17 +29,33 @@ const ready = {}; // sorte -> URL qui s'affiche (l'image, ou le placeholder si e
 
 /** Précharge toutes les images (une fois par page) ; une image absente prend le placeholder, sans erreur. */
 export function preloadUnitImages() {
-  const ph = new Image();
-  ph.src = UNIT_PLACEHOLDER;
+  const jobs = [decodeImage(UNIT_PLACEHOLDER)];
+  const byFile = new Map(); // (plusieurs sortes partagent une image : un seul téléchargement)
   for (const [key, file] of Object.entries(UNIT_IMAGES)) {
     if (ready[key]) continue;
     ready[key] = UNIT_PLACEHOLDER;
-    const img = new Image();
-    img.decoding = 'async';
-    img.onload = () => { ready[key] = img.src; };
-    img.src = `${DIR}${file}.jpg`;
+    const url = `${DIR}${file}.jpg`;
+    if (!byFile.has(url)) byFile.set(url, decodeImage(url));
+    jobs.push(byFile.get(url).then((ok) => { if (ok) ready[key] = url; }));
   }
+  return Promise.all(jobs);
 }
+
+// Étape 594 : les images préchargées sont aussi DÉCODÉES (img.decode()) — et gardées en mémoire : leur premier affichage est
+// immédiat, sans clignotement ni décodage en pleine partie.
+const kept = new Map();
+/** Télécharge et décode une image ; la promesse rend true si elle existe, false sinon (jamais d'erreur). */
+export function decodeImage(url) {
+  if (kept.has(url)) return kept.get(url).p;
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = url;
+  const p = (img.decode ? img.decode() : new Promise((res, rej) => { img.onload = res; img.onerror = rej; })).then(() => true, () => false);
+  kept.set(url, { img, p });
+  return p;
+}
+/** Précharge et décode une liste d'images (fonds de l'interface…) ; la promesse se résout quand toutes sont prêtes. */
+export const preloadImages = (urls) => Promise.all(urls.map(decodeImage));
 
 /** L'URL de l'image d'une sorte d'élément (ou le placeholder). */
 export const unitImageOf = (key) => ready[key] ?? UNIT_PLACEHOLDER;

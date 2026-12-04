@@ -6,7 +6,9 @@
 //     explosions : créés une fois, hors de la vue (leurs géométries partagées restent en cache, réutilisées telles quelles ensuite) ;
 //  3. les shaders : compilés par la carte graphique avant le départ (en parallèle quand le navigateur le permet), tout ce qui est
 //     dans la scène compris (même ce qui est encore caché) ;
-//  4. un premier rendu de tout, dans une petite image invisible : textures et géométries envoyées à la carte graphique.
+//  4. un premier rendu de tout, dans une petite image invisible : textures et géométries envoyées à la carte graphique (étape 594 :
+//     la carte d'ombre comprise — les shaders d'ombre portée).
+// Étape 594 : aussi les images de l'interface, décodées ; les éclairs d'électrocution et les objets de la nuit (game.js : warm()).
 // La progression (0 à 1) est donnée à l'écran de chargement au fil de ces étapes.
 import * as THREE from 'three';
 import { createCommandCenters } from './command-center.js';
@@ -38,10 +40,15 @@ mgr.itemEnd = (url) => { pending.delete(url); itemEnd(url); };
 const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Attend la fin des téléchargements de textures (au plus `maxMs` : une image manquante ne bloque pas le départ). */
-async function texturesReady(onProgress, maxMs = 20000) {
+/**
+ * Attend la fin des téléchargements de textures (au plus `maxMs` : une image manquante ne bloque pas le départ) ; étape 594 : et
+ * celle des images de l'interface (miniatures, portraits, fonds), téléchargées ET décodées (`images` : une promesse).
+ */
+async function texturesReady(onProgress, maxMs = 20000, images = null) {
   const t0 = performance.now(), total = Math.max(1, pending.size);
-  while (pending.size && performance.now() - t0 < maxMs) {
+  let imagesDone = !images;
+  images?.finally(() => { imagesDone = true; });
+  while ((pending.size || !imagesDone) && performance.now() - t0 < maxMs) {
     onProgress(1 - pending.size / Math.max(total, pending.size));
     await sleep(50);
   }
@@ -114,6 +121,10 @@ function buildWarmContent(root, { groundY, camera, effects }) {
     const bolt = new THREE.Mesh(new THREE.PlaneGeometry(1, 10), new THREE.MeshBasicMaterial({ color: '#b6ff5a', transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
     bolt.position.set(X + 160, groundY + 5, K);
     root.add(bolt);
+    // (étape 594 : les marqueurs de la pose du centre au départ — placement.js : le même matériau)
+    const mark = new THREE.Mesh(new THREE.CircleGeometry(2, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#c84040', transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }));
+    mark.position.set(X + 180, groundY + 0.1, K);
+    root.add(mark);
   } catch (e) { console.warn('prewarm : effets en partie', e); }
   // Mines explosives
   const mines = createMines({ scene: root, groundY });
@@ -131,7 +142,7 @@ function buildWarmContent(root, { groundY, camera, effects }) {
  * Prépare tout avant le départ. `scene` : la vraie scène (les lumières et réglages qui comptent pour les shaders sont les siens) ;
  * `onProgress(p)` : de 0 à 1.
  */
-export async function prewarmScene({ renderer, scene, camera, groundY = 0, effects = null, onProgress = () => {} }) {
+export async function prewarmScene({ renderer, scene, camera, groundY = 0, effects = null, images = null, onProgress = () => {} }) {
   const t0 = performance.now();
   const root = new THREE.Group();
   root.name = 'prewarm';
@@ -144,7 +155,7 @@ export async function prewarmScene({ renderer, scene, camera, groundY = 0, effec
   await frame();
   // 1. les textures
   let t1 = performance.now();
-  await texturesReady((p) => onProgress(0.15 + 0.35 * p));
+  await texturesReady((p) => onProgress(0.15 + 0.35 * p), 20000, images);
   tm.textures = Math.round(performance.now() - t1); t1 = performance.now();
   // 3. les shaders — tout ce qui est dans la scène, même caché (rendu visible le temps de la compilation)
   const hidden = [], culled = [];
@@ -161,12 +172,26 @@ export async function prewarmScene({ renderer, scene, camera, groundY = 0, effec
   await frame();
   // 4. un rendu de tout (sans découpe à la vue) dans une petite image : textures et géométries envoyées à la carte graphique
   const rt = new THREE.WebGLRenderTarget(64, 64);
+  // (étape 594 : avec les OMBRES PORTÉES — les shaders « profondeur » des bâtiments et unités qui projettent une ombre ne sont
+  // pas compilés par compileAsync : on calcule la carte d'ombre une fois, avec tout, pendant ce rendu ; même règle que
+  // sun-shadows.js pour savoir ce qui projette une ombre)
+  const castable = (m) => !!m && !m.transparent && (m.isMeshLambertMaterial || m.isMeshStandardMaterial || m.isMeshPhongMaterial);
+  const casters = [];
+  if (renderer.shadowMap.enabled) {
+    root.traverse((o) => {
+      if (!(o.isMesh || o.isInstancedMesh) || o.castShadow) return;
+      if ((Array.isArray(o.material) ? o.material : [o.material]).every(castable)) { o.castShadow = true; casters.push(o); }
+    });
+    renderer.shadowMap.needsUpdate = true;
+  }
   try {
     renderer.setRenderTarget(rt);
     renderer.render(scene, camera);
   } catch (e) { console.warn('prewarm : rendu', e); }
   finally { renderer.setRenderTarget(null); rt.dispose(); }
   tm.render = Math.round(performance.now() - t1);
+  for (const o of casters) o.castShadow = false;
+  if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true; // (la vraie carte d'ombre, sans le préchauffage)
   for (const o of hidden) o.visible = false;
   for (const o of culled) o.frustumCulled = true;
   // Le contenu de préchauffage disparaît ; ses géométries partagées et ses programmes restent en cache (rien n'est libéré :

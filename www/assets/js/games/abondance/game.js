@@ -30,7 +30,7 @@ import { createConstructionSites } from './construction.js';
 import { createUpgradesPanel } from './upgrades-panel.js';
 import { createOnboarding } from './onboarding.js';
 import { armyRank, damageOf, fmtDamage } from './army-stats.js'; // (étape 201 : le panneau « Armée » est supprimé : ses statistiques vont dans « Unité / bâtiment »)
-import { preloadUnitImages } from './unit-images.js';
+import { preloadUnitImages, preloadImages } from './unit-images.js';
 import { createProductionPanel } from './production-panel.js';
 import { SVG as RES_SVG, ROWS as RES_ROWS } from './resource-bar.js';
 import { MENU_ICONS } from './menu-icons.js';
@@ -296,7 +296,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   const infoPanel = createInfoPanel({ parent: bottomLeft });
   infoPanel.element.hidden = true; // (comme les autres : visible au départ de la partie)
   const armySelPanel = createArmySelectPanel({ parent: bottomLeft }); // (étape 581 : « Armée » — les armées sélectionnées, à droite de « Unité / bâtiment »)
-  preloadUnitImages(); // (étape 201 : les images fixes des unités et bâtiments, pendant l'écran de chargement)
+  const imagesReady = Promise.all([preloadUnitImages(), preloadImages(['/assets/img/abondance/fond-barre.jpg'])]); // (étape 594 : décodées ; le fond de la barre du bas) (étape 201 : les images fixes des unités et bâtiments, pendant l'écran de chargement)
   preloadMusic(Object.values(PHASE_MUSIC).flat()); // (étape 495 : les musiques des trois phases — prêtes dès le premier changement de phase)
   preloadPortraits(PLAYABLE_TEAMS, { large: true }); // (étape 494 : les portraits des Dieux-rois — le panneau des joueurs, les descriptions)
   // Étape 195 : TOUTES les notifications sonnent (bandeau du haut, « c'est prêt », attaque, bombe) ; plusieurs à la fois = un seul son
@@ -3808,7 +3808,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   return {
     /** Étape 354 : pendant l'écran de chargement — textures, assets de tous les niveaux, shaders, premier rendu ; `onProgress(p)`, p de 0 à 1. */
     async prewarm(onProgress) {
-      const r = await prewarmScene({ renderer, scene, camera, groundY: GROUND_Y, effects, onProgress });
+      try { aura.warm(); electro.warm(); relics.warm(); } catch (e) { console.warn('prewarm : warm()', e); } // (étape 594)
+      const r = await prewarmScene({ renderer, scene, camera, groundY: GROUND_Y, effects, images: imagesReady, onProgress });
       onClientLog?.('prewarm', `${r.ms} ms (assets ${r.build}, textures ${r.textures}, shaders ${r.compile}, rendu ${r.render})`);
       return r;
     },

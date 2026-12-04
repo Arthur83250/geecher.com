@@ -107,6 +107,23 @@ export function createRelics({ scene, groundY = 0 }) {
 
   return {
     group,
+    /**
+     * Étape 594 : préchargement — les formes et matériaux de CHAQUE sorte d'objet de la nuit, fabriqués dès le chargement, dans un
+     * groupe caché (compilé avec le reste) : la première Obscurité ne les fabrique plus en pleine partie.
+     */
+    warm() {
+      const hidden = new THREE.Group();
+      hidden.visible = false;
+      hidden.position.set(4000, groundY, 4600);
+      for (const type of Object.keys(TONES)) {
+        const g = geoOf(type), m = matOf(type);
+        for (const k of ['body', 'dark', 'glow']) { const mesh = new THREE.Mesh(g[k], m[k]); mesh.userData.noPick = true; hidden.add(mesh); }
+      }
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.userData.noPick = true;
+      hidden.add(ring);
+      scene.add(hidden);
+    },
     /** Les objets de la nuit : [{ id, type, x, z, hp, maxHp, ry }]. Ceux qui ne sont plus dans la liste s'effondrent. */
     set(list) {
       const seen = new Set();
