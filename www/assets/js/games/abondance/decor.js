@@ -11,7 +11,7 @@ import { TEMPLE } from './temple-model.js';
 import { guerrionArrays } from './guerrion-model.js';
 import { ruinsArrays } from './ruins-model.js';
 import { PATTERN_HEAD } from './command-center.js';
-import { fowPatch } from './fog-of-war.js';
+import { loadTexture, patchShader } from './shader-kit.js'; // (étape 598 : textures et shaders, outils communs)
 import { makeBlob } from './building-blobs.js'; // (étape 437 : ombres diffuses)
 
 /**
@@ -21,21 +21,18 @@ import { makeBlob } from './building-blobs.js'; // (étape 437 : ombres diffuses
 let archMats = null;
 function archMaterials() {
   if (archMats) return archMats;
-  const L = new THREE.TextureLoader(), url = (n) => new URL(`../../../img/abondance/${n}`, import.meta.url).href;
-  const tex = (n, srgb) => { const t = L.load(url(n)); t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; };
-  const ao = tex('arc-ao.jpg', false);
+  const ao = loadTexture('arc-ao.jpg');
   const withAo = (mat, key) => {
-    mat.onBeforeCompile = (sh) => {
-      sh.uniforms.bakedAo = { value: ao };
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aoUv;\nvarying vec2 vAoUv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAoUv = aoUv;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D bakedAo;\nvarying vec2 vAoUv;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= texture2D(bakedAo, vAoUv).r;');
-      fowPatch(sh); // (le brouillard de guerre : ce onBeforeCompile remplace celui de tous les matériaux)
-    };
+    mat.onBeforeCompile = (sh) => patchShader(sh, {
+      uniforms: { bakedAo: ao },
+      vertexHead: 'attribute vec2 aoUv;\nvarying vec2 vAoUv;', vertexMain: 'vAoUv = aoUv;',
+      fragmentHead: 'uniform sampler2D bakedAo;\nvarying vec2 vAoUv;', color: 'diffuseColor.rgb *= texture2D(bakedAo, vAoUv).r;',
+    });
     mat.customProgramCacheKey = () => `arch-${key}`;
     return mat;
   };
   archMats = [
-    withAo(new THREE.MeshLambertMaterial({ map: tex('arc-ornements.jpg', true), normalMap: tex('arc-ornements-normal.jpg', false) }), 'ornament'),
+    withAo(new THREE.MeshLambertMaterial({ map: loadTexture('arc-ornements.jpg', { srgb: true }), normalMap: loadTexture('arc-ornements-normal.jpg') }), 'ornament'),
     withAo(new THREE.MeshLambertMaterial({ color: '#a7a8a8' }), 'castle'),
   ];
   return archMats;
@@ -49,14 +46,13 @@ const GUERRION_YAW = (20 * Math.PI) / 180;
 const mossMats = {};
 function mossMaterial(key, aoFile) {
   if (mossMats[key]) return mossMats[key];
-  const ao = new THREE.TextureLoader().load(new URL(`../../../img/abondance/${aoFile}`, import.meta.url).href);
-  ao.flipY = false; ao.colorSpace = THREE.NoColorSpace;
+  const ao = loadTexture(aoFile);
   const mat = new THREE.MeshLambertMaterial({ color: '#b9bab6' });
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.bakedAo = { value: ao };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aoUv;\nattribute vec3 localP;\nattribute vec3 localN;\nvarying vec2 vAoUv;\nvarying vec3 vLP;\nvarying vec3 vLN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAoUv = aoUv;\nvLP = localP;\nvLN = localN;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+  mat.onBeforeCompile = (sh) => patchShader(sh, {
+    uniforms: { bakedAo: ao },
+    vertexHead: 'attribute vec2 aoUv;\nattribute vec3 localP;\nattribute vec3 localN;\nvarying vec2 vAoUv;\nvarying vec3 vLP;\nvarying vec3 vLN;',
+    vertexMain: 'vAoUv = aoUv;\nvLP = localP;\nvLN = localN;',
+    fragmentHead: `
 uniform sampler2D bakedAo;
 varying vec2 vAoUv;
 varying vec3 vLP;
@@ -67,8 +63,8 @@ float gNoise(vec3 p) {
   return mix(mix(mix(gHash(i), gHash(i + vec3(1, 0, 0)), f.x), mix(gHash(i + vec3(0, 1, 0)), gHash(i + vec3(1, 1, 0)), f.x), f.y),
              mix(mix(gHash(i + vec3(0, 0, 1)), gHash(i + vec3(1, 0, 1)), f.x), mix(gHash(i + vec3(0, 1, 1)), gHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
-float gFbm(vec3 p) { return gNoise(p) * 0.55 + gNoise(p * 2.1) * 0.3 + gNoise(p * 4.3) * 0.15; }`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
+float gFbm(vec3 p) { return gNoise(p) * 0.55 + gNoise(p * 2.1) * 0.3 + gNoise(p * 4.3) * 0.15; }`,
+    color: `
 vec3 n = normalize(vLN);
 float v = gFbm(vLP * 0.9);
 vec3 stone = vec3(0.86 + 0.22 * v) * (0.94 + 0.08 * gNoise(vLP * 7.0));
@@ -78,9 +74,8 @@ float patches = smoothstep(0.52, 0.66, gFbm(vLP * 0.45 + 3.7));
 float foot = smoothstep(1.4, 0.2, vLP.y) * smoothstep(0.45, 0.6, gFbm(vLP * 0.8 + 9.1));
 float moss = clamp(max(up * patches, foot), 0.0, 1.0) * 0.9;
 vec3 mossCol = mix(vec3(0.24, 0.36, 0.14), vec3(0.36, 0.48, 0.2), gNoise(vLP * 5.0));
-diffuseColor.rgb = mix(diffuseColor.rgb * stone, mossCol, moss) * texture2D(bakedAo, vAoUv).r;`);
-    fowPatch(sh);
-  };
+diffuseColor.rgb = mix(diffuseColor.rgb * stone, mossCol, moss) * texture2D(bakedAo, vAoUv).r;`,
+  });
   mat.customProgramCacheKey = () => `moss-${key}`;
   return (mossMats[key] = mat);
 }
@@ -104,17 +99,15 @@ const ruinsMesh = (x, z, deg) => mossMesh(ruinsData ??= ruinsArrays(), 'ruines',
 let templeMat = null;
 function templeMesh(x, z, yaw) {
   if (!templeMat) {
-    const ao = new THREE.TextureLoader().load(new URL('../../../img/abondance/temple-ao.jpg', import.meta.url).href);
-    ao.flipY = false; ao.colorSpace = THREE.NoColorSpace;
+    const ao = loadTexture('temple-ao.jpg');
     templeMat = new THREE.MeshLambertMaterial({ color: '#c8cacc' });
-    templeMat.onBeforeCompile = (sh) => {
-      sh.uniforms.bakedAo = { value: ao };
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aoUv;\nvarying vec2 vAoUv;\nattribute vec3 localP;\nvarying vec3 vLocalP;\nvarying vec3 vLocalN;\nattribute vec3 localN;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAoUv = aoUv;\nvLocalP = localP;\nvLocalN = localN;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${PATTERN_HEAD}\nuniform sampler2D bakedAo;\nvarying vec2 vAoUv;`)
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= brickTone(vLocalP, normalize(vLocalN)) * texture2D(bakedAo, vAoUv).r;');
-      fowPatch(sh);
-    };
+    templeMat.onBeforeCompile = (sh) => patchShader(sh, {
+      uniforms: { bakedAo: ao },
+      vertexHead: 'attribute vec2 aoUv;\nvarying vec2 vAoUv;\nattribute vec3 localP;\nvarying vec3 vLocalP;\nvarying vec3 vLocalN;\nattribute vec3 localN;',
+      vertexMain: 'vAoUv = aoUv;\nvLocalP = localP;\nvLocalN = localN;',
+      fragmentHead: `${PATTERN_HEAD}\nuniform sampler2D bakedAo;\nvarying vec2 vAoUv;`,
+      color: 'diffuseColor.rgb *= brickTone(vLocalP, normalize(vLocalN)) * texture2D(bakedAo, vAoUv).r;',
+    });
     templeMat.customProgramCacheKey = () => 'temple';
   }
   const parts = [TEMPLE.castle, TEMPLE.roof];

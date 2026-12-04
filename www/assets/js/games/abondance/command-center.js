@@ -18,7 +18,8 @@ import { setHighlighted } from './highlight.js';
 import { disposeCannons, makeRadar, disposeRadar } from './cannon.js';
 import { centerFootprint, BUILDING_YAW } from './zones.js'; // (étape 370 : plus de place pavée — la zone réservée, CENTER_RESERVE, reste sans visuel)
 import { makeBlob } from './building-blobs.js';
-import { fowPatch, FOW, FOW_PARS, fowGlsl } from './fog-of-war.js';
+import { FOW, FOW_PARS, fowGlsl } from './fog-of-war.js';
+import { loadTexture, patchShader, bakedAoPick, samplers } from './shader-kit.js'; // (étape 598 : textures et shaders, outils communs)
 import { glowMaterial } from './player-glow.js';
 import { CENTER_L1, CENTER_L1_HEIGHT, CENTER_L2, CENTER_L2_HEIGHT, CENTER_L3, CENTER_L3_HEIGHT, CENTER_L3_GEARS, CENTER_L4, CENTER_L4_HEIGHT, CENTER_L4_GEARS, CENTER_L5, CENTER_L5_HEIGHT, CENTER_L5_GEARS } from './center-models.js';
 
@@ -565,29 +566,21 @@ vec3 slateTone(vec3 p, vec3 n) {
  * une texture (cdc-00-ao.jpg). Les géométries du niveau 1 portent l'attribut aoUv (u, v, 1) ; les autres niveaux ne l'ont pas
  * (il vaut alors 0 : pas d'ombre cuite). Chargée une seule fois, à la première demande.
  */
-const aoTex = {};
-const aoTexture = (file = 'cdc-00-ao.jpg') => {
-  if (!aoTex[file]) { const t = new THREE.TextureLoader().load(`/assets/img/abondance/${file}`); t.flipY = false; t.colorSpace = THREE.NoColorSpace; aoTex[file] = t; }
-  return aoTex[file];
-};
+// Les ombres cuites, dans l'ordre de aoUv.z (1 à 5) : niveau 1, 2 (étape 326), 3 (étape 353), 4 (étape 357), 5 (étape 368)
+const AO_FILES = ['cdc-00-ao.jpg', 'cdc-01-ao.jpg', 'cdc-02-ao.jpg', 'cdc-03-ao.jpg', 'cdc-04-ao.jpg'];
+const AO_NAMES = ['ccAo', 'ccAo2', 'ccAo3', 'ccAo4', 'ccAo5'];
+const aoUniforms = () => Object.fromEntries(AO_NAMES.map((n, i) => [n, loadTexture(AO_FILES[i])]));
 const AO_STRENGTH = 0.5; // (étape 295 : moitié moins visible)
 function patterned(mat, kind) {
   const tone = ({ brick: 'brickTone', slate: 'slateTone', door: 'woodTone', tile: 'tileTone' })[kind]; // (étape 357 : les tuiles, comme le toit de la scierie)
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.ccAo = { value: aoTexture() };
-    sh.uniforms.ccAo2 = { value: aoTexture('cdc-01-ao.jpg') }; // (étape 326 : les ombres cuites du niveau 2 — aoUv.z = 2)
-    sh.uniforms.ccAo3 = { value: aoTexture('cdc-02-ao.jpg') }; // (étape 353 : celles du niveau 3 — aoUv.z = 3)
-    sh.uniforms.ccAo5 = { value: aoTexture('cdc-04-ao.jpg') }; // (étape 368 : celles du niveau 5 — aoUv.z = 5)
-    sh.uniforms.ccAo4 = { value: aoTexture('cdc-03-ao.jpg') }; // (étape 357 : celles du niveau 4 — aoUv.z = 4)
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLocalP;\nvarying vec3 vLocalN;\nattribute vec3 aoUv;\nvarying vec3 vAoUv;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocalP = position;\nvLocalN = normal;\nvAoUv = aoUv;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${PATTERN_HEAD}\nuniform sampler2D ccAo;\nuniform sampler2D ccAo2;\nuniform sampler2D ccAo3;\nuniform sampler2D ccAo4;\nuniform sampler2D ccAo5;\nvarying vec3 vAoUv;`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${kind === 'steel' ? `\ntotalEmissiveRadiance += steelEnv(normal, vViewPosition) * ${STEEL_ENV.toFixed(2)};` : ''}`) // (étape 358 : le reflet de l'acier)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${tone ? `diffuseColor.rgb *= ${tone}(vLocalP, normalize(vLocalN));\n` : ''}${kind === 'steel' ? `diffuseColor.rgb *= ${STEEL_DIFFUSE.toFixed(2)};\n` : ''}float ccAoV = vAoUv.z > 4.5 ? texture2D(ccAo5, vAoUv.xy).r : vAoUv.z > 3.5 ? texture2D(ccAo4, vAoUv.xy).r : vAoUv.z > 2.5 ? texture2D(ccAo3, vAoUv.xy).r : vAoUv.z > 1.5 ? texture2D(ccAo2, vAoUv.xy).r : texture2D(ccAo, vAoUv.xy).r;\ndiffuseColor.rgb *= mix(1.0, ccAoV, min(vAoUv.z, 1.0) * ${AO_STRENGTH.toFixed(2)});`);
-    fowPatch(sh); // (étape 295 : le brouillard de guerre, que ce onBeforeCompile propre remplaçait)
-  };
+  mat.onBeforeCompile = (sh) => patchShader(sh, { // (étape 598 : shader-kit ; le brouillard de guerre compris — étape 295)
+    uniforms: aoUniforms(),
+    vertexHead: 'varying vec3 vLocalP;\nvarying vec3 vLocalN;\nattribute vec3 aoUv;\nvarying vec3 vAoUv;',
+    vertexMain: 'vLocalP = position;\nvLocalN = normal;\nvAoUv = aoUv;',
+    fragmentHead: `${PATTERN_HEAD}\n${samplers(AO_NAMES)}\nvarying vec3 vAoUv;`,
+    emissive: kind === 'steel' ? `totalEmissiveRadiance += steelEnv(normal, vViewPosition) * ${STEEL_ENV.toFixed(2)};` : '', // (étape 358 : le reflet de l'acier)
+    color: `${tone ? `diffuseColor.rgb *= ${tone}(vLocalP, normalize(vLocalN));\n` : ''}${kind === 'steel' ? `diffuseColor.rgb *= ${STEEL_DIFFUSE.toFixed(2)};\n` : ''}${bakedAoPick(AO_NAMES, 'ccAoV')}\ndiffuseColor.rgb *= mix(1.0, ccAoV, min(vAoUv.z, 1.0) * ${AO_STRENGTH.toFixed(2)});`,
+  });
   mat.customProgramCacheKey = () => `cc-${kind}-368`;
   return mat;
 }
@@ -605,7 +598,7 @@ export function createCommandCenters({ scene, groundY = 0 }) {
   scene.add(group);
   const items = new Map(); // id -> { node, materials, age, level, spin }
   let clock = 0;
-  aoTexture(); aoTexture('cdc-01-ao.jpg'); aoTexture('cdc-02-ao.jpg'); aoTexture('cdc-03-ao.jpg'); aoTexture('cdc-04-ao.jpg'); // (étape 368 : le niveau 5) (étape 357 : le niveau 4 ; étape 326 ; étape 353 : le niveau 3 : chargées dès la création, pas au premier rendu — sinon le premier rendu est noir)
+  aoUniforms(); // (les ombres cuites des 5 niveaux : chargées dès la création, pas au premier rendu — sinon le premier rendu est noir)
 
   /** Les objets d'un niveau : un par ton, puis les pièces tournantes (dans un groupe à part). */
   function build(it, level) {

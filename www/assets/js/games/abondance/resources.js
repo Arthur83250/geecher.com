@@ -13,7 +13,8 @@ import { FOREST } from './forest-model.js'; // (étape 298 : la node forêt, d'a
 import { COAL } from './coal-model.js'; // (étape 330 : la node charbon, d'après charbon.glb)
 import { MINE, MINE_PIVOT, MINE_CHIMNEYS } from './mine-model.js';
 import { PUMP, PUMP_PIVOT, PUMP_ANGLE, PUMP_ROD_LIFT, PUMP_HEIGHT } from './pump-model.js'; // (étape 347 : l'exploitation de pétrole, d'après exploitation-petrole.glb) // (étape 331 : l'exploitation de charbon, d'après exploitation-charbon.glb)
-import { fowPatch, FOW, FOW_PARS, fowGlsl } from './fog-of-war.js';
+import { FOW, FOW_PARS, fowGlsl } from './fog-of-war.js';
+import { loadTexture, patchShader } from './shader-kit.js'; // (étape 598 : textures et shaders, outils communs)
 import { URANIUM, URANIUM_HEIGHT } from './uranium-model.js'; // (étape 356 : la node uranium, d'après uranium.glb)
 import { NUCLEAR, NUCLEAR_HEIGHT, NUCLEAR_WATER } from './nuclear-model.js'; // (étape 356 : la centrale, d'après exploitation-uranium.glb)
 import { EXPLOIT_ARMOR } from './armor-models.js';
@@ -50,9 +51,8 @@ function sawmillGeometry(part, M = SAWMILL) { // (étape 331 : aussi la mine de 
  * Étape 355 : Phong, sans reflet sauf sur les métaux — 5 : l'acier (reflet froid), 6 : le bronze (le reflet du bronze du centre
  * de commandement, #ffcf8a, brillance 60). Étape 356 : 7 — l'uranium, légèrement lumineux (URANIUM_GLOW).
  */
-function sawmillMaterial(url) {
-  const tex = new THREE.TextureLoader().load(url);
-  tex.flipY = false; tex.colorSpace = THREE.NoColorSpace;
+function sawmillMaterial(file) { // (étape 598 : le nom du fichier des ombres cuites, dans /assets/img/abondance/)
+  const tex = loadTexture(file);
   const mat = metalPhong();
   mat.onBeforeCompile = (sh) => sawmillMaterial.onBefore(sh, tex);
   mat.customProgramCacheKey = () => 'sawmill';
@@ -72,8 +72,7 @@ const ORN = { big: { x: -0.326, z: 1.055, rep: 6, h: 1.4 }, small: { x: 1.769, z
 let ornTex = null;
 const ornTexture = () => {
   if (!ornTex) {
-    ornTex = new THREE.TextureLoader().load(new URL('../../../img/abondance/centrale-ornements.jpg', import.meta.url).href);
-    ornTex.wrapS = ornTex.wrapT = THREE.RepeatWrapping; ornTex.flipY = false; ornTex.colorSpace = THREE.NoColorSpace; ornTex.anisotropy = 4;
+    ornTex = loadTexture('centrale-ornements.jpg', { repeat: true, anisotropy: 4 });
   }
   return ornTex;
 };
@@ -94,26 +93,20 @@ vec3 ornTone(vec3 p) {
 /** (étape 347 : le corps du shader de la scierie, réutilisé par le chevalet de pompage) */
 sawmillMaterial.onBefore = (sh, tex) => {
   {
-    sh.uniforms.bakedAo = { value: tex };
-    sh.uniforms.ornTex = { value: ornTexture() }; // (étape 367 : les ornements des cheminées de la centrale)
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float kind;\nattribute vec3 aoUv;\nvarying float vKind;\nvarying vec3 vAoUv;\nvarying vec3 vLocalP;\nvarying vec3 vLocalN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKind = kind;\nvAoUv = aoUv;\nvLocalP = position;\nvLocalN = normal;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${PATTERN_HEAD}\n${ORN_GLSL}\nuniform sampler2D bakedAo;\nvarying float vKind;\nvarying vec3 vAoUv;`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-vec3 nn = normalize(vLocalN);
+    patchShader(sh, { // (étape 598 : shader-kit)
+      uniforms: { bakedAo: tex, ornTex: ornTexture() }, // (étape 367 : les ornements des cheminées de la centrale)
+      vertexHead: 'attribute float kind;\nattribute vec3 aoUv;\nvarying float vKind;\nvarying vec3 vAoUv;\nvarying vec3 vLocalP;\nvarying vec3 vLocalN;',
+      vertexMain: 'vKind = kind;\nvAoUv = aoUv;\nvLocalP = position;\nvLocalN = normal;',
+      fragmentHead: `${PATTERN_HEAD}\n${ORN_GLSL}\nuniform sampler2D bakedAo;\nvarying float vKind;\nvarying vec3 vAoUv;`,
+      color: `vec3 nn = normalize(vLocalN);
 vec3 tone = vKind < 0.5 ? vec3(1.0) : vKind < 1.5 ? brickTone(vLocalP, nn) : vKind < 2.5 ? tileTone(vLocalP, nn) : vKind < 3.5 ? woodTone(vLocalP, nn) : vKind > 8.5 ? ornTone(vLocalP) : vKind > 7.5 ? brickTone(vLocalP * 2.2, nn) : vec3(1.0); // (étape 366 : 8 — la pierre en petites briques, la centrale ; étape 367 : 9 — les ornements des cheminées)
-diffuseColor.rgb *= tone * mix(1.0, texture2D(bakedAo, vAoUv.xy).r, vAoUv.z);`)
-      .replace('#include <lights_phong_fragment>', `#include <lights_phong_fragment>
-if (vKind > 5.5 && vKind < 6.5) { material.specularColor = vec3(1.0, 0.624, 0.254); material.specularShininess = 60.0; } // bronze (#ffcf8a)
-else if (vKind > 4.5) { material.specularColor = vec3(${STEEL_SPEC.toFixed(2)}, ${STEEL_SPEC.toFixed(2)}, ${(STEEL_SPEC * 1.08).toFixed(2)}); material.specularShininess = ${STEEL_SHINE.toFixed(1)}; } // acier (étape 358 : plus marqué)`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-if (vKind > 6.5 && vKind < 7.5) totalEmissiveRadiance += diffuseColor.rgb * ${URANIUM_GLOW.toFixed(2)}; // (étape 356 : l'uranium, vert et légèrement lumineux)
-else if (vKind > 4.5 && vKind < 5.5) totalEmissiveRadiance += steelEnv(normal, vViewPosition) * ${STEEL_ENV.toFixed(2)}; // (étape 358 : le reflet de l'acier)`)
-      .replace('diffuseColor.rgb *= tone * mix(1.0, texture2D(bakedAo, vAoUv.xy).r, vAoUv.z);', `diffuseColor.rgb *= tone * mix(1.0, texture2D(bakedAo, vAoUv.xy).r, vAoUv.z);
-if (vKind > 4.5 && vKind < 5.5) diffuseColor.rgb *= ${STEEL_DIFFUSE.toFixed(2)}; // (étape 358 : l'acier, assombri sous son reflet)`);
-    fowPatch(sh);
+diffuseColor.rgb *= tone * mix(1.0, texture2D(bakedAo, vAoUv.xy).r, vAoUv.z);
+if (vKind > 4.5 && vKind < 5.5) diffuseColor.rgb *= ${STEEL_DIFFUSE.toFixed(2)}; // (étape 358 : l'acier, assombri sous son reflet)`,
+      phong: `if (vKind > 5.5 && vKind < 6.5) { material.specularColor = vec3(1.0, 0.624, 0.254); material.specularShininess = 60.0; } // bronze (#ffcf8a)
+else if (vKind > 4.5) { material.specularColor = vec3(${STEEL_SPEC.toFixed(2)}, ${STEEL_SPEC.toFixed(2)}, ${(STEEL_SPEC * 1.08).toFixed(2)}); material.specularShininess = ${STEEL_SHINE.toFixed(1)}; } // acier (étape 358 : plus marqué)`,
+      emissive: `if (vKind > 6.5 && vKind < 7.5) totalEmissiveRadiance += diffuseColor.rgb * ${URANIUM_GLOW.toFixed(2)}; // (étape 356 : l'uranium, vert et légèrement lumineux)
+else if (vKind > 4.5 && vKind < 5.5) totalEmissiveRadiance += steelEnv(normal, vViewPosition) * ${STEEL_ENV.toFixed(2)}; // (étape 358 : le reflet de l'acier)`,
+    });
   }
 };
 
@@ -131,18 +124,18 @@ function forestGeometry(M = FOREST) { // (étape 330 : aussi la node charbon —
 }
 /** Étape 356 : intensité de la lueur de l'uranium (part de sa couleur ajoutée en émissif). */
 const URANIUM_GLOW = 0.55;
-function bakedMaterial(url, glow = false) { // (étape 356 : glow — l'attribut `glow` par sommet rend ces sommets légèrement lumineux)
-  const tex = new THREE.TextureLoader().load(url);
-  tex.flipY = false; tex.colorSpace = THREE.NoColorSpace;
+function bakedMaterial(file, glow = false) { // (étape 356 : glow — l'attribut `glow` par sommet rend ces sommets légèrement lumineux ; étape 598 : le nom du fichier)
+  const tex = loadTexture(file);
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.bakedAo = { value: tex };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aoUv;\nvarying vec2 vAoUv;${glow ? '\nattribute float glow;\nvarying float vGlow;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvAoUv = aoUv;${glow ? '\nvGlow = glow;' : ''}`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D bakedAo;\nvarying vec2 vAoUv;${glow ? '\nvarying float vGlow;' : ''}`).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= texture2D(bakedAo, vAoUv).r;');
-    if (glow) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGlow * ${URANIUM_GLOW.toFixed(2)};`);
-    fowPatch(sh); // (le brouillard de guerre : ce onBeforeCompile remplace celui de tous les matériaux)
-  };
-  mat.customProgramCacheKey = () => `baked-${url}${glow ? '-glow' : ''}`;
+  mat.onBeforeCompile = (sh) => patchShader(sh, {
+    uniforms: { bakedAo: tex },
+    vertexHead: `attribute vec2 aoUv;\nvarying vec2 vAoUv;${glow ? '\nattribute float glow;\nvarying float vGlow;' : ''}`,
+    vertexMain: `vAoUv = aoUv;${glow ? '\nvGlow = glow;' : ''}`,
+    fragmentHead: `uniform sampler2D bakedAo;\nvarying vec2 vAoUv;${glow ? '\nvarying float vGlow;' : ''}`,
+    color: 'diffuseColor.rgb *= texture2D(bakedAo, vAoUv).r;',
+    emissive: glow ? `totalEmissiveRadiance += diffuseColor.rgb * vGlow * ${URANIUM_GLOW.toFixed(2)};` : '',
+  });
+  mat.customProgramCacheKey = () => `baked-${file}${glow ? '-glow' : ''}`;
   mat.userData.tex = tex;
   return mat;
 }
@@ -842,32 +835,29 @@ export function createResources({ scene, groundY = 0 }) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   // Étape 303 : les touches à la couleur du joueur (couleur par instance) brillent un peu de leur couleur — lisibles la nuit
   const accentMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
-  accentMaterial.onBeforeCompile = (sh) => {
-    sh.uniforms.playerGlow = PLAYER_GLOW;
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float playerGlow;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * playerGlow;');
-    fowPatch(sh);
-  };
+  accentMaterial.onBeforeCompile = (sh) => patchShader(sh, { // (étape 598 : shader-kit)
+    uniforms: { playerGlow: PLAYER_GLOW }, fragmentHead: 'uniform float playerGlow;', emissive: 'totalEmissiveRadiance += vColor.rgb * playerGlow;',
+  });
   accentMaterial.customProgramCacheKey = () => 'res-accent-glow';
   // Étape 336 : la muraille des exploitations renforcées — la pierre grise du centre de commandement (motif de briques), sans couleur de joueur
   const wallMaterial = new THREE.MeshLambertMaterial({ color: '#c8cacc' });
-  wallMaterial.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLocalP;\nvarying vec3 vLocalN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocalP = position;\nvLocalN = normal;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${PATTERN_HEAD}`).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= brickTone(vLocalP, normalize(vLocalN));');
-    fowPatch(sh);
-  };
+  wallMaterial.onBeforeCompile = (sh) => patchShader(sh, { // (étape 598 : shader-kit)
+    vertexHead: 'varying vec3 vLocalP;\nvarying vec3 vLocalN;', vertexMain: 'vLocalP = position;\nvLocalN = normal;',
+    fragmentHead: PATTERN_HEAD, color: 'diffuseColor.rgb *= brickTone(vLocalP, normalize(vLocalN));',
+  });
   wallMaterial.customProgramCacheKey = () => 'res-wall-brick';
-  const sawMaterial = sawmillMaterial(new URL('../../../img/abondance/scierie-ao.jpg', import.meta.url).href); // (étape 305)
-  const mineMaterial = sawmillMaterial(new URL('../../../img/abondance/mine-charbon-ao.jpg', import.meta.url).href);
-  const pumpMaterial = sawmillMaterial(new URL('../../../img/abondance/petrole-ao.jpg', import.meta.url).href); // (étape 347)
+  const sawMaterial = sawmillMaterial('scierie-ao.jpg'); // (étape 305)
+  const mineMaterial = sawmillMaterial('mine-charbon-ao.jpg');
+  const pumpMaterial = sawmillMaterial('petrole-ao.jpg'); // (étape 347)
   const pumpMoveMaterial = pumpMovingMaterial(pumpMaterial.userData.tex); // (étape 331 : même matériau, ses ombres cuites)
-  const nuclearMaterial = sawmillMaterial(new URL('../../../img/abondance/centrale-ao.jpg', import.meta.url).href), poolWater = poolWaterMaterial(); // (étape 356 : la centrale importée, l'eau de son canal)
-  const crystalNodeMaterial = bakedMaterial(new URL('../../../img/abondance/cristal-ao.jpg', import.meta.url).href, true); // (étape 379 : la node cristal importée, ses cristaux lumineux)
-  const drillMaterial = sawmillMaterial(new URL('../../../img/abondance/foreuse-ao.jpg', import.meta.url).href); // (étape 379 : la foreuse importée)
+  const nuclearMaterial = sawmillMaterial('centrale-ao.jpg'), poolWater = poolWaterMaterial(); // (étape 356 : la centrale importée, l'eau de son canal)
+  const crystalNodeMaterial = bakedMaterial('cristal-ao.jpg', true); // (étape 379 : la node cristal importée, ses cristaux lumineux)
+  const drillMaterial = sawmillMaterial('foreuse-ao.jpg'); // (étape 379 : la foreuse importée)
   const drillGlow = crystalGlowMaterial(); // (étape 379 : sa lumière violette — à la place de l'objet « glow » de l'asset)
-  const uraniumMaterial = bakedMaterial(new URL('../../../img/abondance/uranium-ao.jpg', import.meta.url).href, true); // (étape 356 : la node uranium importée, l'uranium lumineux)
-  const forestMaterial = bakedMaterial(new URL('../../../img/abondance/foret-ao.jpg', import.meta.url).href); // (étape 298)
-  const coalMaterial = bakedMaterial(new URL('../../../img/abondance/charbon-ao.jpg', import.meta.url).href); // (étape 330)
-  const oilMaterial = bakedMaterial(new URL('../../../img/abondance/petrole-node-ao.jpg', import.meta.url).href), oilPuddle = oilPuddleMaterial(); // (étape 349)
+  const uraniumMaterial = bakedMaterial('uranium-ao.jpg', true); // (étape 356 : la node uranium importée, l'uranium lumineux)
+  const forestMaterial = bakedMaterial('foret-ao.jpg'); // (étape 298)
+  const coalMaterial = bakedMaterial('charbon-ao.jpg'); // (étape 330)
+  const oilMaterial = bakedMaterial('petrole-node-ao.jpg'), oilPuddle = oilPuddleMaterial(); // (étape 349)
   const litMaterial = new THREE.MeshBasicMaterial({ vertexColors: true }); // (étape 269 : cristaux et lueurs — ils brillent dans la nuit)
   const haloMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   const geometries = [];

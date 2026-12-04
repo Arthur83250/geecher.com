@@ -20,7 +20,7 @@ import { BARRACKS0, BARRACKS1, BARRACKS1_WHEELS, BARRACKS1_CHIMNEYS, BARRACKS2, 
 import { PATTERN_HEAD, STEEL_SPEC, STEEL_SHINE, STEEL_DIFFUSE, STEEL_ENV } from './command-center.js';
 import { TOWER_MODEL, TOWER_MODEL_HEIGHT, TOWER_MODEL_RADIUS } from './tower-model.js'; // (étape 358 : la tour d'influence, d'après tour-influence.glb)
 import { TOWER_ARMOR } from './armor-models.js'; // (étape 366 : le blindage de la tour, d'après blindage-tour-influence.glb)
-import { fowPatch } from './fog-of-war.js';
+import { loadTexture, patchShader, bakedAoPick, samplers } from './shader-kit.js'; // (étape 598 : textures et shaders, outils communs)
 
 /*
  * Étape 311 : la CASERNE par défaut (niveau 0) — l'asset importé caserne-00.glb (barracks-model.js) : tout le bâtiment en pierre
@@ -32,17 +32,11 @@ const MODEL_KEYS1 = ['castle', 'wood', 'target', 'banner', 'bronze', 'black']; /
 const MODEL_KEYS2 = ['castle', 'wood', 'target', 'banner', 'black']; // (étape 352 : la caserne de niveau 2)
 const MODEL_KEYS3 = ['castle', 'banner', 'black', 'steel', 'bronze']; // (étape 357 : la caserne de niveau 3 ; sa roue d'acier tourne à part)
 const MODEL_KEYS4 = ['castle', 'bronze', 'uranium', 'banner']; // (étape 371 : la caserne de niveau 4 ; sa roue et ses pattes à part — étape 523 : + banner, la couleur du joueur)
-const aoTex = {};
-const aoTextureOf = (file) => {
-  if (!aoTex[file]) { const t = new THREE.TextureLoader().load(new URL(`../../../img/abondance/${file}`, import.meta.url).href); t.flipY = false; t.colorSpace = THREE.NoColorSpace; aoTex[file] = t; }
-  return aoTex[file];
-};
-const aoTexture0 = () => aoTextureOf('caserne-ao.jpg');
-const aoTexture1 = () => aoTextureOf('caserne-01-ao.jpg'); // (étape 334)
-const aoTexture2 = () => aoTextureOf('caserne-02-ao.jpg'); // (étape 352)
-const aoTexture3 = () => aoTextureOf('caserne-03-ao.jpg'); // (étape 357)
-const aoTexture4 = () => aoTextureOf('tour-ao.jpg'); // (étape 358 : la tour d'influence — aoUv.z = 5)
-const aoTexture5 = () => aoTextureOf('caserne-04-ao.jpg'); // (étape 371 : la caserne de niveau 4 — aoUv.z = 6)
+// Les ombres cuites des casernes et de la tour, dans l'ordre de aoUv.z (1 à 6) : caserne niv. 0, 1 (étape 334), 2 (étape 352),
+// 3 (étape 357), la tour d'influence (étape 358 : 5), caserne niv. 4 (étape 371 : 6)
+const AO_FILES = ['caserne-ao.jpg', 'caserne-01-ao.jpg', 'caserne-02-ao.jpg', 'caserne-03-ao.jpg', 'tour-ao.jpg', 'caserne-04-ao.jpg'];
+const AO_NAMES = ['bakedAo', 'bakedAo1', 'bakedAo2', 'bakedAo3', 'bakedAo4', 'bakedAo5'];
+const aoUniforms = () => Object.fromEntries(AO_NAMES.map((n, i) => [n, loadTexture(AO_FILES[i])]));
 const TOWER_KEYS = ['castle', 'banner', 'pine', 'bronze']; // (étape 358)
 // (étape 315 : le socle de caserne-00 est décalé de 0,29 m vers l'avant dans l'asset — recentré sur la position, comme la sélection ;
 // étape 334 : caserne-01, plus profonde vers l'arrière, de 0,71 m)
@@ -66,19 +60,12 @@ function modelMaterial(kind, color, dark = false) {
     : kind === 'steel' ? new THREE.MeshPhongMaterial({ color, specular: dark ? '#9a86c8' : new THREE.Color().setRGB(STEEL_SPEC, STEEL_SPEC, STEEL_SPEC * 1.08), shininess: STEEL_SHINE }) // (étape 357 : l'acier brillant, comme aux exploitations ; étape 358 : le même partout)
       : new THREE.MeshLambertMaterial({ color });
   const tone = { castle: 'brickTone(vLocalP, normalize(vLocalN))', roof: 'brickTone(vLocalP, normalize(vLocalN))', wood: 'woodTone(vLocalP, normalize(vLocalN))', target: 'targetTone()' }[kind];
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.bakedAo = { value: aoTexture0() };
-    sh.uniforms.bakedAo1 = { value: aoTexture1() };
-    sh.uniforms.bakedAo2 = { value: aoTexture2() };
-    sh.uniforms.bakedAo3 = { value: aoTexture3() }; // (étape 357)
-    sh.uniforms.bakedAo4 = { value: aoTexture4() }; // (étape 358)
-    sh.uniforms.bakedAo5 = { value: aoTexture5() }; // (étape 371)
-    const tgt = kind === 'target';
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec3 aoUv;\nvarying vec3 vAoUv;\nvarying vec3 vLocalP;\nvarying vec3 vLocalN;${tgt ? '\nattribute vec4 tgt;\nattribute vec3 tAxis;\nvarying vec4 vTgt;\nvarying vec3 vAxis;' : ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvAoUv = aoUv;\nvLocalP = position;\nvLocalN = normal;${tgt ? '\nvTgt = tgt;\nvAxis = tAxis;' : ''}`);
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${PATTERN_HEAD}\nuniform sampler2D bakedAo;\nuniform sampler2D bakedAo1;\nuniform sampler2D bakedAo2;\nuniform sampler2D bakedAo3;\nuniform sampler2D bakedAo4;\nuniform sampler2D bakedAo5;\nvarying vec3 vAoUv;${tgt ? `
+  const tgt = kind === 'target', steel = kind === 'steel';
+  mat.onBeforeCompile = (sh) => patchShader(sh, { // (étape 598 : shader-kit)
+    uniforms: aoUniforms(),
+    vertexHead: `attribute vec3 aoUv;\nvarying vec3 vAoUv;\nvarying vec3 vLocalP;\nvarying vec3 vLocalN;${tgt ? '\nattribute vec4 tgt;\nattribute vec3 tAxis;\nvarying vec4 vTgt;\nvarying vec3 vAxis;' : ''}`,
+    vertexMain: `vAoUv = aoUv;\nvLocalP = position;\nvLocalN = normal;${tgt ? '\nvTgt = tgt;\nvAxis = tAxis;' : ''}`,
+    fragmentHead: `${PATTERN_HEAD}\n${samplers(AO_NAMES)}\nvarying vec3 vAoUv;${tgt ? `
 varying vec4 vTgt;
 varying vec3 vAxis;
 vec3 targetTone() { // une cible de tir à l'arc : anneaux or, rouge, bleu, noir, blanc (du centre au bord), un filet sombre entre deux
@@ -90,25 +77,17 @@ vec3 targetTone() { // une cible de tir à l'arc : anneaux or, rouge, bleu, noir
   float line = smoothstep(0.0, 0.06, f) * smoothstep(0.0, 0.06, 1.0 - f);
   if (abs(dot(normalize(vLocalN), a)) < 0.5) return vec3(0.78, 0.62, 0.36); // (la tranche : de la paille tressée)
   return c * mix(0.45, 1.0, line);
-}` : ''}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${tone ? `diffuseColor.rgb *= ${tone};\n` : ''}float bkAo = vAoUv.z > 5.5 ? texture2D(bakedAo5, vAoUv.xy).r : vAoUv.z > 4.5 ? texture2D(bakedAo4, vAoUv.xy).r : vAoUv.z > 3.5 ? texture2D(bakedAo3, vAoUv.xy).r : vAoUv.z > 2.5 ? texture2D(bakedAo2, vAoUv.xy).r : vAoUv.z > 1.5 ? texture2D(bakedAo1, vAoUv.xy).r : texture2D(bakedAo, vAoUv.xy).r;\ndiffuseColor.rgb *= mix(1.0, bkAo, min(vAoUv.z, 1.0));`);
-    fowPatch(sh);
-  };
-  if (kind === 'steel') { // (étape 358 : le reflet de l'acier, comme partout)
-    const base = mat.onBeforeCompile;
-    mat.onBeforeCompile = (sh) => {
-      base(sh);
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += steelEnv(normal, vViewPosition) * ${STEEL_ENV.toFixed(2)};`)
-        .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb *= ${STEEL_DIFFUSE.toFixed(2)};`);
-    };
-  }
+}` : ''}`,
+    // (étape 358 : l'acier — assombri, et le reflet de l'environnement, comme partout)
+    color: `${steel ? `diffuseColor.rgb *= ${STEEL_DIFFUSE.toFixed(2)};\n` : ''}${tone ? `diffuseColor.rgb *= ${tone};\n` : ''}${bakedAoPick(AO_NAMES)}\ndiffuseColor.rgb *= mix(1.0, bkAo, min(vAoUv.z, 1.0));`,
+    emissive: steel ? `totalEmissiveRadiance += steelEnv(normal, vViewPosition) * ${STEEL_ENV.toFixed(2)};` : '',
+  });
   mat.customProgramCacheKey = () => `barracks0-${kind}-371`;
   return mat;
 }
 /** Les matériaux de l'asset pour une caserne (classique ou obscure) ; la bannière : le matériau `body` (la couleur du joueur). */
 function modelMaterials(dark) {
-  aoTexture0(); aoTexture1(); aoTexture2(); aoTexture3(); aoTexture4(); aoTexture5(); // (chargées dès la première caserne, pas au premier rendu)
+  aoUniforms(); // (les ombres cuites, chargées dès la première caserne, pas au premier rendu)
   const uranium = modelMaterial('uranium', new THREE.Color().setRGB(0.1263, 0.8, 0.1275)); // (étape 371 : l'uranium, vert et légèrement lumineux)
   uranium.emissive.copy(uranium.color).multiplyScalar(0.55);
   return {

@@ -4,6 +4,7 @@
 // un plan par chemin, dessiné par un petit shader (les pointillés défilent doucement vers la destination).
 
 import * as THREE from 'three';
+import { loadTexture } from './shader-kit.js';
 import { noFog } from './fog-of-war.js';
 import { selRingGeometry, SEL_RING_SPIN } from './sel-ring.js'; // (étape 580)
 
@@ -56,7 +57,7 @@ function crossGeometry(r) {
 }
 
 // (étape 307 : textures en JPEG 512 × 512 au plus — le sceau est un masque en niveaux de gris : alphaMap, teinté par `color`)
-const loadTex = (name) => { const t = new THREE.TextureLoader().load(new URL(`../../../img/abondance/fx/${name}`, import.meta.url).href); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; return t; };
+const loadTex = (name) => loadTexture(`fx/${name}`, { flipY: true, anisotropy: 4 }); // (étape 598 : shader-kit)
 let moveTex = null, attackTex = null;
 
 export function createArmyOrders({ scene, groundY = 0 }) {
