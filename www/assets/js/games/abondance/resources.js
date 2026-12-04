@@ -881,6 +881,7 @@ export function createResources({ scene, groundY = 0 }) {
     uniforms: { uTime: { value: 0 }, uPpm: { value: 6 }, uC1: { value: new THREE.Color(...c1) }, uC2: { value: new THREE.Color(...c2) }, uR: { value: o.r ?? 3.0 }, uY0: { value: o.y0 ?? 0.7 }, uRise: { value: o.rise ?? 2.4 }, uSize: { value: o.size ?? 1.0 } },
     vertexShader: `
       attribute vec4 aRand;
+      attribute float aOn; // (étape 572 : 0 — sous le brouillard de guerre : la particule n'est pas dessinée)
       uniform float uTime;
       uniform float uPpm, uR, uY0, uRise, uSize;
       varying float vAlpha;
@@ -894,8 +895,8 @@ export function createResources({ scene, groundY = 0 }) {
                                  sin(a) * r + cos(t * 5.0 + aRand.z * 20.0) * 0.25);
         vAlpha = sin(3.14159 * t) * 0.8;
         vTone = aRand.z;
-        gl_PointSize = max(2.0, (0.16 + aRand.x * 0.14) * uPpm * uSize);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = aOn < 0.5 ? 0.0 : max(2.0, (0.16 + aRand.x * 0.14) * uPpm * uSize);
+        gl_Position = aOn < 0.5 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: `
       uniform vec3 uC1, uC2;
@@ -1028,6 +1029,10 @@ export function createResources({ scene, groundY = 0 }) {
   // Étape 262 : Obscurité — une lueur magique violette qui flamboie ; étape 317 : autour de chaque node LIBRE (gelée : elle ne s'exploite
   // plus), et plus autour des exploitations ; les nodes gardent leur asset (plus de tas d'os)
   let dark = false, lastArgs = null;
+  // Étape 572 : sous le brouillard de guerre, ni flammes, ni particules, ni roues qui tournent (économie) — seenFn(x, z)
+  let seenFn = null, seenAt = -Infinity, seenSig = '';
+  const unseen = new Set(); // indices des ressources sous le brouillard
+  const isSeen = (index) => !unseen.has(index);
   let pumpPhase = 0, pumpLast = null; // (étape 380 : la phase du balancier des pompes, accumulée — elle ralentit pendant l'Obscurité)
   let exhausted = new Set(); // (étape 319 : exploitations dont la node est épuisée — à l'arrêt : plus d'animation)
   const emerging = new Map(); // (étape 264) indice -> { from, until, out } (heures locales) : le gisement remonte à la surface (out : étape 265, il s'enfonce)
@@ -1069,7 +1074,7 @@ export function createResources({ scene, groundY = 0 }) {
     const [list, exploited] = lastArgs;
     const at = [];
     list.forEach((entry, index) => {
-      if (!entry || exploited[index] !== undefined || entry[0] === 'crystal') return; // (étape 317 : sur les nodes libres, qui ne s'exploitent plus — plus sur les exploitations ; les cristaux restent exploitables)
+      if (!entry || exploited[index] !== undefined || entry[0] === 'crystal' || !isSeen(index)) return; // (étape 572 : pas sous le brouillard) (étape 317 : sur les nodes libres, qui ne s'exploitent plus — plus sur les exploitations ; les cristaux restent exploitables)
       at.push([entry[1], entry[2]]);
     });
     if (!at.length) return;
@@ -1223,12 +1228,15 @@ export function createResources({ scene, groundY = 0 }) {
         });
         geo.setAttribute('position', new THREE.BufferAttribute(base, 3)); // (sert de point de départ au shader)
         geo.setAttribute('aRand', new THREE.BufferAttribute(rand, 4));
+        geo.setAttribute('aOn', new THREE.BufferAttribute(new Float32Array(list.length * PARTICLES).fill(1), 1)); // (étape 572)
         const points = new THREE.Points(geo, mat);
+        points.userData.fogItems = list; points.userData.perItem = PARTICLES;
         points.frustumCulled = false;
         points.renderOrder = 3;
         group.add(points);
       }
       placeFlames(); // (étape 262)
+      seenSig = null; // (étape 572 : les nouvelles particules — le brouillard réappliqué à la prochaine image)
     },
 
     /** Exploitation sélectionnée (indice de ressource et couleur du joueur), ou null. */
@@ -1267,6 +1275,22 @@ export function createResources({ scene, groundY = 0 }) {
     isVanishing: (index) => !!emerging.get(index)?.out,
     /** Pour animer les copeaux : temps (s), caméra, hauteur du canevas en pixels. À appeler à chaque image. */
     update(seconds, camera, heightPx) {
+      if (seenFn && seconds - seenAt > 0.3 && lastArgs) { // (étape 572 : ce qui est sous le brouillard, recalculé 3 fois par seconde)
+        seenAt = seconds;
+        unseen.clear();
+        lastArgs[0].forEach((entry, index) => { if (entry && !seenFn(entry[1], entry[2])) unseen.add(index); });
+        const sig = [...unseen].join(',');
+        if (sig !== seenSig) {
+          seenSig = sig;
+          placeFlames();
+          for (const c of group.children) {
+            const it = c.userData.fogItems; if (!it) continue;
+            const on = c.geometry.getAttribute('aOn'), per = c.userData.perItem;
+            it.forEach(({ index }, k) => on.array.fill(isSeen(index) ? 1 : 0, k * per, (k + 1) * per));
+            on.needsUpdate = true;
+          }
+        }
+      }
       for (const [index, e] of emerging) { // (étape 264-265 : le gisement remonte à la surface — ou s'y enfonce —, en tremblant)
         const t = Math.min(1, Math.max(0, (Date.now() - e.from) / Math.max(1, e.until - e.from)));
         const k = e.out ? 1 - t : t; // (1 : sorti de terre)
@@ -1299,6 +1323,7 @@ export function createResources({ scene, groundY = 0 }) {
       flames.visible = fu.value > 0.01;
       if (wheels) { // (étape 305 : la roue de la scierie tourne en continu, chacune avec son décalage)
         wheels.userData.items.forEach(({ x, z, index }, i) => {
+          if (!isSeen(index)) return; // (étape 572 : sous le brouillard, elle ne tourne pas)
           _q.multiplyQuaternions(_qy.setFromAxisAngle(_yAxis, SAWMILL_YAW), _qz.setFromAxisAngle(_zAxis, -((exhausted.has(index) ? 0 : seconds) * 1.1 + index * 0.7))); // (étape 319 : épuisée, la roue s'arrête) // (étape 306 : l'orientation de la scierie, puis la rotation de la roue)
           wheels.setMatrixAt(i, _m.compose(_p.set(x, groundY + SAWMILL_PIVOT.y, z), _q, _s.set(1, 1, 1)));
         });
@@ -1306,6 +1331,7 @@ export function createResources({ scene, groundY = 0 }) {
       }
       if (drillGears) { // (étape 379 : la roue crantée de la foreuse tourne autour de l'axe vertical ; épuisée, elle s'arrête)
         drillGears.userData.items.forEach(({ x, z, index }, i) => {
+          if (!isSeen(index)) return; // (étape 572)
           _q.setFromAxisAngle(_yAxis, CRYSTAL_YAW + (exhausted.has(index) ? 0 : seconds) * 0.5 + index * 0.7);
           drillGears.setMatrixAt(i, _m.compose(_p.set(x + CRYSTAL_DRILL_GEAR.x, groundY + CRYSTAL_DRILL_GEAR.y, z + CRYSTAL_DRILL_GEAR.z), _q, _s.set(1, 1, 1)));
         });
@@ -1315,6 +1341,7 @@ export function createResources({ scene, groundY = 0 }) {
       if (mineWheels) { // (étape 332 : la roue du chevalement tourne — autour de son axe, le long de x dans l'asset ; épuisée, elle s'arrête)
         const px = MINE_PIVOT.x * Math.cos(MINE_YAW) + MINE_PIVOT.z * Math.sin(MINE_YAW), pz = -MINE_PIVOT.x * Math.sin(MINE_YAW) + MINE_PIVOT.z * Math.cos(MINE_YAW);
         mineWheels.userData.items.forEach(({ x, z, index }, i) => {
+          if (!isSeen(index)) return; // (étape 572)
           _q.multiplyQuaternions(_qy.setFromAxisAngle(_yAxis, MINE_YAW), _qz.setFromAxisAngle(_xAxis, (exhausted.has(index) ? 0 : seconds) * 1.6 + index * 0.9));
           mineWheels.setMatrixAt(i, _m.compose(_p.set(x + px, groundY + MINE_PIVOT.y, z + pz), _q, _s.set(1, 1, 1)));
         });
@@ -1324,13 +1351,15 @@ export function createResources({ scene, groundY = 0 }) {
         const ang = beams.geometry.getAttribute('aAngle');
         // (étape 380 : il ne s'arrête plus pendant l'Obscurité — l'exploitation y produit encore, étape 287 — il y ralentit de moitié, sans à-coup)
         pumpPhase += (dark ? 0.5 : 1) * Math.min(0.1, Math.max(0, seconds - (pumpLast ?? seconds))) * 1.6; pumpLast = seconds;
-        beams.userData.items.forEach(({ index }, i) => { ang.array[i] = exhausted.has(index) ? 0 : PUMP_ANGLE * (0.5 - 0.5 * Math.cos(pumpPhase + index * 1.3)); });
+        beams.userData.items.forEach(({ index }, i) => { if (!isSeen(index)) return; ang.array[i] = exhausted.has(index) ? 0 : PUMP_ANGLE * (0.5 - 0.5 * Math.cos(pumpPhase + index * 1.3)); });
         ang.needsUpdate = true;
       }
       const ppm = heightPx / ((camera.top - camera.bottom) / camera.zoom); // pixels par mètre
       for (const m of Object.values(particleMaterials)) { m.uniforms.uTime.value = seconds; m.uniforms.uPpm.value = ppm; }
     },
 
+    /** Étape 572 : fn(x, z) -> vu (hors du brouillard de guerre) ; sinon ni flammes, ni particules, ni animation. */
+    setSeen(fn) { seenFn = fn; seenAt = -Infinity; seenSig = null; },
     /** Ressource sous un rayon (THREE.Raycaster) : { type, index, x, z, distance } ou null. */
     pick(raycaster) {
       // Ressource libre : une boîte qui recouvre son emprise. Étape 214 : exploitation — il faut toucher l'asset lui-même

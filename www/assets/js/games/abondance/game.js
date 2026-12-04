@@ -197,6 +197,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   let shieldK = 0; // (étape 279 : le bouclier de Néoptis, en fondu)
   const cursed = createCursedZones({ scene, groundY: GROUND_Y }); // (étape 281 : sous le décor destructible, pendant l'Obscurité)
   let cursedK = 0;
+  let fogSeenSet = false; // (étape 572)
   const rivers = createRivers(); // étape 167 : rivières et ponts en pierre
   const decor = createDecor();   // étape 167 : statue du spartiate, ruines romaines, fleurs
   const fow = createFogOfWar(); // brouillard de guerre (étape 82)
@@ -490,6 +491,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   const hostile = (id) => id != null && (!isAlly(id) || isTreatyAlly(id));
   const labels = createHoverLabels({
     canvas, camera, container, resources, placement, armies, towers, boulders, rocks, relics, groundY: GROUND_Y,
+    visibleAt: (x, z) => fow.visibleAt(x, z), // (étape 571 : le brouillard de guerre cache tout — ni survol, ni sélection)
     relicOf: (id) => (relics.has(id) ? { ...relics.positionOf(id), name: NIGHT_RELICS.types[relics.dataOf(id)?.type]?.name ?? 'Objet de la nuit' } : null), // (étape 279)
     rockOf: (i) => (rockAlive(i) ? { x: ROCKS[i].x, z: ROCKS[i].z } : null),
     decor, decorOf: (i) => (decorAlive(i) ? { x: DECOR[i].x, z: DECOR[i].z, name: decorName(i) } : null), // (étape 281)
@@ -2859,6 +2861,12 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     if (sel && !(selectedArmy !== null && invisible(selectedArmy))) discs.push({ x: sel.x, z: sel.z, r: selectedArmy !== null ? armySelR(selectedArmy) : selRadius(selectedOther, myId) }); // (étape 308 : juste autour de l'asset)
     selDisc.show(discs, myColor);
     if (inspected && !inspectedAlive()) inspected = null; // (détruit, ou plus à un adversaire)
+    { // Étape 571 : un élément qui repasse sous le brouillard de guerre n'est plus inspecté ni sélectionné (ni PV, ni miniature)
+      const fogged = (key) => { const p = targetPosition(key, nowMs); return !!p && !fow.visibleAt(p[0], p[1]); };
+      if (inspected && fogged(`${inspected.kind}:${inspected.id ?? inspected.index}`)) inspected = null;
+      const so = selectedOther;
+      if (so && ['node', 'boulder', 'rock', 'decor', 'relic'].includes(so.kind) && fogged(`${so.kind === 'node' ? 'exploit' : so.kind}:${so.id ?? so.index}`)) select(null);
+    }
     // Étape 222 : un élément adverse inspecté a lui aussi son disque, à la couleur de son joueur (on ne peut rien en faire)
     const foeDiscOf = (q) => {
       if (!q) return null;
@@ -3673,6 +3681,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     updateBarracksBars();
     updateOver(Date.now());
     updateRoster();
+    if (!fogSeenSet) { fogSeenSet = true; const seenFn = (x, z) => fow.visibleAt(x, z); resources.setSeen(seenFn); decor.setSeen(seenFn); } // (étape 572 : sous le brouillard, pas d'effets)
     resources.update((now - t0) / 1000, camera, canvas.height);
     relics.update((now - t0) / 1000); // (étape 279)
     decor.setIndestructible(started && !isDark()); // (étape 569 : hors Obscurité, les monuments ne se brisent pas — la lueur violette)
@@ -3686,7 +3695,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       if (cursedK > 0.01) {
         // (étape 307 : les rochers ne sont plus maudits — neutres, destructibles à tout moment)
         // (étape 570 : plus de cercle de crânes autour des monuments — statue, arcs, temples, ruines)
-        for (const q of relicList) if (relics.has(q.id)) list.push({ key: `o${q.id}`, x: q.x, z: q.z, r: relicR(q.id) }); // (étape 281 : les objets de la nuit aussi)
+        for (const q of relicList) if (relics.has(q.id) && fow.visibleAt(q.x, q.z)) list.push({ key: `o${q.id}`, x: q.x, z: q.z, r: relicR(q.id) }); // (étape 281 : les objets de la nuit aussi)
       }
       cursed.sync(list, cursedK, (now - t0) / 1000);
     }
@@ -3703,17 +3712,17 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         }
         for (const id of Object.keys(nameOfId)) {
           if (!shielded(id)) continue;
-          const c = placement.zoneOf(id); if (!c) continue;
+          const c = placement.zoneOf(id); if (!c || !seenBy({ owner: id, x: c[0], z: c[1] })) continue; // (étape 572 : pas sous le brouillard)
           const r = centerFootprint(ecoAll[id]?.ccLevel ?? 1) + 1.5;
           list.push({ key: `c${id}`, x: c[0], z: c[1], r, h: r * 0.95 });
         }
         for (const t of towerList) {
-          if (!shielded(t.owner) || t.awaiting) continue;
+          if (!shielded(t.owner) || t.awaiting || !seenBy(t)) continue; // (étape 572)
           const r = (isBarracks(t) ? barracksFootprint(barracksLevel(ecoAll[t.owner])) : TOWER_RADIUS) + 1.2;
           list.push({ key: `t${t.id}`, x: t.x, z: t.z, r, h: r * 1.1 });
         }
         for (const [i, o] of Object.entries(exploited)) {
-          const r = resList[i]; if (!r || !shielded(o)) continue;
+          const r = resList[i]; if (!r || !shielded(o) || !seenBy({ owner: o, x: r[1], z: r[2] })) continue; // (étape 572)
           list.push({ key: `e${i}`, x: r[1], z: r[2], r: 5, h: 5 });
         }
       }

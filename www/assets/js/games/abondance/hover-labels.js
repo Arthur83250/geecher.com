@@ -12,7 +12,7 @@ import { BOULDER_HEIGHT } from './boulders.js';
 const ZONE_LABEL_HEIGHT = 0.6;
 
 
-export function createHoverLabels({ canvas, camera, container, resources, placement, armies = null, towers = null, onTowerHover = null, mines = null, mineLabelOf = () => 'Mine explosive', onMineHover = null, nameOf, colorOf, ownerOf = () => null, noteOf = () => null, hpOf = () => null, actionNoteOf = () => null, tagOf = () => null, resourceOf = () => null, centerHeightOf = () => COMMAND_CENTER_HEIGHT, armyNameOf = () => 'Armée', isBarracksOf = () => false, barracksLevelOf = () => 0, isArmySelected = () => false, barsOf = () => [], armyBarOf = () => ({ y: ARMY_HEIGHT, lift: 0 }), boulders = null, rocks = null, rockOf = () => null, decor = null, decorOf = () => null, relics = null, relicOf = () => null, onCenterHover = null, onArmyHover = null, groundY = 0 }) {
+export function createHoverLabels({ canvas, camera, container, resources, placement, armies = null, towers = null, onTowerHover = null, mines = null, mineLabelOf = () => 'Mine explosive', onMineHover = null, nameOf, colorOf, ownerOf = () => null, noteOf = () => null, hpOf = () => null, actionNoteOf = () => null, tagOf = () => null, resourceOf = () => null, centerHeightOf = () => COMMAND_CENTER_HEIGHT, armyNameOf = () => 'Armée', isBarracksOf = () => false, barracksLevelOf = () => 0, isArmySelected = () => false, barsOf = () => [], armyBarOf = () => ({ y: ARMY_HEIGHT, lift: 0 }), boulders = null, rocks = null, rockOf = () => null, decor = null, decorOf = () => null, relics = null, relicOf = () => null, onCenterHover = null, onArmyHover = null, groundY = 0, visibleAt = () => true }) { // visibleAt(x, z) : hors du brouillard de guerre (étape 571)
   /** Un cadre d'étiquette : nom (pastille de couleur), bulle des PV, jauge, note d'action. */
   function makeTip(extraClass = '') {
     const tip = document.createElement('div');
@@ -207,8 +207,10 @@ export function createHoverLabels({ canvas, camera, container, resources, placem
     if (dk && decorAt(dk.index)) candidates.push(decorCand(dk.index, dk.x, dk.z, dk.distance));
     const rl = relics?.pick(raycaster);
     if (rl) candidates.push(relicCand(rl.id, rl.x, rl.z, rl.distance - 0.3)); // (étape 279)
-    candidates.sort((a, b) => a.d - b.d);
-    return candidates[0] ?? null;
+    // Étape 571 : ce qui est sous le brouillard de guerre ne se survole pas (ni nom, ni PV) — il reste mystérieux
+    const seen = candidates.filter((c) => visibleAt(c.x, c.below ? c.z - 3 : c.z));
+    seen.sort((a, b) => a.d - b.d);
+    return seen[0] ?? null;
   }
 
   /** Affiche une étiquette (cand : un élément de la liste ci-dessus) ou la cache (null). */
@@ -353,25 +355,26 @@ export function createHoverLabels({ canvas, camera, container, resources, placem
       // Le plus proche de la caméra gagne : ressource, centre de commandement ou armée
       const list = [];
       const r = resources.pick(raycaster);
-      if (r) list.push({ d: r.distance, t: { kind: 'resource', type: r.type, index: r.index } });
+      if (r) list.push({ x: r.x, z: r.z, d: r.distance, t: { kind: 'resource', type: r.type, index: r.index } });
       const c = placement.pick(raycaster);
-      if (c && c.kind === 'center') list.push({ d: c.distance, t: { kind: 'center', id: c.id } });
+      if (c && c.kind === 'center') list.push({ x: c.x, z: c.z, d: c.distance, t: { kind: 'center', id: c.id } });
       const a = armies?.pick(raycaster);
-      if (a) list.push({ d: a.distance, t: { kind: 'army', id: a.id, owner: a.owner } });
+      if (a) list.push({ x: a.x, z: a.z, d: a.distance, t: { kind: 'army', id: a.id, owner: a.owner } });
       const tw = towers?.pick(raycaster);
-      if (tw) list.push({ d: tw.distance, t: { kind: 'tower', id: tw.id, owner: tw.owner } });
+      if (tw) list.push({ x: tw.x, z: tw.z, d: tw.distance, t: { kind: 'tower', id: tw.id, owner: tw.owner } });
       const mn = mines?.pick(raycaster);
-      if (mn) list.push({ d: mn.distance - 0.5, t: { kind: 'mine', id: mn.id, owner: mn.owner } });
+      if (mn) list.push({ x: mn.x, z: mn.z, d: mn.distance - 0.5, t: { kind: 'mine', id: mn.id, owner: mn.owner } });
       const bo = boulders?.pick(raycaster);
-      if (bo) list.push({ d: bo.distance, t: { kind: 'boulder', type: bo.type, index: bo.index } }); // (étape 196)
+      if (bo) list.push({ x: bo.x, z: bo.z, d: bo.distance, t: { kind: 'boulder', type: bo.type, index: bo.index } }); // (étape 196)
       const rk = rocks?.pick(raycaster);
-      if (rk) list.push({ d: rk.distance, t: { kind: 'rock', index: rk.index } }); // (étape 201)
+      if (rk) list.push({ x: rk.x, z: rk.z, d: rk.distance, t: { kind: 'rock', index: rk.index } }); // (étape 201)
       const dk = decor?.pick(raycaster);
-      if (dk) list.push({ d: dk.distance, t: { kind: 'decor', index: dk.index } }); // (étape 281)
+      if (dk) list.push({ x: dk.x, z: dk.z, d: dk.distance, t: { kind: 'decor', index: dk.index } }); // (étape 281)
       const rl = relics?.pick(raycaster);
-      if (rl) list.push({ d: rl.distance - 0.3, t: { kind: 'relic', id: rl.id } }); // (étape 279)
+      if (rl) list.push({ x: rl.x, z: rl.z, d: rl.distance - 0.3, t: { kind: 'relic', id: rl.id } }); // (étape 279)
       list.sort((p, q) => p.d - q.d);
-      return list[0]?.t ?? null;
+      const seen = list.filter((q) => visibleAt(q.x, q.z)); // (étape 571 : sous le brouillard — ni sélection, ni menu)
+      return seen[0]?.t ?? null;
     },
 
     /** Force le recalcul au prochain affichage (par exemple quand une forêt vient d'être exploitée). */

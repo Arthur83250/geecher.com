@@ -315,9 +315,10 @@ export function createDecor() {
   for (const m of [flameRing, flameBase]) { m.userData.noPick = true; m.frustumCulled = false; m.visible = false; group.add(m); }
   const _fm = new THREE.Matrix4(), _fs = new THREE.Vector3(), _fp = new THREE.Vector3(), _fq = new THREE.Quaternion();
   let shielded = false, flameFade = 0;
+  let seenFn = null, seenAt = -Infinity, seenSig = ''; // (étape 572 : sous le brouillard de guerre, pas de flammes)
   const placeMonumentFlames = () => { // (un monument brisé, ou qui émerge encore du sol : pas de flammes)
     flameIdx.forEach((i, k) => {
-      const d = DECOR[i], off = gone.has(i) || emerging.has(i);
+      const d = DECOR[i], off = gone.has(i) || emerging.has(i) || (seenFn && !seenFn(d.x, d.z));
       const r = d.r * 0.95, hgt = 2.6 + d.r * 0.25;
       _fm.compose(_fp.set(d.x, GROUND_Y, d.z), _fq, off ? _fs.set(0, 0, 0) : _fs.set(r, hgt, r));
       flameRing.setMatrixAt(k, _fm);
@@ -379,6 +380,11 @@ export function createDecor() {
         if (k >= 1) { it.mesh.position.set(0, 0, 0); emerging.delete(i); }
       }
       // Étape 569 : la lueur des monuments indestructibles — apparaît et s'éteint en douceur
+      if (seenFn && nowMs - seenAt > 300) { // (étape 572 : 3 fois par seconde — ses flammes seulement s'il est vu)
+        seenAt = nowMs;
+        const sig = flameIdx.map((i) => (seenFn(DECOR[i].x, DECOR[i].z) ? 1 : 0)).join('');
+        if (sig !== seenSig) { seenSig = sig; flamesDirty = true; }
+      }
       if (emerging.size || flamesDirty) { placeMonumentFlames(); flamesDirty = emerging.size > 0; } // (un monument qui émerge : ses flammes à la fin)
       flameFade += ((shielded ? 1 : 0) - flameFade) * 0.05;
       flameMat.uniforms.uFade.value = flameFade;
@@ -388,6 +394,8 @@ export function createDecor() {
     },
     /** Étape 569 : true pendant l'Abondance et le Crépuscule — les monuments sont indestructibles (la lueur violette à leur pied). */
     setIndestructible(on) { shielded = !!on; },
+    /** Étape 572 : fn(x, z) -> vu (hors du brouillard de guerre). */
+    setSeen(fn) { seenFn = fn; seenAt = -Infinity; },
     isEmerging: (i) => emerging.has(i),
     collapsingList: () => [...collapsing.keys()],
     emergingList: () => [...emerging.keys()],
