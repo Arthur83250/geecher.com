@@ -157,7 +157,7 @@ export const BUILD_TIMES = {
   'army:turret': 1 * MIN, 'soldier:turret': 25 * S, // (tourelle : chaque niveau en plus)
   'army:troll': 1.5 * MIN, 'army:mine': 30 * S, // (étape 234 : la mine d'exploration, à la caserne)
   'army:messenger': 15 * S, // (étape 285 : le messager, au centre de commandement)
-  worker: 2 * S, // (étape 501 : chaque ouvrier formé au centre de commandement, un par un)
+  worker: 5 * S, // (étape 501 : chaque ouvrier formé au centre de commandement, un par un ; étape 567 : 5 s)
   // Améliorations
   'upgrade:reinforce': 1 * MIN, 'upgrade:armySpeed': 1.5 * MIN, 'upgrade:sabotage': 50 * S,
   'upgrade:archerRange': 2 * MIN, 'upgrade:towerRange': 3 * MIN, 'upgrade:towerArmor': 2 * MIN,

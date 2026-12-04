@@ -6,7 +6,11 @@ import * as THREE from 'three';
 const ROTATION = 0.22; // radians par seconde
 const MAX_OTHERS = 24;  // étape 145 : cercles voisins dont l'intérieur efface le trait (contour de la zone globale)
 
-export function createZoneRing({ scene, groundY = 0, solid = false }) { // solid : trait continu (pas de pointillés)
+// Étape 566 : « Montrer la zone d'influence » (paramètres) — décoché, les cercles marqués `influence` restent cachés
+let influenceShown = true;
+export function setInfluenceShown(v) { influenceShown = !!v; }
+
+export function createZoneRing({ scene, groundY = 0, solid = false, influence = false }) { // solid : trait continu (pas de pointillés) ; influence : une zone d'influence
   const geometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const material = new THREE.ShaderMaterial({
     transparent: true,
@@ -93,7 +97,8 @@ export function createZoneRing({ scene, groundY = 0, solid = false }) { // solid
     update(seconds, dt) {
       const u = material.uniforms;
       u.uTime.value = seconds;
-      level += (target - level) * (1 - Math.exp(-dt * 14));
+      const want = influence && !influenceShown ? 0 : target;
+      level += (want - level) * (1 - Math.exp(-dt * 14));
       u.uOpacity.value = level * cap;
       mesh.visible = u.uOpacity.value > 0.01;
     },

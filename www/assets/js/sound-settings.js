@@ -9,6 +9,7 @@ import { getPref, setPref, onPrefChange } from './prefs.js';
 const CHECKS = [
   { key: 'onboarding', label: 'Didacticiel', note: 'Les fenêtres d\'aide au fil de la partie' },
   { key: 'hpBars', label: 'Jauges de vie sur la carte', note: 'Au-dessus des bâtiments et des armées' },
+  { key: 'zones', label: 'Montrer la zone d\'influence', note: 'Les cercles en pointillés autour du centre, des tours et des armées' }, // (étape 566)
 ];
 
 const ROWS = [

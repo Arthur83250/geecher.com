@@ -1,9 +1,10 @@
 // Étape 303 : les préférences d'affichage du joueur (dans ce navigateur) — réglées dans les paramètres (roue crantée).
 //   onboarding : le didacticiel (étape 497 : false par défaut — à cocher dans les paramètres pour le suivre) ;
-//   hpBars     : les jauges de vie au-dessus des éléments, sur la carte (false par défaut).
+//   hpBars     : les jauges de vie au-dessus des éléments, sur la carte (false par défaut) ;
+//   zones      : les cercles en pointillés des zones d'influence (étape 566 : true par défaut).
 
 const KEY = 'geecher-prefs';
-export const DEFAULT_PREFS = { onboarding: false, hpBars: false }; // (étape 497 : le didacticiel désactivé par défaut)
+export const DEFAULT_PREFS = { onboarding: false, hpBars: false, zones: true }; // (étape 497 : le didacticiel désactivé par défaut)
 let prefs = { ...DEFAULT_PREFS };
 try { prefs = { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { /* navigation privée */ }
 const listeners = new Set();

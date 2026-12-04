@@ -58,7 +58,7 @@ import { unitHp, turretMaxHp, ARMY_MEN, BUILD_TIMES } from './zones.js'; // (ét
 import { EXPLOIT, STOCKS, WORKER_PRICE, ZONE_RADIUS, ZONE_BASE_RADIUS, inZone, zoneRadiusAt, ARMY_MAX, armyMax, recruitPrice, turretDamage, TURRET_LEVEL_COST, SABOTAGE_MS, SABOTAGE_COOLDOWN_MS, CAPTURE_MS, towerRangeAt, ARMY_RANGE, HP, exploitHp, UPGRADES, CENTER_LEVEL_UP, upgradeOffered, centerMaxHp, repairCost, REPAIR_SPEED, ARMY_TYPES, armyTypeOffered, armyRange, armyPrice, isArcher, TOWER_HP, TOWER_MAX, TOWER_LEVEL, towerCost, towerRange, influenceZones, inInfluence, towerSpotOk, MINE_MAX, MINE_RANGE, MINE_COST, MINE_DAMAGE, MINE_HP, hasMines, mineSpotOk, hasUpgrade, NUKE_COST, NUKE_RADIUS, NUKE_DAMAGE, BOLT_MS, QUAKE_COOLDOWN_MS, towerMaxHp, ANTINUKE_COST, canAttack, inEnemyZone, STOCK_NAMES, STOCK_PLURAL, REPAIR_WOOD_PER_HP, QUAKE_MS, QUAKE_DPS, TURRET_SHOT_S, TURRET_MAX_LEVEL, sabotageRange, SABOTAGE_EXTRA_RANGE, ARMY_MAX_MEN, visionCircles, ccStars, buildOf, buildMs, NUKE_DELAY_MS, isBarracks, isConvoy, armyPosAt, BARRACKS_MOVE_LEVEL, BARRACKS_SPEED, TURRET_SALVO, TURRET_SALVO_GAP_S, TOWER_WORKERS, BARRACKS_WORKERS, barracksWorkers, BARRACKS_MAX, BARRACKS_COSTS, barracksCost, barracksMaxHp, barracksRange, barracksLevel, NODE_RESERVE, BOULDER_HP, ROCK_HP, rockMaxHp, BARRACKS_RECT, centerFootprint, barracksFootprint, TOWER_RADIUS, CYCLE_PHASES, productiveMs, isDarkAt, DARK_EVENTS, NIGHT_RELICS, heroPerk, DARK_ARMY, armyTypeName, withCrystals, darkArmyMax, darkArmyCrystals, darkBarracksCost, NIGHT_DECOR, ROCK_WOOD, MESSENGER, isMessenger, PILLAGE, STOCK_PLURAL as STOCK_PLURAL_ALL, BUILDING_YAW, exploitSolid, centerSolid, barracksSolid, CENTER_RESERVE, BURY_MS, CENTER_REBUILD_COST, centerSpotOk, cyclePhaseAt, HERO_ACTIVE_LEVEL, REGEN_HIT_PAUSE_MS, ANCIENT } from './zones.js';
 import { createMines } from './mines.js';
 import { createTowers, TOWER_HEIGHT, BARRACKS_HEIGHTS, barracksSmoke } from './tower.js';
-import { createZoneRing } from './zone-ring.js';
+import { createZoneRing, setInfluenceShown } from './zone-ring.js';
 import { createArmies, hasBanner, ARMY_HEIGHT } from './army.js';
 import { createChat } from './chat.js';
 import { createDayCycle } from './day-cycle.js';
@@ -449,7 +449,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   const clock = () => pausedAtLocal ?? Date.now();
   const armies = createArmies({ scene, groundY: GROUND_Y, container, camera, clock });
   armies.setHpBars(getPref('hpBars')); // (étape 303)
-  const offHpPref = onPrefChange((k, v) => { if (k === 'hpBars') armies.setHpBars(v); });
+  setInfluenceShown(getPref('zones') !== false); // (étape 566 : « Montrer la zone d'influence »)
+  const offHpPref = onPrefChange((k, v) => { if (k === 'hpBars') armies.setHpBars(v); if (k === 'zones') setInfluenceShown(v); });
   // brouillard : une armée ennemie hors de ma vision est cachée (étape 279 : sauf celles que le serveur me révèle — marquées
   // pour Séléna, dans la zone de Thibalde, la mienne prise par la folie)
   armies.setHidden((owner, x, z, a) => !isAlly(owner) && !fow.visibleAt(x, z) && !(a?.mad?.owner === myId || a?.guardBy === myId || (a?.marked && heroPerk({ teams: teamOfId }, myId, 'relicMark'))));
@@ -560,7 +561,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     centerHeightOf: (id) => centerHeight(ecoAll[id]?.ccLevel ?? 1),
     armyNameOf: (id) => { const a = armyList.find((q) => q.id === id); return armyTypeName(kindOf(a), a?.dark); }, // « Guerriers », « Canonniers » (étape 272 : « Guerriers obscurs »)
   });
-  const ring = createZoneRing({ scene, groundY: GROUND_Y });
+  const ring = createZoneRing({ scene, groundY: GROUND_Y, influence: true }); // (étape 566 : masquable dans les paramètres)
   // didacticiel (étape 123) ; étape 211 : sa voix off est féminine si le Dieu-roi de mon équipe est une Dieu-reine
   const onboarding = createOnboarding({ container, scene, groundY: GROUND_Y, camera, canvas }); // (étape 563 : muet)
   const selDisc = createSelectionDiscs(scene, GROUND_Y); // disques de sélection (bâtiments et armées)
@@ -583,7 +584,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     return (ASSET_R[o.kind] ?? 3) * SEL_PAD;
   }
   const SELECT_RADIUS = { center: 5.4, exploit: 5, node: 5, boulder: 5.4, tower: 3.6, mine: 1.9, infantry: 4.8, archer: 4.8, saboteur: 4.8, turret: 4.2, troll: 6, messenger: 2.4 }; // m
-  const rangeRing = createZoneRing({ scene, groundY: GROUND_Y }); // zone d'influence d'une armée (survolée ou sélectionnée)
+  const rangeRing = createZoneRing({ scene, groundY: GROUND_Y, influence: true }); // zone d'influence d'une armée (survolée ou sélectionnée)
   const sabotageRing = createZoneRing({ scene, groundY: GROUND_Y, solid: true }); // zone de sabotage des saboteurs (trait continu)
   // Sélection (clic gauche sur un de MES éléments ; clic ailleurs : désélection). On n'interagit qu'avec l'élément sélectionné.
   let selectedArmy = null;  // id de mon armée sélectionnée
@@ -1932,7 +1933,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       const ic = (icon, item) => {
         const n = /\((\d+\/\d+|\d+)\)/.exec(item.label ?? '')?.[1] ?? '';
         const tk = TIME_KEY[icon];
-        return { ...item, icon: item.icon ?? MENU_ICONS[icon], image: TILE_IMG[icon], count: n, hint: SHORT[icon] ?? item.hint, // (étape 442 : une icône propre à l'état — l'éclair de la protection active)
+        return { ...item, icon: item.icon ?? MENU_ICONS[icon], image: TILE_IMG[icon], count: item.count || n, hint: SHORT[icon] ?? item.hint, // (étape 442 : une icône propre à l'état — l'éclair de la protection active)
           ...(tk && { tipTime: fmtLeft(buildMs(tk)) }), ...(STATS[icon] && { tipStats: STATS[icon]() }), ...(item.tipTime && { tipTime: item.tipTime }), ...(item.tipStats && { tipStats: item.tipStats }) };
       };
       // Étape 515 : en ONGLETS, une seule ligne de miniatures chacun — « Unités » (ouvrier, messager), « Bâtiments » (casernes,
@@ -2990,7 +2991,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const ppm = canvas.height / ((camera.top - camera.bottom) / camera.zoom);
     const mineAll = towerMode || repairMode || myBase || hoveredCenter === myId;
     const shown = towerList.filter((t) => t.id === hoveredTower || (mineAll && t.owner === myId));
-    while (towerRings.length < shown.length) towerRings.push(createZoneRing({ scene, groundY: GROUND_Y }));
+    while (towerRings.length < shown.length) towerRings.push(createZoneRing({ scene, groundY: GROUND_Y, influence: true }));
     // Étape 145 : un seul contour pour toute la zone d'un joueur (centre, tours, casernes) — l'intérieur des intersections est caché
     const circles = c ? [{ owner: who, x: c[0], z: c[1], r: liveRadius(who), ring }] : [];
     towerRings.forEach((r, i) => {
