@@ -7798,3 +7798,13 @@ button.dn-attack-alert:active:not(:disabled) {
   width: 50px;
   min-width: 0;
 }
+/* Étape 584 : les onglets de « Améliorations » — une largeur fixe de 50 px (comme ceux de « Armée ») */
+.dn-upgrades>.dn-up-tabs {
+  width: auto;
+  min-width: 0;
+}
+.dn-upgrades .dn-up-tab {
+  flex: none;
+  width: 50px;
+  min-width: 0;
+}
