@@ -3685,7 +3685,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       const list = [];
       if (cursedK > 0.01) {
         // (étape 307 : les rochers ne sont plus maudits — neutres, destructibles à tout moment)
-        DECOR.forEach((k, i) => { if (decorAlive(i) && !decor.isEmerging(i)) list.push({ key: `d${i}`, x: k.x, z: k.z, r: k.r }); });
+        // (étape 570 : plus de cercle de crânes autour des monuments — statue, arcs, temples, ruines)
         for (const q of relicList) if (relics.has(q.id)) list.push({ key: `o${q.id}`, x: q.x, z: q.z, r: relicR(q.id) }); // (étape 281 : les objets de la nuit aussi)
       }
       cursed.sync(list, cursedK, (now - t0) / 1000);
