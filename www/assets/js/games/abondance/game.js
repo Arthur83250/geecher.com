@@ -620,7 +620,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     sayArmies(list);
   };
   /** Mes armées sélectionnées (une seule, ou le groupe). */
-  const selectedArmyIds = () => (selectedArmy !== null ? [selectedArmy] : groupArmies);
+  const selectedArmyIds = () => (selectedArmy !== null ? [selectedArmy] : groupArmies).filter((id) => !isConvoy(armyList.find((q) => q.id === id))); // (étape 575 : un convoi sélectionné ne reçoit pas d'ordre)
   let hoveredCenter = null;
   let inspected = null; // étape 142 : bâtiment adverse dont l'étiquette est affichée (clic gauche) — { kind: 'center', id } | { kind: 'tower', id, owner } | { kind: 'exploit', index } | { kind: 'mine', id }
 
@@ -2377,7 +2377,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   /** Mon élément sous le curseur (sélectionnable) : { kind: 'army', id } | { kind: 'center' } | { kind: 'exploit', index } ou null. */
   function mineAt(hit) {
     if (!hit) return null;
-    if (hit.kind === 'army' && hit.owner === myId) return isConvoy(armyList.find((q) => q.id === hit.id)) ? null : { kind: 'army', id: hit.id }; // (un convoi d'ouvriers ne se sélectionne pas)
+    if (hit.kind === 'army' && hit.owner === myId) return { kind: 'army', id: hit.id }; // (étape 575 : un convoi d'ouvriers se sélectionne aussi — sans ordre possible)
     if (hit.kind === 'center' && hit.id === myId) return { kind: 'center' };
     if (hit.kind === 'tower' && hit.owner === myId) return { kind: 'tower', id: hit.id };
     if (hit.kind === 'mine' && hit.owner === myId) return { kind: 'mine', id: hit.id }; // (les mines ennemies détectées : des cibles)
@@ -2439,6 +2439,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       return;
     }
     if (selectedArmy !== null) {
+      if (isConvoy(armyList.find((q) => q.id === selectedArmy))) return; // (étape 575 : les ouvriers ne se commandent pas)
       if (mine && isSelected(mine)) return; // (étape 386 : ses actions sont dans le panneau « Unité / bâtiment »)
       if (mine) return;                                                     // sur un autre de mes éléments : rien
       const p = rayAt(e.clientX, e.clientY).ray.intersectPlane(groundPlane, new THREE.Vector3());
@@ -2896,7 +2897,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const shownArmy = hoveredArmy ?? selectedArmy;
     const ra = shownArmy !== null ? armyList.find((a) => a.id === shownArmy) : null;
     const noRing = ra && ['infantry', 'saboteur', 'messenger'].includes(kindOf(ra)); // (étape 423 : guerriers, pilleurs, messager : pas de zone affichée)
-    const rp = ra && !noRing ? armies.positionOf(ra.id, nowMs) : null;
+    const rp = ra && !noRing && isAlly(ra.owner) ? armies.positionOf(ra.id, nowMs) : null; // (étape 574 : pas la zone d'une armée adverse)
     if (rp) rangeRing.show(rp.x, rp.z, armyRange(ra, ecoAll[ra.owner]), colorFor(spawnOf[ra.owner]), ppm); // canonniers : plus grande
     else rangeRing.hide();
     rangeRing.update(seconds, dt);
@@ -2995,7 +2996,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const myTowerPicked = (selectedOther?.kind === 'tower' && towerList.some((t) => t.id === selectedOther.id && t.owner === myId))
       || (hoveredTower !== null && towerList.some((t) => t.id === hoveredTower && t.owner === myId));
     const myBase = selectedOther?.kind === 'center' || towerMode || myTowerPicked;
-    const who = hoveredCenter ?? (myBase ? myId : null); // (pose d'une tour : où la mettre)
+    // (étape 574 : on ne voit que sa zone d'influence et celles de ses alliés — plus celles des autres joueurs)
+    const who = (hoveredCenter !== null && isAlly(hoveredCenter) ? hoveredCenter : null) ?? (myBase ? myId : null); // (pose d'une tour : où la mettre)
     const c = who ? placement.zoneOf(who) : null;
     if (c) {
       const ppm = canvas.height / ((camera.top - camera.bottom) / camera.zoom);
@@ -3006,7 +3008,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     // pendant la pose d'une tour et en mode réparation
     const ppm = canvas.height / ((camera.top - camera.bottom) / camera.zoom);
     const mineAll = towerMode || repairMode || myBase || hoveredCenter === myId;
-    const shown = towerList.filter((t) => t.id === hoveredTower || (mineAll && t.owner === myId));
+    const shown = towerList.filter((t) => (t.id === hoveredTower && isAlly(t.owner)) || (mineAll && t.owner === myId)); // (étape 574 : pas les tours adverses)
     while (towerRings.length < shown.length) towerRings.push(createZoneRing({ scene, groundY: GROUND_Y, influence: true }));
     // Étape 145 : un seul contour pour toute la zone d'un joueur (centre, tours, casernes) — l'intérieur des intersections est caché
     const circles = c ? [{ owner: who, x: c[0], z: c[1], r: liveRadius(who), ring }] : [];

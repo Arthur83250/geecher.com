@@ -11,6 +11,10 @@ import { setHighlighted } from './highlight.js';
 import { ZONE_RADIUS, armyPosAt, ARMY_FORMATION, armySlots } from './zones.js';
 import { makeBlob, blobParts } from './building-blobs.js';
 let ghostBlobMat = null; // (étape 484 : l'ombre au sol, plus légère, d'une unité invisible)
+// Étape 574 : l'ombre des armées, plus légère que celle des bâtiments (0,38)
+const ARMY_BLOB_OPACITY = 0.2;
+let armyBlobMat = null;
+const armyBlobMaterial = () => (armyBlobMat ??= (() => { const m = blobParts().material.clone(); m.opacity = ARMY_BLOB_OPACITY; return m; })());
 /**
  * Étape 485 (étape 486 : sur ses PROPRES matériaux — la marche des soldats continue) : le FANTÔME des unités invisibles
  * (Akhenor) — tout l'asset en violet translucide (opacité 0,5) ; sélectionnée, ses bords s'illuminent à la couleur du joueur
@@ -700,6 +704,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
     }
     if (geo.puddle) node.add(new THREE.Mesh(geo.puddle, materials.pole)); // (les flaques restent au sol)
     const blob = makeBlob(BLOB_K * armyFootprint(army.kind ?? 'infantry', army.men)); // (étape 417 : ombre diffuse au sol, comme les bâtiments)
+    blob.material = armyBlobMaterial(); // (étape 574)
     node.add(blob);
     let hpBar = null;
     if (tiered(army.kind ?? 'infantry')) { // jauge de vie dans la bannière
@@ -955,7 +960,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
             it.ghost = want;
             if (it.blob) { // (étape 484 : son ombre au sol, plus légère)
               ghostBlobMat ??= (() => { const m = blobParts().material.clone(); m.opacity = 0.12; return m; })();
-              it.blob.material = want ? ghostBlobMat : blobParts().material;
+              it.blob.material = want ? ghostBlobMat : armyBlobMaterial();
             }
             for (const m of Object.values(it.materials)) { if (want) ghostify(m); else unghost(m); }
           }
