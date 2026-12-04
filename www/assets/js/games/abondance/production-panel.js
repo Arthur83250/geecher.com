@@ -2,7 +2,7 @@
 // proche de la fin en haut : armées (et leur file d'attente au centre), soldats en formation (niveaux de la tourelle),
 // exploitations, tours, mines, anti-missiles, missile, améliorations. Chaque ligne : icône, nom, temps restant, une barre qui
 // se remplit (pour les soldats : celle du soldat en cours ; « soldat 2 sur 5 » en dessous).
-// Dès que quelque chose est prêt, une notification apparaît en haut, au milieu de l'écran (« ✅ Infanterie 2 : +1 soldat »).
+// Quand une armée est prête, un bâtiment ou une amélioration terminés, une notification apparaît en haut, au milieu de l'écran (étape 605 : seulement eux).
 
 import { ARMY_TYPES, UPGRADES, CENTER_LEVEL_UP, RESOURCE_NAMES, ccDisplayLevel, ccStars, armyTypeName } from './zones.js';
 
@@ -132,20 +132,22 @@ export function createProductionPanel({ onArmyReady, onUpgradeDone, parent, cont
         }
         if (cur) continue;           // toujours en cours
         if (!exists(b)) continue;    // détruit ou annulé pendant le chantier
+        // Étape 605 : des notifications seulement pour une ARMÉE prête et un BÂTIMENT terminé (exploitation, tour, caserne,
+        // évolution du centre) et une AMÉLIORATION terminée — plus pour les unités (messager, ouvriers), les mines, la protection
+        // anti-foudre, la foudre. (Les voix et les sons restent.)
         if (b.kind === 'army') {
           const k = fresh.findIndex((a) => kindOf(a) === b.ref && !!a.dark === !!b.dark);
           const a = k >= 0 ? fresh.splice(k, 1)[0] : null;
-          note(b.ref === 'messenger' ? '✅ Ton messager est prêt, près du centre' : `✅ Nouvelle armée : ${a ? label(a.id) : armyTypeName(b.ref, b.dark)}`); // (étape 285)
+          if (b.ref !== 'messenger') note(`✅ Nouvelle armée : ${a ? label(a.id) : armyTypeName(b.ref, b.dark)}`); // (étape 285 : le messager — une unité)
           onArmyReady?.(b.ref, !!b.dark); // (étape 222 : la voix de l'armée ; étape 278 : obscure)
-        } else if (b.kind === 'workers') note('✅ Ouvriers prêts au centre de commandement'); // (étape 501 : toute la commande)
+        }
         else if (b.kind === 'exploit') note(`✅ Exploitation prête : ${RESOURCE_NAMES[resourceType(b.ref)] ?? 'ressource'}`);
         else if (b.kind === 'tower') note('✅ Tour d\'influence prête');
         else if (b.kind === 'barracks') note('✅ Caserne prête : tu peux y construire des armées');
-        else if (b.kind === 'mine') note('✅ Mine explosive prête');
-        else if (b.kind === 'antinuke') note('✅ Protection anti-foudre installée');
-        else if (b.kind === 'nuke') note('⚡ Foudre radioactive prête : sélectionne ton géant pour la jeter');
-        else if (b.kind === 'upgrade') { onUpgradeDone?.(b.ref); } // (étape 223)
-        if (b.kind === 'upgrade') note(CENTER_LEVEL_UP[b.ref] ? `✅ Évolution terminée : centre de commandement ${ccStars(CENTER_LEVEL_UP[b.ref])}` : `✅ Amélioration terminée : ${UPGRADES[b.ref]?.name ?? ''}`);
+        else if (b.kind === 'upgrade') {
+          onUpgradeDone?.(b.ref); // (étape 223)
+          note(CENTER_LEVEL_UP[b.ref] ? `✅ Évolution terminée : centre de commandement ${ccStars(CENTER_LEVEL_UP[b.ref])}` : `✅ Amélioration terminée : ${UPGRADES[b.ref]?.name ?? ''}`);
+        }
       }
     }
     // Étape 137 : soldats arrivés dans une armée, et soldats prêts qui attendent dans la réserve des casernes
