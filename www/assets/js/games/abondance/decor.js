@@ -275,6 +275,57 @@ export function createDecor() {
   // Étape 437 : une ombre diffuse au sol sous chaque monument neutre (Guerrion, ruines, arcs, temples) — cachée quand il est brisé
   const blobs = DECOR.map((k, i) => { if (!items[i]) return null; const b = makeBlob(k.r * 1.3); b.position.set(k.x, GROUND_Y, k.z); group.add(b); return b; });
   const info = items.map((mesh) => { mesh.geometry.computeBoundingBox(); return { mesh, top: mesh.geometry.boundingBox.max.y, low: mesh.geometry.boundingBox.min.y }; });
+  // Étape 569 : pendant l'Abondance et le Crépuscule, les monuments (qui ne se brisent que pendant l'Obscurité) sont INDESTRUCTIBLES :
+  // la même lueur magique violette qui flamboie que sur les ressources gelées pendant l'Obscurité (resources.js), à leur pied
+  const flameMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { uTime: { value: 0 }, uFade: { value: 0 } },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec4 p = vec4(position, 1.0);
+        #ifdef USE_INSTANCING
+          p = instanceMatrix * p;
+        #endif
+        gl_Position = projectionMatrix * modelViewMatrix * p;
+      }`,
+    fragmentShader: `
+      uniform float uTime, uFade;
+      varying vec2 vUv;
+      float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      void main() {
+        float a = vUv.x * 24.0, y = vUv.y;
+        float f = n(vec2(a, y * 3.0 - uTime * 2.2)) * 0.65 + n(vec2(a * 2.3, y * 6.0 - uTime * 3.4)) * 0.35;
+        float flame = smoothstep(0.0, 0.08, y) * pow(1.0 - y, 1.4) * smoothstep(y * 0.9, y * 0.9 + 0.35, f);
+        vec3 col = mix(vec3(0.55, 0.15, 1.0), vec3(1.0, 0.45, 0.95), f);
+        gl_FragColor = vec4(col * flame * 1.6, flame * 0.9 * uFade);
+      }`,
+  });
+  const flameGlow = new THREE.MeshBasicMaterial({ color: '#9b4dff', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+  const flameGeo = new THREE.CylinderGeometry(1, 1.06, 1, 48, 1, true).translate(0, 0.5, 0); // (mis à l'échelle de chaque monument)
+  const flameDisc = new THREE.CircleGeometry(1.08, 40).rotateX(-Math.PI / 2);
+  const flameIdx = DECOR.map((_, i) => i).filter((i) => items[i]);
+  const flameRing = new THREE.InstancedMesh(flameGeo, flameMat, Math.max(1, flameIdx.length));
+  const flameBase = new THREE.InstancedMesh(flameDisc, flameGlow, Math.max(1, flameIdx.length));
+  flameRing.count = flameBase.count = flameIdx.length;
+  flameRing.renderOrder = 3;
+  for (const m of [flameRing, flameBase]) { m.userData.noPick = true; m.frustumCulled = false; m.visible = false; group.add(m); }
+  const _fm = new THREE.Matrix4(), _fs = new THREE.Vector3(), _fp = new THREE.Vector3(), _fq = new THREE.Quaternion();
+  let shielded = false, flameFade = 0;
+  const placeMonumentFlames = () => { // (un monument brisé, ou qui émerge encore du sol : pas de flammes)
+    flameIdx.forEach((i, k) => {
+      const d = DECOR[i], off = gone.has(i) || emerging.has(i);
+      const r = d.r * 0.95, hgt = 2.6 + d.r * 0.25;
+      _fm.compose(_fp.set(d.x, GROUND_Y, d.z), _fq, off ? _fs.set(0, 0, 0) : _fs.set(r, hgt, r));
+      flameRing.setMatrixAt(k, _fm);
+      _fm.compose(_fp.set(d.x, GROUND_Y + 0.06, d.z), _fq, off ? _fs.set(0, 0, 0) : _fs.set(r, 1, r));
+      flameBase.setMatrixAt(k, _fm);
+    });
+    flameRing.instanceMatrix.needsUpdate = flameBase.instanceMatrix.needsUpdate = true;
+  };
   // Étape 344 : les touffes de fleurs se traversent ; un bâtiment posé dessus les fait disparaître (clearFlowers)
   const FLOWER_R = 2.3; // m : le rayon d'une touffe (fleurs et feuilles)
   const flowerList = (FLOWERS ?? []).map(([x, z, seed]) => ({ x, z, parts: flowerParts(x, z, seed) }));
@@ -291,6 +342,8 @@ export function createDecor() {
   let gone = new Set(), known = false;
   const emerging = new Map(); // indice -> heure de début (ms)
   const collapsing = new Map(); // (étape 320) indice -> { t0, data }
+  let flamesDirty = false;
+  placeMonumentFlames(); // (étape 569 : à leur place dès le départ)
   const _box = new THREE.Box3(), _hit = new THREE.Vector3();
   function endCollapse(i, c) { // (sa forme d'origine, pour quand il réémergera)
     const pos = info[i].mesh.geometry.attributes.position;
@@ -310,6 +363,7 @@ export function createDecor() {
       gone = next; known = true;
       info.forEach((it, i) => { it.mesh.visible = !gone.has(i) || collapsing.has(i); if (!emerging.has(i)) it.mesh.position.set(0, 0, 0); });
       blobs.forEach((b, i) => { if (b) b.visible = !gone.has(i); }); // (étape 437)
+      placeMonumentFlames(); // (étape 569)
     },
     update(nowMs = performance.now()) {
       for (const [i, c] of collapsing) { // (étape 320 : l'effondrement)
@@ -324,7 +378,16 @@ export function createDecor() {
         it.mesh.position.set(Math.sin(nowMs * 0.047) * shake, -h * (1 - e), Math.cos(nowMs * 0.039) * shake);
         if (k >= 1) { it.mesh.position.set(0, 0, 0); emerging.delete(i); }
       }
+      // Étape 569 : la lueur des monuments indestructibles — apparaît et s'éteint en douceur
+      if (emerging.size || flamesDirty) { placeMonumentFlames(); flamesDirty = emerging.size > 0; } // (un monument qui émerge : ses flammes à la fin)
+      flameFade += ((shielded ? 1 : 0) - flameFade) * 0.05;
+      flameMat.uniforms.uFade.value = flameFade;
+      flameMat.uniforms.uTime.value = nowMs / 1000;
+      flameGlow.opacity = flameFade * (0.16 + 0.06 * Math.sin(nowMs * 0.0053) + 0.04 * Math.sin(nowMs * 0.0081));
+      flameRing.visible = flameBase.visible = flameFade > 0.01;
     },
+    /** Étape 569 : true pendant l'Abondance et le Crépuscule — les monuments sont indestructibles (la lueur violette à leur pied). */
+    setIndestructible(on) { shielded = !!on; },
     isEmerging: (i) => emerging.has(i),
     collapsingList: () => [...collapsing.keys()],
     emergingList: () => [...emerging.keys()],
@@ -362,6 +425,6 @@ export function createDecor() {
       flowersHidden = next;
       buildFlowers();
     },
-    dispose() { for (const geo of meshes) geo.dispose(); flowerMesh?.geometry.dispose(); for (const f of flowerList) for (const g of f.parts) g.dispose(); mat.dispose(); },
+    dispose() { flameGeo.dispose(); flameDisc.dispose(); flameMat.dispose(); flameGlow.dispose(); for (const geo of meshes) geo.dispose(); flowerMesh?.geometry.dispose(); for (const f of flowerList) for (const g of f.parts) g.dispose(); mat.dispose(); },
   };
 }

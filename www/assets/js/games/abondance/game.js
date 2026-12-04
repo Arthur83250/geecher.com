@@ -2799,7 +2799,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const reserveText = reserve === null ? null : `${Math.max(0, Math.floor(resources.isExhausted(t.index) ? 0 : reserveLeft(t.index))).toLocaleString('fr-FR')} disponibles`; // (étape 539 : le nombre, sous la jauge)
     const tl = t.kind === 'army' && ['turret'].includes(ak) ? turretLevelOf(armyList.find((q) => q.id === t.id)) : null; // (étape 517)
     const hpBar = !['infantry', 'saboteur', 'archer'].includes(ak); // (étape 520 : guerriers, pilleurs, canonniers — leurs PV changent sans cesse : pas de jauge)
-    return { title: name, stars, level: tl, hpBar, image: imageOf(t), owner: neutral ? 'Neutre' : t.kind === 'exploit' ? null : whoText(o), color: info.color, hp, lines, status, reserve, reserveText, note: t.kind === 'center' || neutral ? null : info.note }; // (étape 441 : le rocher — sa phrase est dans les lignes, en blanc)
+    return { title: name, stars, level: tl, hpBar, image: imageOf(t), badge: t.kind === 'decor' && !isDark() ? 'Indestructible' : null, // (étape 569 : la pastille sur la miniature)
+      owner: neutral ? 'Neutre' : t.kind === 'exploit' ? null : whoText(o), color: info.color, hp, lines, status, reserve, reserveText, note: t.kind === 'center' || neutral ? null : info.note }; // (étape 441 : le rocher — sa phrase est dans les lignes, en blanc)
   }
   /** Cercle de sélection et ordres de marche de mes armées (à chaque image). */
   function updateArmyOverlays(seconds, dt, nowMs) {
@@ -3674,6 +3675,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     updateRoster();
     resources.update((now - t0) / 1000, camera, canvas.height);
     relics.update((now - t0) / 1000); // (étape 279)
+    decor.setIndestructible(started && !isDark()); // (étape 569 : hors Obscurité, les monuments ne se brisent pas — la lueur violette)
     rocks.update(now); decor.update(now); // (étape 281 : le décor revenu émerge du sol — la terre remue autour)
     for (const i of rocks.emergingList()) { const k = ROCKS[i]; if (k && fow.visibleAt(k.x, k.z)) effects.emitQuake(`emr${i}`, k.x, k.z, k.r + 1, dt, 40); }
     for (const i of decor.emergingList()) { const k = DECOR[i]; if (k && fow.visibleAt(k.x, k.z)) effects.emitQuake(`emd${i}`, k.x, k.z, k.r + 1, dt, 40); }

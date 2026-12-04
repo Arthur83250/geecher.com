@@ -19,6 +19,11 @@ export function createInfoPanel({ parent }) {
   img.alt = '';
   img.decoding = 'async';
   view.append(img);
+  // Étape 569 : une pastille en haut à gauche de la miniature (« Indestructible » : un monument hors Obscurité)
+  const badge = document.createElement('span');
+  badge.className = 'dn-info-badge';
+  badge.hidden = true;
+  view.append(badge);
   // Étape 517 : en bas de la miniature, le niveau (tourelle) et son bouton « +1 »
   const lvBar = document.createElement('div');
   lvBar.className = 'dn-info-level';
@@ -140,6 +145,8 @@ export function createInfoPanel({ parent }) {
         }
       }
       const src = unitImageOf(info.image);
+      badge.hidden = !info.badge;
+      if (badge.textContent !== (info.badge ?? '')) badge.textContent = info.badge ?? '';
       if (img.getAttribute('src') !== src) img.src = src;
       dot.style.display = info.color ? '' : 'none';
       if (info.color) dot.style.background = info.color;
