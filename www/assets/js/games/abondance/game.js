@@ -61,7 +61,7 @@ import { createTowers, TOWER_HEIGHT, BARRACKS_HEIGHTS, barracksSmoke } from './t
 import { createZoneRing, setInfluenceShown } from './zone-ring.js';
 import { createArmySelectPanel } from './army-select-panel.js';
 import { createHatchZones } from './hatch-zones.js'; // (étape 590 : les zones non constructibles, à la pose)
-import { CRYSTAL_SPOTS } from './zones.js'; // (étape 581 : le panneau « Armée »)
+import { buildingObstacles, buildingRadius, obstacleDiscs, armySpacing } from './zones.js'; // (étape 596 : les obstacles d'une pose, partagés avec le serveur)
 import { selRingGeometry, disposeSelRings, SEL_RING_SPIN } from './sel-ring.js'; // (étape 580 : l'arc de sélection)
 import { createArmies, hasBanner, ARMY_HEIGHT } from './army.js';
 import { createChat } from './chat.js';
@@ -1386,7 +1386,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     if (started && !isDark(nowMs) && pausedAtLocal === null) {
       const prosper = (id) => heroPerk({ teams: teamOfId }, id, 'prosperity', 1) > 1 && !eliminated.has(id);
       const push = (key, x, z, r, h, owner) => { const s = { key, x, z, r, h, owner }; if (prosper(owner) && seenBy(s)) halo.push({ ...s, color: colorFor(spawnOf[owner]) }); };
-      for (const t of towerList) if (isBarracks(t) && !t.awaiting) push(`tower:${t.id}`, t.x, t.z, barracksFootprint(barracksLevel(ecoAll[t.owner])) * 1.3, 2.4, t.owner);
+      for (const t of towerList) if (isBarracks(t) && !t.awaiting) push(`tower:${t.id}`, t.x, t.z, buildingRadius(t, ecoAll[t.owner]) * 1.3, 2.4, t.owner);
     }
     halos.sync(halo, tSec, dt);
     // (étape 496 : Néoptis — les unités ennemies ralenties dans sa zone, pendant l'Obscurité : le même halo, en dégradé du néant)
@@ -2963,7 +2963,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     // Étape 361 : mes bâtiments commandés — ouvriers en route, puis chantier : le sceau de marche posé à leur emplacement, à leur taille
     for (const t of towerList) {
       if (t.owner !== myId || !(t.awaiting || buildingOf('tower', t.id) || buildingOf('barracks', t.id))) continue;
-      list.push({ id: `site-t${t.id}`, points: [[t.x, t.z]], color: colorFor(spawnOf[myId]), site: true, r: isBarracks(t) ? barracksFootprint(barracksLevel(eco)) : TOWER_RADIUS });
+      list.push({ id: `site-t${t.id}`, points: [[t.x, t.z]], color: colorFor(spawnOf[myId]), site: true, r: buildingRadius(t, eco) });
     }
     for (const [index, owner] of Object.entries(exploited)) {
       const res = resList[index];
@@ -3062,12 +3062,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       hatchAt = performance.now();
       const mine = influenceOf(myId);
       const near = (x, z, r) => mine.some((q) => Math.hypot(x - q.x, z - q.z) <= q.R + r);
-      const list = [];
-      const add = (x, z, r) => { if (near(x, z, r)) list.push({ x, z, r: r + 0.3 }); };
-      for (const id of Object.keys(nameOfId)) { if (eliminated.has(id)) continue; const c = placement.zoneOf(id); if (c) add(c[0], c[1], CENTER_RESERVE); }
-      for (const r of resList) if (r) add(r[1], r[2], ZONE_RADIUS);
-      for (const [x, z] of CRYSTAL_SPOTS) add(x, z, ZONE_RADIUS);
-      for (const t of towerList) add(t.x, t.z, isBarracks(t) ? barracksFootprint(barracksLevel(ecoAll[t.owner])) : TOWER_RADIUS);
+      // (étape 596 : exactement les obstacles de la règle — zones.buildingObstacles, les mêmes que le serveur)
+      const list = obstacleDiscs(buildObstacles()).filter((d) => near(d.x, d.z, d.r)).map((d) => ({ ...d, r: d.r + 0.3 }));
       hatch.show(list, colorFor(spawnOf[myId]));
     }
     hatch.update(dt);
@@ -3078,12 +3074,16 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   let towerMode = false; // false | 'tower' | 'barracks' (étape 133 : les casernes se posent de la même façon)
   /** Même vérification que le serveur : dans ma zone d'influence, sur la terre, sans toucher ressources, centres et tours. */
   function towerSpotValid(x, z) {
-    return towerSpotOk(x, z, influenceOf(myId), {
-      nodes: resList.filter(Boolean).map(([, rx, rz]) => [rx, rz]),
-      centers: Object.keys(nameOfId).filter((id) => !eliminated.has(id)).map((id) => { const c = placement.zoneOf(id); return c ? [c[0], c[1], CENTER_RESERVE] : null; } /* (étape 366 : la zone réservée du centre) */).filter(Boolean), // (étape 212 : leur taille)
-      towers: towerList.map((t) => [t.x, t.z, isBarracks(t) ? barracksFootprint(barracksLevel(ecoAll[t.owner])) : TOWER_RADIUS]),
-      enemies: enemyZones(),
-    });
+    return towerSpotOk(x, z, influenceOf(myId), { ...buildObstacles(), enemies: enemyZones() });
+  }
+  /**
+   * Étape 596 : les obstacles d'une pose de bâtiment — zones.buildingObstacles, la même liste que le serveur : les centres debout
+   * (`rebuild` : un centre reconstruit — sans les centres tombés, avec ceux en chantier), les ressources, les tours et casernes.
+   */
+  function buildObstacles({ rebuild = false } = {}) {
+    const centers = Object.keys(nameOfId).filter((id) => !eliminated.has(id) && !(rebuild && fallen.has(id))).map((id) => placement.zoneOf(id)).filter(Boolean);
+    if (rebuild) for (const b of buildList) if (b.kind === 'center' && Number.isFinite(b.x)) centers.push([b.x, b.z]);
+    return buildingObstacles({ resources: resList, centers, towers: towerList, economy: ecoAll });
   }
   /** Zones d'influence des autres joueurs encore en jeu : on n'y pose pas de tour. */
   const enemyZones = () => Object.keys(nameOfId).filter((id) => !isAlly(id) && !eliminated.has(id) && placement.zoneOf(id)).flatMap((id) => influenceOf(id));
@@ -3119,11 +3119,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   }
   /** Étape 448 : même vérification que le serveur — la place d'un centre reconstruit (n'importe où, hors des obstacles). */
   function centerSpotValid(x, z) {
-    return centerSpotOk(x, z, {
-      nodes: resList.filter(Boolean).map(([, rx, rz]) => [rx, rz]),
-      centers: Object.keys(nameOfId).filter((id) => !eliminated.has(id) && !fallen.has(id)).map((id) => { const c = placement.zoneOf(id); return c ? [c[0], c[1], CENTER_RESERVE] : null; }).filter(Boolean),
-      towers: towerList.map((t) => [t.x, t.z, isBarracks(t) ? barracksFootprint(barracksLevel(ecoAll[t.owner])) : TOWER_RADIUS]),
-    });
+    return centerSpotOk(x, z, buildObstacles({ rebuild: true })); // (étape 596)
   }
   const centerGhost = createZoneRing({ scene, groundY: GROUND_Y, solid: true }); // (étape 448 : la place du centre, en pose)
   function enterTowerMode(type = 'tower') {
@@ -3179,10 +3175,9 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   let minePointer = null;
   function mineSpotValid(x, z) {
     return mineSpotOk(x, z, influenceOf(myId), {
-      nodes: resList.filter(Boolean).map(([, rx, rz]) => [rx, rz]),
-      centers: Object.keys(nameOfId).filter((id) => !eliminated.has(id)).map((id) => { const c = placement.zoneOf(id); return c ? [c[0], c[1], CENTER_RESERVE] : null; } /* (étape 366 : la zone réservée du centre) */).filter(Boolean), // (étape 212 : leur taille)
-      towers: towerList.map((t) => [t.x, t.z, isBarracks(t) ? barracksFootprint(barracksLevel(ecoAll[t.owner])) : TOWER_RADIUS]),
-      armies: armyList.map((a) => { const p = armies.positionOf(a.id, clock()); return p ? [p.x, p.z] : [a.x, a.z]; }),
+      ...buildObstacles(), // (étape 596)
+      // (étape 596 : comme le serveur — l'écart entre deux armées selon leurs encombrements ; avant : un rayon fixe)
+      armies: armyList.map((a) => { const p = armies.positionOf(a.id, clock()) ?? a; return [p.x, p.z, armySpacing(a, { kind: 'infantry', men: ARMY_MEN })]; }),
       mines: mineList.map((m) => [m.x, m.z]),
     });
   }
@@ -3771,7 +3766,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         }
         for (const t of towerList) {
           if (!shielded(t.owner) || t.awaiting || !seenBy(t)) continue; // (étape 572)
-          const r = (isBarracks(t) ? barracksFootprint(barracksLevel(ecoAll[t.owner])) : TOWER_RADIUS) + 1.2;
+          const r = buildingRadius(t, ecoAll[t.owner]) + 1.2;
           list.push({ key: `t${t.id}`, x: t.x, z: t.z, r, h: r * 1.1 });
         }
         for (const [i, o] of Object.entries(exploited)) {

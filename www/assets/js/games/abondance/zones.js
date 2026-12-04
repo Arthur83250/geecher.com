@@ -658,6 +658,35 @@ export function influenceZones(owner, center, centerRadius, towers = [], eco = n
 export const inInfluence = (list, x, z, r = ZONE_RADIUS) => list.some((q) => inZone(Math.hypot(x - q.x, z - q.z), q.R, r));
 /** (x, z) est-il dans une des zones d'influence `enemies` ([{ x, z, R }]) des AUTRES joueurs ? */
 export const inEnemyZone = (x, z, enemies = []) => enemies.some((q) => Math.hypot(x - q.x, z - q.z) <= q.R);
+// ---------- Étape 596 : les OBSTACLES d'une pose de bâtiment — une seule définition, pour le serveur (la règle) et le client
+// (le fantôme rouge ou vert, les zones hachurées) ----------
+/** L'emprise (m) d'une tour, ou d'une caserne (au niveau du centre de son propriétaire : `eco`). */
+export const buildingRadius = (t, eco) => (isBarracks(t) ? barracksFootprint(barracksLevel(eco)) : TOWER_RADIUS);
+/**
+ * Les obstacles d'une pose : { nodes: [[x, z]], centers: [[x, z, r]], towers: [[x, z, r]] }.
+ * `resources` : [[type, x, z] | null] ; `centers` : [[x, z]] — les centres qui comptent (debout, ou en chantier), chacun avec sa
+ * zone réservée (CENTER_RESERVE) ; `towers` : [{ x, z, type, owner }] — tours et casernes, à leur emprise ; `economy` : { id: eco }.
+ */
+export function buildingObstacles({ resources = [], centers = [], towers = [], economy = {} } = {}) {
+  return {
+    nodes: resources.filter(Boolean).map(([, x, z]) => [x, z]),
+    centers: centers.map(([x, z]) => [x, z, CENTER_RESERVE]),
+    towers: towers.map((t) => [t.x, t.z, buildingRadius(t, economy?.[t.owner])]),
+  };
+}
+/**
+ * Un élément de rayon `r` en (x, z) est-il à l'écart de tous ces groupes de points ? `groups` : [[points, rayon par défaut], ...] —
+ * un point [x, z] prend le rayon par défaut de son groupe, un point [x, z, r] le sien ; `gap` : l'écart minimal en plus (m).
+ */
+export const spotClear = (x, z, r, gap, groups) => groups.every(([pts, rr]) => pts.every(([ox, oz, or]) => Math.hypot(ox - x, oz - z) >= (or ?? rr) + r + gap));
+/** Les disques NON CONSTRUCTIBLES de ces obstacles (cristaux compris) : [{ x, z, r }] — les zones hachurées de la pose. */
+export function obstacleDiscs({ nodes = [], centers = [], towers = [] } = {}) {
+  const out = [];
+  for (const [pts, rr] of [[nodes, ZONE_RADIUS], [CRYSTAL_SPOTS, ZONE_RADIUS], [centers, ZONE_RADIUS], [towers, TOWER_RADIUS]]) {
+    for (const [x, z, r] of pts) out.push({ x, z, r: r ?? rr });
+  }
+  return out;
+}
 /**
  * Une tour peut-elle être posée en (x, z) ? Sur la terre, son centre dans une zone d'influence du joueur, sans toucher
  * les ressources (`nodes`), les centres de commandement (`centers`) ni les autres tours (`towers`) : [[x, z], ...], et hors
@@ -668,8 +697,7 @@ export function towerSpotOk(x, z, list, { nodes = [], centers = [], towers = [],
   if (!list.some((q) => Math.hypot(x - q.x, z - q.z) <= q.R)) return false;
   // (étape 382 : on peut désormais construire dans la zone d'influence d'un autre joueur — `enemies` n'est plus utilisé)
   // (étape 212 : un centre ou une caserne peut donner son propre rayon : [x, z, r])
-  const clear = (pts, rr) => pts.every(([ox, oz, or]) => Math.hypot(ox - x, oz - z) >= (or ?? rr) + TOWER_RADIUS + 0.3);
-  return clear(nodes, ZONE_RADIUS) && clear(CRYSTAL_SPOTS, ZONE_RADIUS) && clear(centers, ZONE_RADIUS) && clear(towers, TOWER_RADIUS);
+  return spotClear(x, z, TOWER_RADIUS, 0.3, [[nodes, ZONE_RADIUS], [CRYSTAL_SPOTS, ZONE_RADIUS], [centers, ZONE_RADIUS], [towers, TOWER_RADIUS]]);
 }
 /**
  * Étape 448 : un centre de commandement reconstruit (niveau 0) peut-il être posé en (x, z) ? N'importe où sur la carte : sur la
@@ -679,8 +707,7 @@ export function towerSpotOk(x, z, list, { nodes = [], centers = [], towers = [],
 export function centerSpotOk(x, z, { nodes = [], centers = [], towers = [] } = {}) {
   const R = CENTER_RESERVE;
   if (!zoneFits(x, z, R)) return false;
-  const clear = (pts, rr) => pts.every(([ox, oz, or]) => Math.hypot(ox - x, oz - z) >= (or ?? rr) + R + 0.3);
-  return clear(nodes, ZONE_RADIUS) && clear(CRYSTAL_SPOTS, ZONE_RADIUS) && clear(centers, CENTER_RESERVE) && clear(towers, TOWER_RADIUS);
+  return spotClear(x, z, R, 0.3, [[nodes, ZONE_RADIUS], [CRYSTAL_SPOTS, ZONE_RADIUS], [centers, CENTER_RESERVE], [towers, TOWER_RADIUS]]);
 }
 /** Étape 380 : les emplacements des cristaux luminescents (ils sortent de terre à chaque Obscurité) — jamais de bâtiment dessus. */
 export const CRYSTAL_SPOTS = DARK_EVENTS.crystal.spots;
@@ -700,8 +727,7 @@ export const buryMsOf = (eco) => ((eco?.upgrades ?? []).includes('buryFast') ? B
 export function mineSpotOk(x, z, list, { nodes = [], centers = [], towers = [], armies = [], mines = [] } = {}) {
   if (!zoneFits(x, z, MINE_RADIUS + 0.05)) return false;
   if (!list.some((q) => Math.hypot(x - q.x, z - q.z) <= q.R)) return false;
-  const clear = (pts, rr) => pts.every(([ox, oz, or]) => Math.hypot(ox - x, oz - z) >= (or ?? rr) + MINE_RADIUS + 0.2);
-  return clear(nodes, ZONE_RADIUS) && clear(CRYSTAL_SPOTS, ZONE_RADIUS) && clear(centers, ZONE_RADIUS) && clear(towers, TOWER_RADIUS) && clear(armies, ZONE_RADIUS) && clear(mines, MINE_RADIUS);
+  return spotClear(x, z, MINE_RADIUS, 0.2, [[nodes, ZONE_RADIUS], [CRYSTAL_SPOTS, ZONE_RADIUS], [centers, ZONE_RADIUS], [towers, TOWER_RADIUS], [armies, ZONE_RADIUS], [mines, MINE_RADIUS]]);
 }
 
 // ---------- Séisme du géant irradié et missile nucléaire (étape 65, améliorations avancées du niveau 5) ----------

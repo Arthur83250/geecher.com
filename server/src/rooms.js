@@ -1850,9 +1850,7 @@ class RoomManager {
     if (game.mines.filter((m) => m.owner === player.id).length >= zones.MINE_MAX) return fail('mine_limit');
     const px = Math.round(x * 100) / 100, pz = Math.round(z * 100) / 100;
     const ok = zones.mineSpotOk(px, pz, this.#influenceOf(game, player.id, now), {
-      nodes: game.resources.filter(Boolean).map(([, rx, rz]) => [rx, rz]),
-      centers: Object.entries(game.zones).filter(([id]) => !game.eliminated.includes(id)).map(([id, c]) => [c[0], c[1], zones.CENTER_RESERVE]), // (étape 212 : leur taille ; étape 366 : leur zone réservée, celle de leur plus haut niveau)
-      towers: game.towers.map((t) => [t.x, t.z, this.#towerR(game, t)]),
+      ...this.#buildObstacles(game), // (étape 596)
       armies: game.armies.map((a) => { const p = zones.armyPosAt(a, now); return [p.x, p.z, zones.armySpacing(a, { kind: 'infantry', men: zones.ARMY_MEN })]; }), // (étape 255 : écart selon les deux encombrements)
       mines: game.mines.filter((m) => m.owner === player.id).map((m) => [m.x, m.z]), // (celles des autres restent secrètes)
     });
@@ -2165,7 +2163,16 @@ class RoomManager {
   // Étape 212 : le centre de commandement et la caserne grandissent avec le niveau du centre de leur propriétaire
   #ccLevelOf(game, id) { return game.economy?.[id]?.ccLevel ?? 1; }
   #centerR(game, id) { return zones.centerFootprint(this.#ccLevelOf(game, id)); }
-  #towerR(game, t) { return zones.isBarracks(t) ? zones.barracksFootprint(zones.barracksLevel(game.economy?.[t.owner])) : zones.TOWER_RADIUS; }
+  #towerR(game, t) { return zones.buildingRadius(t, game.economy?.[t.owner]); }
+  /**
+   * Étape 596 : les obstacles d'une pose de bâtiment (zones.buildingObstacles) — les centres debout ; `rebuild` (un centre
+   * reconstruit) : sans les centres tombés, avec ceux en chantier.
+   */
+  #buildObstacles(game, { rebuild = false } = {}) {
+    const centers = Object.entries(game.zones).filter(([id]) => !game.eliminated.includes(id) && !(rebuild && game.fallen?.[id])).map(([, c]) => c);
+    if (rebuild) for (const b of game.builds ?? []) if (b.kind === 'center') centers.push([b.x, b.z]);
+    return zones.buildingObstacles({ resources: game.resources, centers, towers: game.towers, economy: game.economy });
+  }
   #towerObstacle(game, t) { return zones.isBarracks(t) ? zones.barracksObstacle(zones.barracksLevel(game.economy?.[t.owner])) : zones.OBSTACLE_RADIUS.tower; }
 
   #obstacles(game) {
@@ -3282,9 +3289,7 @@ class RoomManager {
     const enemies = this.#enemyInfluence(game, player.id, now);
     // (étape 382 : la zone d'influence d'un autre joueur n'empêche plus de construire)
     const ok = zones.towerSpotOk(px, pz, this.#influenceOf(game, player.id, now), {
-      nodes: game.resources.filter(Boolean).map(([, rx, rz]) => [rx, rz]),
-      centers: Object.entries(game.zones).filter(([id]) => !game.eliminated.includes(id)).map(([id, c]) => [c[0], c[1], zones.CENTER_RESERVE]), // (étape 212 : leur taille ; étape 366 : leur zone réservée, celle de leur plus haut niveau)
-      towers: game.towers.map((t) => [t.x, t.z, this.#towerR(game, t)]),
+      ...this.#buildObstacles(game), // (étape 596 : la même liste que le client — zones.buildingObstacles)
       enemies,
     });
     if (!ok) return fail('bad_spot');
@@ -3321,12 +3326,7 @@ class RoomManager {
     if ((game.builds ?? []).some((b) => b.owner === player.id && b.kind === 'center')) return fail('building');
     const px = Math.round(x * 100) / 100, pz = Math.round(z * 100) / 100;
     const ok = zones.centerSpotOk(px, pz, {
-      nodes: game.resources.filter(Boolean).map(([, rx, rz]) => [rx, rz]),
-      centers: [
-        ...Object.entries(game.zones).filter(([id]) => !game.eliminated.includes(id) && !game.fallen?.[id]).map(([, c]) => [c[0], c[1], zones.CENTER_RESERVE]),
-        ...(game.builds ?? []).filter((b) => b.kind === 'center').map((b) => [b.x, b.z, zones.CENTER_RESERVE]),
-      ],
-      towers: game.towers.map((t) => [t.x, t.z, this.#towerR(game, t)]),
+      ...this.#buildObstacles(game, { rebuild: true }), // (étape 596 : sans les centres tombés, avec ceux en chantier)
     });
     if (!ok) return fail('bad_spot');
     this.#settle(eco, now);
@@ -3358,9 +3358,7 @@ class RoomManager {
     const px = Math.round(x * 100) / 100, pz = Math.round(z * 100) / 100;
     const enemies = this.#enemyInfluence(game, player.id, now);
     const ok = zones.towerSpotOk(px, pz, this.#influenceOf(game, player.id, now), {
-      nodes: game.resources.filter(Boolean).map(([, rx, rz]) => [rx, rz]),
-      centers: Object.entries(game.zones).filter(([id]) => !game.eliminated.includes(id)).map(([id, c]) => [c[0], c[1], zones.CENTER_RESERVE]), // (étape 212 : leur taille ; étape 366 : leur zone réservée, celle de leur plus haut niveau)
-      towers: game.towers.map((t) => [t.x, t.z, this.#towerR(game, t)]),
+      ...this.#buildObstacles(game), // (étape 596 : la même liste que le client — zones.buildingObstacles)
       enemies,
     });
     if (!ok) return fail('bad_spot');
