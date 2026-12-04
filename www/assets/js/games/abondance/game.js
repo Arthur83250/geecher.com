@@ -2774,7 +2774,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         if (a.burnUntil > clock()) status.push({ text: `🔥 Brûlure · ${Math.ceil((a.burnUntil - clock()) / 1000)} s`, tone: 'burn' }); // (étape 489 : Kleomène)
       }
     } else if (t.kind === 'center') { /* (étape 389 : le niveau est dans le nom ; rien d'autre sous les PV) */ }
-    else if (t.kind === 'exploit' && !buildingOf('exploit', t.index)) lines.push(o === undefined ? 'Ressource libre' : `Exploitée par ${whoText(o)}`); // (étape 421 : libre ou prise ; étape 564 : rien pendant sa construction)
+    else if (t.kind === 'exploit' && o === undefined) lines.push('Ressource libre'); // (étape 421 ; étape 565 : plus de « Exploitée par … » — le joueur est dans le titre)
     // Étape 558 : un objet neutre — ses PV et ce qu'il rapporte (plus de description) ; le rocher sur gisement : ses PV seuls
     else if (t.kind === 'boulder' || t.kind === 'rock' || t.kind === 'decor' || t.kind === 'relic') {
       if (hp) lines.push(`${Math.max(0, Math.ceil(hp.hp))} PV`);
@@ -2950,7 +2950,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const o = selectedOther;
     if (o?.kind === 'center') return fallen.has(myId) ? null : 'center';
     if (o?.kind === 'tower') { const t = towerList.find((q) => q.id === o.id); return t && t.owner === myId ? `${isBarracks(t) ? 'barracks' : 'tower'}:${t.id}` : null; }
-    if (o?.kind === 'exploit') return exploited[o.index] === myId && !buildingOf('exploit', o.index) ? `exploit:${o.index}` : null; // (étape 564 : en construction — pas d'actions à droite)
+    if (o?.kind === 'exploit') return null; // (étape 565 : mon exploitation — en construction ou terminée — n'a pas d'actions à droite)
     if (o?.kind === 'mine') return mineList.some((m) => m.id === o.id && m.owner === myId) ? `mine:${o.id}` : null;
     return null;
   }
