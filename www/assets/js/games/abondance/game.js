@@ -2416,6 +2416,13 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         const go = attackMenu(hit, foe).items[0];
         if (go?.onSelect && !go.disabled) { go.onSelect(); return; }
       }
+      // Étape 568 : un objet NEUTRE (rocher, rocher sur gisement, temple, ruines, objet de la nuit…) — plus de menu : mes armées
+      // sélectionnées l'attaquent directement ; sans armée (ou attaque impossible, ex. le décor hors Obscurité), rien
+      if (['boulder', 'rock', 'decor', 'relic'].includes(foe.kind)) {
+        const go = attackMenu(hit, foe).items[0];
+        if (selIds.length && go?.onSelect && !go.disabled) go.onSelect();
+        return;
+      }
       inspected = null;
       labels.setSuppressed(true);
       buildMenu = () => attackMenu(hit, foe);
