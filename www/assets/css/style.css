@@ -3861,8 +3861,8 @@
 
 /* (étape 395 : les rangées qui ne tiennent pas défilent) */
 .dn-acts-list.is-tiles .dn-tile-btn {
-  width: min(var(--tile, 120px), 120px);
-  height: min(var(--tile, 120px), 120px);
+  width: min(var(--tile, 90px), 90px);
+  height: min(var(--tile, 90px), 90px);
   aspect-ratio: auto;
 }
 
