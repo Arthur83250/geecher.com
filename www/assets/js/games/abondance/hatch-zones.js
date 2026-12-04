@@ -44,6 +44,13 @@ export function createHatchZones({ scene, groundY = 0 }) {
   mesh.frustumCulled = false;
   mesh.userData.noPick = true;
   scene.add(mesh);
+  // Étape 592 : l'emprise FINALE du bâtiment en cours de pose (une caserne : son dernier niveau), sous le curseur
+  const cur = new THREE.InstancedMesh(geo, mat, 1);
+  cur.count = 0;
+  cur.renderOrder = 2;
+  cur.frustumCulled = false;
+  cur.userData.noPick = true;
+  scene.add(cur);
   const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
   let target = 0, level = 0;
   return {
@@ -60,11 +67,19 @@ export function createHatchZones({ scene, groundY = 0 }) {
       target = 1;
     },
     hide() { target = 0; },
+    /** Étape 592 : le disque du bâtiment à poser, en (x, z), de rayon r — null : aucun. */
+    cursor(x, z, r) {
+      if (x == null) { cur.count = 0; return; }
+      cur.setMatrixAt(0, _m.compose(_p.set(x, groundY + 0.13, z), _q, _s.set(r, 1, r)));
+      cur.instanceMatrix.needsUpdate = true;
+      cur.count = 1;
+    },
     update(dt) { // (apparaît et disparaît en douceur)
       level += (target - level) * (1 - Math.exp(-(dt || 0) * 12));
       mat.uniforms.uOpacity.value = level;
       mesh.visible = level > 0.01 && mesh.count > 0;
+      cur.visible = level > 0.01 && cur.count > 0;
     },
-    dispose() { scene.remove(mesh); geo.dispose(); mat.dispose(); },
+    dispose() { scene.remove(mesh); scene.remove(cur); geo.dispose(); mat.dispose(); },
   };
 }
