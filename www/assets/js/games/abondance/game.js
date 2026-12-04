@@ -59,7 +59,9 @@ import { EXPLOIT, STOCKS, WORKER_PRICE, ZONE_RADIUS, ZONE_BASE_RADIUS, inZone, z
 import { createMines } from './mines.js';
 import { createTowers, TOWER_HEIGHT, BARRACKS_HEIGHTS, barracksSmoke } from './tower.js';
 import { createZoneRing, setInfluenceShown } from './zone-ring.js';
-import { createArmySelectPanel } from './army-select-panel.js'; // (étape 581 : le panneau « Armée »)
+import { createArmySelectPanel } from './army-select-panel.js';
+import { createHatchZones } from './hatch-zones.js'; // (étape 590 : les zones non constructibles, à la pose)
+import { CRYSTAL_SPOTS } from './zones.js'; // (étape 581 : le panneau « Armée »)
 import { selRingGeometry, disposeSelRings, SEL_RING_SPIN } from './sel-ring.js'; // (étape 580 : l'arc de sélection)
 import { createArmies, hasBanner, ARMY_HEIGHT } from './army.js';
 import { createChat } from './chat.js';
@@ -3027,6 +3029,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       ring.show(c[0], c[1], liveRadius(who), colorFor(spawnOf[who]), ppm);
     } else ring.hide();
     ring.update(seconds, dt);
+    updateHatch(dt); // (étape 590)
     // Zones des tours d'influence : la tour survolée ; toutes les miennes quand mon centre ou une de mes tours est sélectionné,
     // pendant la pose d'une tour et en mode réparation
     const ppm = canvas.height / ((camera.top - camera.bottom) / camera.zoom);
@@ -3048,6 +3051,27 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     if (!c) ring.setOthers([]);
   }
   const towerRings = [];
+  // Étape 590 : pendant la pose d'une tour ou d'une caserne — les zones NON CONSTRUCTIBLES de ma zone d'influence, hachurées à ma
+  // couleur : la réserve de chaque centre (son évolution jusqu'au niveau 5), les ressources, les cristaux, les tours et casernes
+  const hatch = createHatchZones({ scene, groundY: GROUND_Y });
+  let hatchAt = -Infinity;
+  function updateHatch(dt) {
+    const on = towerMode && towerMode !== 'center';
+    if (!on) hatch.hide();
+    else if (performance.now() - hatchAt > 250) { // (4 fois par seconde : les tours et les centres bougent peu)
+      hatchAt = performance.now();
+      const mine = influenceOf(myId);
+      const near = (x, z, r) => mine.some((q) => Math.hypot(x - q.x, z - q.z) <= q.R + r);
+      const list = [];
+      const add = (x, z, r) => { if (near(x, z, r)) list.push({ x, z, r: r + 0.3 }); };
+      for (const id of Object.keys(nameOfId)) { if (eliminated.has(id)) continue; const c = placement.zoneOf(id); if (c) add(c[0], c[1], CENTER_RESERVE); }
+      for (const r of resList) if (r) add(r[1], r[2], ZONE_RADIUS);
+      for (const [x, z] of CRYSTAL_SPOTS) add(x, z, ZONE_RADIUS);
+      for (const t of towerList) add(t.x, t.z, isBarracks(t) ? barracksFootprint(barracksLevel(ecoAll[t.owner])) : TOWER_RADIUS);
+      hatch.show(list, colorFor(spawnOf[myId]));
+    }
+    hatch.update(dt);
+  }
 
   // ----- Pose d'une tour d'influence : un fantôme suit le curseur (rouge si l'emplacement est impossible) -----
   let centerPointer = null; // (étape 448 : la pose d'un centre reconstruit — le point visé)
