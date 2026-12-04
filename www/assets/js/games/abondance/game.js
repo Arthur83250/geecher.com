@@ -59,6 +59,7 @@ import { EXPLOIT, STOCKS, WORKER_PRICE, ZONE_RADIUS, ZONE_BASE_RADIUS, inZone, z
 import { createMines } from './mines.js';
 import { createTowers, TOWER_HEIGHT, BARRACKS_HEIGHTS, barracksSmoke } from './tower.js';
 import { createZoneRing, setInfluenceShown } from './zone-ring.js';
+import { selRingGeometry, disposeSelRings, SEL_RING_SPIN } from './sel-ring.js'; // (étape 580 : l'arc de sélection)
 import { createArmies, hasBanner, ARMY_HEIGHT } from './army.js';
 import { createChat } from './chat.js';
 import { createDayCycle } from './day-cycle.js';
@@ -92,43 +93,35 @@ function defaultRendererFactory(canvas) {
  * Étape 232 : sélection — le sceau fourni (un anneau de symboles mystiques) posé au sol autour de l'élément sélectionné, à la
  * couleur de son joueur, qui tourne lentement. (La texture est blanche, ses motifs en niveaux de gris : la couleur la teinte.)
  */
-const SEL_TEX_URL = new URL('../../../img/abondance/fx/cercle-selection.jpg', import.meta.url).href; // (étape 307 : JPEG 512, un masque : alphaMap)
 const GHOST_OK = '#3ddc6a'; // (étape 339) hologramme de construction : vert si on peut poser, rouge sinon (hors zone…)
-let selTex = null;
 function createSelectionDiscs(scene, groundY) {
-  selTex ??= (() => { const t = new THREE.TextureLoader().load(SEL_TEX_URL); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; return t; })();
-  const mat = noFog(new THREE.MeshBasicMaterial({ alphaMap: selTex, transparent: true, opacity: 1, depthWrite: false }));
-  const geo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+  // Étape 580 : plus de sceau plein — un ARC fin qui tourne autour de chaque élément (sel-ring.js), à la couleur donnée
+  const mat = noFog(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }));
   const pool = [];
-  // (étape 482 : un cercle CREUX pour une unité invisible — on la voit mieux, translucide, au milieu)
-  const ringMat = noFog(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false }));
-  const ringGeo = new THREE.RingGeometry(0.88, 1, 72).rotateX(-Math.PI / 2);
   const make = () => {
-    const m = new THREE.Mesh(geo, mat);
+    const m = new THREE.Mesh(selRingGeometry(2), mat);
     m.renderOrder = 1;
-    const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.renderOrder = 1;
-    m.userData.ring = ring;
-    scene.add(m, ring);
+    scene.add(m);
     pool.push(m);
   };
   return {
-    /** list : [{ x, z, r }, ...] (vide : aucun disque) — r : le rayon à entourer (l'anneau passe juste autour). */
+    /** list : [{ x, z, r }, ...] (vide : aucun arc) — r : le rayon à entourer (le contact de l'élément avec le sol). */
     show(list, color) {
       while (pool.length < list.length) make();
       mat.color.set(color);
-      ringMat.color.set(color);
-      const spin = performance.now() / 1000 * 0.25;
+      const spin = (performance.now() / 1000) * SEL_RING_SPIN;
       pool.forEach((m, i) => {
-        const d = list[i], ring = m.userData.ring;
-        m.visible = !!d && !d.hollow;
-        ring.visible = !!d && !!d.hollow;
-        if (d?.hollow) { ring.position.set(d.x, groundY + 0.15, d.z); ring.scale.setScalar(d.r); return; }
-        if (d) { m.position.set(d.x, groundY + 0.15, d.z); /* (étape 464 : un peu plus haut — visible sur les ponts) */ m.scale.setScalar(d.r); /* (étape 308 : le bord du sceau à r — r : le rayon de l'asset, un peu plus ; voir SEL_PAD) */ /* (étape 296 : nouveau sceau — l'élément dans le double cercle fin ; les inscriptions tout autour) */ m.rotation.y = spin; }
+        const d = list[i];
+        m.visible = !!d;
+        if (!d) return;
+        const g = selRingGeometry(d.r);
+        if (m.geometry !== g) m.geometry = g;
+        m.position.set(d.x, groundY + 0.15, d.z); // (étape 464 : un peu plus haut — visible sur les ponts)
+        m.rotation.y = spin + i * 1.3;
       });
     },
-    hide() { for (const m of pool) { m.visible = false; m.userData.ring.visible = false; } },
-    dispose() { for (const m of pool) scene.remove(m, m.userData.ring); geo.dispose(); mat.dispose(); ringGeo.dispose(); ringMat.dispose(); },
+    hide() { for (const m of pool) m.visible = false; },
+    dispose() { for (const m of pool) scene.remove(m); mat.dispose(); },
   };
 }
 
@@ -2921,6 +2914,16 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       if (q) effects.emitCombat(`t${a.id}`, q[0], q[1], dt);
     }
     const list = [];
+    // Étape 580 : le rayon de l'arc sous une cible attaquée — une armée : comme sa sélection ; un bâtiment : son emprise
+    const targetRingR = (t) => (t.kind === 'army' ? armySelR(t.id) : ({ center: 6.2, tower: 4.4, exploit: 5, boulder: 5, mine: 2, rock: 4, decor: 5, relic: 2.5 }[t.kind] ?? 4.6) * 0.85);
+    for (const a of armyList) { // (étape 580 : une armée arrivée qui attaque sa cible : l'arc reste sous la cible)
+      if (a.owner !== myId || !a.target || isConvoy(a)) continue;
+      const p = armies.positionOf(a.id, nowMs);
+      if (!p || (a.path?.length && !p.arrived) || a.paused?.path?.length) continue; // (en marche : plus bas)
+      const key = a.target.index !== undefined ? `${a.target.kind}:${a.target.index}` : `${a.target.kind}:${a.target.id}`;
+      const at = targetPosition(key, nowMs);
+      if (at && fow.visibleAt(at[0], at[1])) list.push({ id: a.id, points: [[p.x, p.z], at], color: colorFor(spawnOf[myId]), target: at, r: targetRingR(a.target) }); // (pas sous le brouillard)
+    }
     for (const a of armyList) {
       if (a.owner !== myId || !a.path?.length) continue;
       const p = armies.positionOf(a.id, nowMs);
@@ -2930,7 +2933,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       // Étape 161 : en attaque, le rond d'arrivée est SOUS la cible (bâtiment ou armée ennemie), à la taille de son emprise
       const key = a.target ? (a.target.index !== undefined ? `${a.target.kind}:${a.target.index}` : `${a.target.kind}:${a.target.id}`) : null;
       let at = key ? targetPosition(key, nowMs) : null;
-      let r = a.target ? ({ center: 6.2, tower: 4.4, exploit: 5, boulder: 5, army: 4.6, mine: 2 }[a.target.kind] ?? 4.6) : null;
+      let r = a.target ? targetRingR(a.target) : null; // (étape 580 : l'arc de sélection, au contact de la cible avec le sol)
       // Étape 163 : convoi d'ouvriers — le rond est au centre exact du bâtiment à construire (exploitation, tour, caserne)
       if (isConvoy(a)) {
         const res = a.convoy?.index !== undefined ? resList[a.convoy.index] : null;
@@ -4186,6 +4189,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       ring.dispose();
       selDisc.dispose();
       foeDisc.dispose();
+      disposeSelRings(); // (étape 580)
       labels.dispose();
       placement.dispose();
       resources.dispose();

@@ -5,9 +5,26 @@
 
 import * as THREE from 'three';
 import { noFog } from './fog-of-war.js';
+import { selRingGeometry, SEL_RING_SPIN } from './sel-ring.js'; // (étape 580)
 
 const Y = 0.2; // juste au-dessus du sol (étape 464 : un peu plus haut — visible sur les ponts)
 const SHOW_PATH = false; // étape 246 : l'itinéraire en pointillés est masqué (seul le sceau de destination reste)
+// Étape 580 : plus de sceau de marche ni d'attaque. Une marche : une petite gerbe de traits légers qui jaillissent du point visé,
+// à la couleur du joueur (une seule pour un groupe d'armées) ; une attaque : l'arc de sélection (sel-ring.js) sous la cible.
+const BURST_S = 0.55;      // s : durée de la gerbe
+const BURST_N = 12;        // traits
+const BURST_R0 = 0.5, BURST_R1 = 2.6; // m : rayon de départ et d'arrivée des traits
+const BURST_MERGE = 2.5;   // m : une gerbe déjà partie à moins de cette distance (il y a moins de 0,3 s) : pas d'autre
+function burstGeometry() {
+  const pos = [];
+  for (let k = 0; k < BURST_N; k++) {
+    const a = (k / BURST_N) * Math.PI * 2 + (k % 2 ? 0.12 : -0.08), l = k % 3 === 0 ? 0.55 : 0.4; // (des longueurs un peu variées)
+    pos.push(Math.cos(a) * (1 - l), 0, Math.sin(a) * (1 - l), Math.cos(a), 0, Math.sin(a));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  return g;
+}
 
 const pathMaterial = (color) => new THREE.ShaderMaterial({
   transparent: true,
@@ -59,13 +76,29 @@ export function createArmyOrders({ scene, groundY = 0 }) {
   attackTex ??= loadTex('cercle-attaque.jpg');
   const strip = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0); // de x = 0 à x = 1 (la longueur)
   const orders = new Map(); // id d'armée -> { marker, path, materials }
+  const burstGeo = burstGeometry();
+  const bursts = []; // { mesh, mat, t0 } (étape 580)
+  function spawnBurst(x, z, color, t) {
+    if (bursts.some((b) => t - b.t0 < 0.3 && Math.hypot(b.x - x, b.z - z) < BURST_MERGE)) return; // (un groupe : une seule gerbe)
+    const mat = noFog(new THREE.LineBasicMaterial({ color, transparent: true, opacity: 1, depthWrite: false }));
+    const mesh = new THREE.LineSegments(burstGeo, mat);
+    mesh.position.set(x, groundY + Y + 0.05, z);
+    mesh.renderOrder = 20;
+    mesh.frustumCulled = false;
+    group.add(mesh);
+    bursts.push({ mesh, mat, t0: t, x, z });
+  }
 
   function make(color) {
     const markerMat = noFog(new THREE.MeshBasicMaterial({ color, alphaMap: moveTex, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide })); // au sol, sous les armées ; sans brouillard
     const marker = new THREE.Mesh(cross, markerMat);
     marker.renderOrder = 20;
     group.add(marker);
-    return { marker, markerMat, color, paths: [] }; // paths : un plan par tronçon de l'itinéraire
+    const ringMat = noFog(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide })); // (étape 580 : l'arc sous la cible)
+    const ring = new THREE.Mesh(selRingGeometry(2), ringMat);
+    ring.renderOrder = 20;
+    group.add(ring);
+    return { marker, markerMat, ring, ringMat, color, paths: [], end: null }; // paths : un plan par tronçon de l'itinéraire
   }
 
   function segment(o, k) {
@@ -83,8 +116,8 @@ export function createArmyOrders({ scene, groundY = 0 }) {
   function remove(id) {
     const o = orders.get(id);
     if (!o) return;
-    group.remove(o.marker);
-    o.markerMat.dispose();
+    group.remove(o.marker, o.ring);
+    o.markerMat.dispose(); o.ringMat.dispose();
     for (const p of o.paths) { group.remove(p.mesh); p.mat.dispose(); }
     orders.delete(id);
   }
@@ -96,26 +129,31 @@ export function createArmyOrders({ scene, groundY = 0 }) {
      */
     update(list, seconds) {
       const seen = new Set();
-      const shown = []; // (étape 577 : les sceaux déjà affichés — des armées qui convergent au même endroit n'en ont qu'un)
       for (const { id, points, color, target = null, r = null, site = false } of list) { // (étape 361 : site — l'emplacement d'un bâtiment commandé)
         seen.add(id);
         if (!orders.has(id)) orders.set(id, make(color));
         const o = orders.get(id);
         const end = points[points.length - 1];
-        // (étape 161 : attaque — le rond est sous la cible elle-même, à la taille de son emprise ; sinon au point d'arrivée)
-        const m = target ?? end;
-        o.marker.position.set(m[0], groundY + Y + 0.01, m[1]);
-        // (étape 232 : sceau de marche, ou sceau d'attaque sous la cible, à la taille de son emprise ; ils tournent en sens inverses)
-        const tex = target ? attackTex : moveTex;
-        if (o.markerMat.alphaMap !== tex) { o.markerMat.alphaMap = tex; o.markerMat.needsUpdate = true; }
-        const sc = site && r ? r * 0.85 : (target && r ? r * 0.85 : 1.8) * 2; // (étape 577 : le sceau de cible et de marche ×2) // (étape 308 : le sceau dépasse juste un peu de la cible ; au sol, un sceau de marche plus petit ; étape 361 : un chantier, à sa taille)
-        // (étape 579 : un groupe d'armées = un seul sceau — un sceau qui chevaucherait un sceau déjà affiché (centres à moins d'un
-        // diamètre) est caché ; une armée envoyée juste à côté du cercle des autres a donc le sien)
-        const dup = !site && shown.some((q) => q.target === !!target && Math.hypot(q.x - m[0], q.z - m[1]) < Math.max(q.sc, sc) * 2);
-        o.marker.visible = !dup;
-        if (!dup && !site) shown.push({ x: m[0], z: m[1], target: !!target, sc });
-        o.marker.scale.set(sc, 1, sc);
-        o.marker.rotation.y = target ? -seconds * 0.6 : seconds * 0.35;
+        // Étape 580 : un chantier garde son sceau ; une attaque : l'arc sous la cible ; une marche : une gerbe au point visé
+        o.marker.visible = !!site;
+        o.ring.visible = !site && !!target;
+        if (site) {
+          o.marker.position.set(end[0], groundY + Y + 0.01, end[1]);
+          if (o.markerMat.alphaMap !== moveTex) { o.markerMat.alphaMap = moveTex; o.markerMat.needsUpdate = true; }
+          const sc = r ? r * 0.85 : 1.8;
+          o.marker.scale.set(sc, 1, sc);
+          o.marker.rotation.y = seconds * 0.35;
+        } else if (target) {
+          const g = selRingGeometry(r ?? 3);
+          if (o.ring.geometry !== g) o.ring.geometry = g;
+          o.ring.position.set(target[0], groundY + Y + 0.02, target[1]);
+          o.ring.rotation.y = seconds * SEL_RING_SPIN;
+          o.end = null;
+        } else if (!o.end || Math.hypot(o.end[0] - end[0], o.end[1] - end[1]) > 0.5) { // (un nouvel ordre de marche)
+          if (o.end !== null || o.fresh !== false) spawnBurst(end[0], end[1], color, seconds);
+          o.end = [end[0], end[1]];
+        }
+        o.fresh = false;
         for (let k = 0; k < o.paths.length || k < points.length - 1; k++) {
           const seg = segment(o, k);
           if (k >= points.length - 1) { seg.mesh.visible = false; continue; }
@@ -130,10 +168,20 @@ export function createArmyOrders({ scene, groundY = 0 }) {
         }
       }
       for (const id of [...orders.keys()]) if (!seen.has(id)) remove(id);
+      for (let i = bursts.length - 1; i >= 0; i--) { // (étape 580 : les traits jaillissent et s'effacent)
+        const b = bursts[i], k = (seconds - b.t0) / BURST_S;
+        if (k >= 1 || k < 0) { group.remove(b.mesh); b.mat.dispose(); bursts.splice(i, 1); continue; }
+        const e = 1 - (1 - k) ** 3;
+        b.mesh.scale.setScalar(BURST_R0 + (BURST_R1 - BURST_R0) * e);
+        b.mat.opacity = 1 - k * k;
+      }
     },
     dispose() {
       for (const id of [...orders.keys()]) remove(id);
       cross.dispose();
+      for (const b of bursts) { group.remove(b.mesh); b.mat.dispose(); }
+      bursts.length = 0;
+      burstGeo.dispose();
       strip.dispose();
       scene.remove(group);
     },
