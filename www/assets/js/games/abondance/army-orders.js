@@ -105,7 +105,8 @@ export function createArmyOrders({ scene, groundY = 0 }) {
         // (étape 161 : attaque — le rond est sous la cible elle-même, à la taille de son emprise ; sinon au point d'arrivée)
         const m = target ?? end;
         o.marker.position.set(m[0], groundY + Y + 0.01, m[1]);
-        const dup = !site && shown.some((q) => q.target === !!target && Math.hypot(q.x - m[0], q.z - m[1]) < 3);
+        // (étape 578 : un groupe d'armées = un seul sceau — même cible, ou des arrivées proches : à l'arrivée, le serveur les écarte un peu)
+        const dup = !site && shown.some((q) => q.target === !!target && Math.hypot(q.x - m[0], q.z - m[1]) < (target ? 3 : 12));
         o.marker.visible = !dup;
         if (!dup && !site) shown.push({ x: m[0], z: m[1], target: !!target });
         // (étape 232 : sceau de marche, ou sceau d'attaque sous la cible, à la taille de son emprise ; ils tournent en sens inverses)
