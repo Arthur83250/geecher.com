@@ -66,16 +66,15 @@ const D = zones.DARK_ARMY;
     assert.equal(c0 - ea.stock.crystal, zones.darkArmyCrystals('infantry'), '1 cristal');
     assert.equal(dark.hp, Math.round(plain.hp * D.hp), 'PV × 1,5');
     assert.ok(Math.abs(dark.speed - plain.speed * D.speed) < 1e-9, 'vitesse × 1,2');
-    // (étape 277 : 2 guerriers obscurs, comme les guerriers ; la tourelle 10 cristaux, le géant 20 ; 5 mines)
-    assert.ok(manager.buildArmy(room, pa, t, { kind: 'infantry', barracks: darkB.id }).ok);
-    assert.equal(manager.buildArmy(room, pa, t, { kind: 'infantry', barracks: darkB.id }).code, 'army_limit');
+    // (étape 588 : 1 armée obscure de chaque type, 3 mines obscures ; la tourelle 10 cristaux, le géant 20)
+    assert.equal(manager.buildArmy(room, pa, t, { kind: 'infantry', barracks: darkB.id }).code, 'unique_limit', '1 seule armée de guerriers obscurs');
     for (const [kind, c] of [['turret', 10], ['troll', 20]]) {
       const c1 = ea.stock.crystal;
       assert.ok(manager.buildArmy(room, pa, t, { kind, barracks: darkB.id }).ok, kind);
       assert.equal(c1 - ea.stock.crystal, c, `${kind} : ${c} cristaux`);
     }
-    for (let k = 0; k < 5; k++) assert.ok(manager.buildArmy(room, pa, t, { kind: 'mine', barracks: darkB.id }).ok, `mine ${k + 1}`);
-    assert.equal(manager.buildArmy(room, pa, t, { kind: 'mine', barracks: darkB.id }).code, 'army_limit', '5 mines obscures');
+    for (let k = 0; k < 3; k++) assert.ok(manager.buildArmy(room, pa, t, { kind: 'mine', barracks: darkB.id }).ok, `mine ${k + 1}`);
+    assert.equal(manager.buildArmy(room, pa, t, { kind: 'mine', barracks: darkB.id }).code, 'army_limit', '3 mines obscures');
     assert.equal(manager.buildArmy(room, pa, t, { kind: 'infantry', barracks: normal.id }).ok, true, 'les guerriers normaux : leur propre compte (le 2e)');
     tick(1);
     game.armies = game.armies.filter((q) => q === dark || q.owner !== pa.id || !q.kind || q.kind !== 'infantry' || !q.dark || q === dark);

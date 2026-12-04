@@ -384,7 +384,7 @@ export const NIGHT_DECOR = {
 
 export const DARK_ARMY = { hp: 1.5, damage: 1.25, speed: 1.2, soldierCrystals: 1,
   // Étape 276 : UNE seule caserne obscure (750 bois, 5 cristaux ; étape 374 : DEUX au plus, comme les casernes) ; UNE armée obscure de chaque type (mines : 5) ; cristaux par armée
-  barracksMax: 2, barracksCost: { wood: 750, crystal: 5 }, armyMax: null /* (étape 277 : autant que les armées classiques — armyMax) */, armyCrystals: { turret: 10, troll: 20 },
+  barracksMax: 2, barracksCost: { wood: 750, crystal: 5 }, armyMax: { infantry: 1, saboteur: 1, archer: 1, turret: 1, troll: 1, mine: 3 } /* (étape 588 : 1 armée obscure de chaque type, 3 mines obscures ; étape 277 : autant que les classiques) */, armyCrystals: { turret: 10, troll: 20 },
   names: { infantry: 'Guerriers obscurs', saboteur: 'Pilleurs obscurs', archer: 'Canonniers obscurs', turret: 'Tourelle obscure', troll: 'Géant obscur', mine: 'Mine obscure' } };
 
 export const ARMY_TYPES = {

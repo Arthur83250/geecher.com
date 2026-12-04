@@ -2170,6 +2170,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       const a = armyList.find((q) => q.id === id);
       return `${armyLabel(id)} — ${soldiers(a?.men ?? 0)}`;
     };
+    // Étape 588 : plusieurs armées du même type sélectionnées — leurs capacités actives agissent sur toutes (sauf la foudre)
+    const groupIds = () => { const k = kindOf(armyList.find((q) => q.id === id)); const g = groupArmies.length > 1 ? groupArmies : [id]; return g.filter((gid) => { const q = armyList.find((w) => w.id === gid); return q && q.owner === myId && kindOf(q) === k; }); };
     const isDarkArmy = () => !!armyList.find((q) => q.id === id)?.dark; // (étape 272 : une armée obscure — + 1 cristal par soldat, formés par les casernes obscures)
     const unitCost = () => withCrystals(recruitPrice(kindOf(armyList.find((q) => q.id === id))) ?? { wood: 50 }, isDarkArmy() ? DARK_ARMY.soldierCrystals : 0);
     const order = () => buildList.find((b) => b.kind === 'recruit' && b.ref === id) ?? null;
@@ -2251,12 +2253,14 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     };
     /** « Séisme » (amélioration avancée) : prêt, en cours, ou en recharge (temps restant). */
     const quakeItem = () => {
-      const a = armyList.find((q) => q.id === id);
       const nowMs = clock();
+      const quakeReady = (q) => q && !(q.quakeUntil && nowMs < q.quakeUntil) && !(q.quakeReadyAt && nowMs < q.quakeReadyAt);
+      const ids = groupIds(), ready = ids.filter((gid) => quakeReady(armyList.find((q) => q.id === gid)));
+      const a = armyList.find((q) => q.id === (ready[0] ?? id)); // (étape 588 : un géant prêt du groupe, sinon le premier)
       const hint = `${QUAKE_DPS} dégâts/s à tous les bâtiments proches, les tiens compris, pendant ${QUAKE_MS / 1000} s.`; // (étape 443 : très court ; étape 445 : tous)
       if (a?.quakeUntil && nowMs < a.quakeUntil) return { key: 'quake', button: true, tone: 'quake', sym: '🌋', label: 'Séisme', progress: Math.max(0, Math.min(1, 1 - (a.quakeUntil - nowMs) / QUAKE_MS)), hint, disabled: true, reason: 'Le séisme est en cours' }; // (étape 431 : une barre défile dans le bouton)
       if (a?.quakeReadyAt && nowMs < a.quakeReadyAt) return { key: 'quake', button: true, tone: 'quake', sym: '🌋', label: 'Séisme', detail: `recharge · ${fmtDuration((a.quakeReadyAt - nowMs) / 1000)}`, hint, disabled: true, reason: 'Capacité en recharge' };
-      return { key: 'quake', button: true, tone: 'quake', sym: '🌋', label: 'Séisme', hint, onSelect: () => onQuake?.(id) };
+      return { key: 'quake', button: true, tone: 'quake', sym: '🌋', label: ready.length > 1 ? `Séisme ×${ready.length}` : 'Séisme', hint, onSelect: () => { for (const gid of ready) onQuake?.(gid); } }; // (étape 588 : tous les géants prêts du groupe)
     };
     const main = () => {
       const a = armyList.find((q) => q.id === id);
@@ -2271,12 +2275,12 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         return { title: armyLabel(id), items: blocks([], [
           // (étape 438 : « Enterrer », couleur du séisme ; pendant l'enfouissement, une barre défile dans le bouton)
           a?.buryUntil && clock() < a.buryUntil ? { key: 'bury', button: true, tone: 'quake', label: 'Enterrer', progress: Math.max(0, Math.min(1, 1 - (a.buryUntil - clock()) / Math.max(1, a.buryUntil - (a.buryFrom ?? a.buryUntil - BURY_MS)))), /* (étape 550 : 5 s ou 1 s) */ hint, disabled: true, reason: 'Elle creuse (un ordre de marche l\'interrompt)' }
-          : hasMines(eco) ? { key: 'bury', button: true, tone: 'quake', label: 'Enterrer', hint, onSelect: () => { onBuryMine?.(id); } }
+          : hasMines(eco) ? { key: 'bury', button: true, tone: 'quake', label: groupIds().length > 1 ? `Enterrer ×${groupIds().length}` : 'Enterrer', hint, onSelect: () => { for (const gid of groupIds()) { const q = armyList.find((w) => w.id === gid); if (q && !q.buryUntil) onBuryMine?.(gid); } } } // (étape 588 : toutes les mines sélectionnées)
             : { key: 'bury', button: true, tone: 'quake', label: 'Enterrer', hint, disabled: true, reason: 'Il faut d\'abord l\'amélioration « Mine explosive »' },
         ]) };
       }
       if (kindOf(a) === 'saboteur') return { title: title(), items: blocks([], [{ key: 'pillage', button: true, tone: 'pillage', sym: '🪙', label: 'Détourner', // (étape 522 : un bouton, comme le géant — puis on vise)
-        hint: `Vise une exploitation ennemie : si tes pilleurs restent ${CAPTURE_MS / 1000} s à portée, elle devient la tienne. Clic droit : annuler.`, onSelect: () => enterPillageMode([id]) }]) };
+        hint: `Vise une exploitation ennemie : si tes pilleurs restent ${CAPTURE_MS / 1000} s à portée, elle devient la tienne. Clic droit : annuler.`, onSelect: () => enterPillageMode(groupIds()) }]) }; // (étape 588 : tous les pilleurs sélectionnés — le plus proche détourne)
       if (kindOf(a) === 'infantry' || kindOf(a) === 'archer') return { title: title(), items: [] }; // (étape 424 : guerriers, canonniers — étape 426 : pilleurs aussi — pas d'extension à droite ; « Détourner » : clic droit sur une exploitation)
       if (!troll()) {
         // Étape 386 : les soldats se commandent dans une caserne ; l'armée les récupère dans la zone d'une caserne
@@ -2290,7 +2294,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       // (étape 430 : ses deux capacités sont toujours là — grisées tant que leur amélioration n'est pas faite)
       const locked = (id, key, label, sym) => ({ key, button: true, tone: key, sym, label, disabled: true, reason: `Il faut d'abord l'amélioration « ${UPGRADES[id]?.name ?? label} » (centre de commandement niv. ${(UPGRADES[id]?.minLevel ?? 5) - 1})` });
       items.push(hasUpgrade(eco, 'quake') && (eco?.ccLevel ?? 1) >= 5 ? quakeItem() : locked('quake', 'quake', 'Séisme', '🌋'));
-      items.push(hasUpgrade(eco, 'nuke') && (eco?.ccLevel ?? 1) >= 5 ? boltItem() : locked('nuke', 'bolt', 'Foudre radioactive', '⚡'));
+      if (groupIds().length < 2) items.push(hasUpgrade(eco, 'nuke') && (eco?.ccLevel ?? 1) >= 5 ? boltItem() : locked('nuke', 'bolt', 'Foudre radioactive', '⚡')); // (étape 588 : la foudre — un seul géant sélectionné)
       return { title: armyLabel(id), items: blocks([RADIATION()], items) };
     };
     const shown = () => ({ ...main(), title: '' }); // (étape 433 : sans le nom de l'armée — il est déjà dans la colonne de gauche)
@@ -2543,8 +2547,14 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       exitPillageMode();
       if (foe?.kind !== 'exploit') { productionPanel.note('⛔ Détourner : vise une exploitation ennemie'); return; }
       if (!ids.length) return;
-      sayArmies(ids, 0.5);
-      for (const id of ids) onPillage?.(id, foe.index);
+      // Étape 588 : un seul pilleur détourne — le plus proche de l'exploitation (à égalité, à quelques mètres près : au hasard)
+      const r = resList[foe.index], nowMs = clock();
+      const dist = (id) => { const p = armies.positionOf(id, nowMs); return p && r ? Math.hypot(p.x - r[1], p.z - r[2]) : Infinity; };
+      const best = Math.min(...ids.map(dist));
+      const near = ids.filter((id) => dist(id) <= best + 3);
+      const pick = near[Math.floor(Math.random() * near.length)] ?? ids[0];
+      sayArmies([pick], 0.5);
+      onPillage?.(pick, foe.index);
       return;
     }
     if (blazeMode) { // (étape 489 : la déflagration de Kleomène — sur une zone que je vois)
@@ -2969,7 +2979,12 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   /** Étape 386 : quel élément à moi est sélectionné (ses actions vont dans le panneau), ou null. */
   function panelKeyNow() {
     // (étape 535 : la pause ne vide plus le panneau — ses actions y restent affichées, mais ne se cliquent pas : updatePause)
-    if (!started || over || eliminated.has(myId) || groupArmies.length > 1) return null;
+    if (!started || over || eliminated.has(myId)) return null;
+    if (groupArmies.length > 1) { // (étape 588 : plusieurs armées du MÊME type — obscures comprises : leurs capacités, ensemble)
+      const list = groupArmies.map((id) => armyList.find((a) => a.id === id && a.owner === myId && !isConvoy(a))).filter(Boolean);
+      const k0 = list.length ? kindOf(list[0]) : null;
+      return list.length > 1 && list.every((a) => kindOf(a) === k0) ? `army:${list[0].id}:g${list.map((a) => a.id).join('-')}` : null;
+    }
     if (selectedArmy === null && !selectedOther && !inspected) return fallen.has(myId) ? null : 'center'; // (étape 505 : rien de sélectionné — le centre affiché, ses actions aussi)
     if (selectedArmy !== null) return armyList.some((a) => a.id === selectedArmy && a.owner === myId && !isConvoy(a)) ? `army:${selectedArmy}` : null;
     const o = selectedOther;
