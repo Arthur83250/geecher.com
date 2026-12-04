@@ -7,6 +7,9 @@ import { createRosterPanel } from '../shared/roster-panel.js';
 import { portraitImage, preloadPortraits } from './loading-screen.js'; // (étape 494 : + le préchargement des portraits)
 import { prewarmScene } from './prewarm.js';
 import { createModes } from './modes.js'; // (étape 597 : un seul mode de visée à la fois)
+import { createFullscreenButton } from './hud/fullscreen.js'; // (étape 600 : les blocs d'interface sortis de game.js)
+import { createAttackAlert } from './hud/attack-alert.js';
+import { createFloats, STOCK_LABEL } from './hud/floats.js';
 import { PLAYABLE_TEAMS } from './reglages.js'; // (étape 494) // (étape 354 : tout prêt au départ — textures, assets, shaders)
 import { DIEU_ROIS, DIEU_REINES } from './dieu-rois.js';
 import { createIsland, GROUND_Y } from './island.js';
@@ -982,11 +985,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   }
 
   // ----- Gains et pertes affichés au-dessus des assets (pour tous les joueurs), qui montent puis s'effacent -----
-  const floatLayer = document.createElement('div');
-  floatLayer.className = 'dn-floats';
-  container.append(floatLayer);
-  const floats = []; // { el, x, z, y, born }
-  const FLOAT_MS = 3200;
+  // (étape 600 : hud/floats.js)
+  const floatTexts = createFloats({ container, camera, groundY: GROUND_Y, isMe: (id) => id === myId, nameOf: (id) => nameOfId[id], colorOf: (id) => colorFor(spawnOf[id] ?? 1) });
   /** Collecte d'une nouvelle exploitation (étape 102) : emoji et nom de la ressource récoltée. */
   /** Étape 170 : ce qu'il reste dans la réserve d'une ressource (étape 319 : vide, l'exploitation s'arrête). */
   const reserveLeft = (index) => {
@@ -1004,74 +1004,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     // convoi est caché par le brouillard : pas de PV = pas encore bâtie ; avant, celles des IA semblaient bâties et indestructibles)
     return Object.fromEntries(Object.entries(exploited).filter(([i]) => !buildingOf('exploit', Number(i)) && !enRoute.has(Number(i)) && hpState.exploits?.[i] !== undefined));
   };
-  /** lines = [{ text, color }] au-dessus du point (x, y, z). */
-  function floatText(x, z, y, lines, small = false) {
-    if (!lines.length || document.hidden) return; // (étape 342 : fenêtre réduite — pas de pile de textes au retour)
-    const el = document.createElement('div');
-    el.className = small ? 'dn-float is-small' : 'dn-float';
-    for (const l of lines) {
-      const s = document.createElement('span');
-      if (l.html !== undefined) s.innerHTML = l.html; else s.textContent = l.text; // (étape 313 : html — des icônes de ressources, contenu fixe construit par le jeu)
-      s.style.color = l.color;
-      el.append(s);
-    }
-    floatLayer.append(el);
-    floats.push({ el, x, z, y, born: performance.now() });
-  }
-  /** Étape 313 : le butin d'une seconde de pillage, au-dessus du centre pillé — « +3 [bois] +3 [charbon] … » (ou « −3 … » chez le pillé). */
-  function pillageFloat(x, z, got, gain) {
-    const html = Object.entries(got).map(([k, q]) => `<span class="dn-pill" style="--res:${RES_COLOR[k] ?? '#fff'}">${gain ? '+' : '−'}${Math.round(q)}<i class="dn-pill-ico">${RES_SVG[k] ?? ''}</i></span>`).join('');
-    floatText(x, z, 5, [{ html, color: gain ? '#ffe27a' : '#ff9a8a' }], true); // (étape 320 : au-dessus d'une exploitation)
-  }
-  /**
-   * Étape 260 : le butin d'un centre détruit — pour chaque joueur qui en reçoit une part, son nom (à sa couleur) puis une
-   * petite case par ressource (« +250 uranium »), qui apparaissent l'une après l'autre et montent.
-   */
-  const LOOT_COLORS = { wood: '#d39a5e', coal: '#aab0b8', oil: '#6aaef0', uranium: '#8cff32', crystal: '#c9a2ff' };
-  function lootFloat(x, z, y, loot) {
-    const el = document.createElement('div');
-    el.className = 'dn-float dn-loot';
-    let k = 0;
-    for (const l of loot) {
-      const items = Object.entries(l.stock ?? {}).filter(([, v]) => v >= 1); // (étape 500 : plus d'or)
-      if (!items.length) continue;
-      const who = document.createElement('div');
-      who.className = 'dn-loot-who';
-      who.textContent = l.to === myId ? 'Ton butin' : `Butin de ${nameOfId[l.to] ?? '?'}`;
-      who.style.color = colorFor(spawnOf[l.to] ?? 1);
-      const row = document.createElement('div');
-      row.className = 'dn-loot-row';
-      for (const [res, v] of items) {
-        const chip = document.createElement('span');
-        chip.className = 'dn-loot-chip';
-        chip.style.setProperty('--c', LOOT_COLORS[res] ?? '#fff');
-        chip.style.animationDelay = `${(k++ * 0.12).toFixed(2)}s`;
-        if (RES_SVG[res]) { const ic = document.createElement('i'); ic.innerHTML = RES_SVG[res]; chip.append(ic); }
-        const t = document.createElement('b');
-        t.textContent = `+${Math.floor(v).toLocaleString('fr-FR')} ${STOCK_LABEL[res] ?? res}`;
-        chip.append(t);
-        row.append(chip);
-      }
-      if (l.to === myId) el.append(row); else el.append(who, row); // (étape 473 : plus de « Ton butin » — seulement les ressources)
-    }
-    if (!el.childElementCount) return;
-    floatLayer.append(el);
-    floats.push({ el, x, z, y, born: performance.now(), ms: 5200, rise: 70 });
-  }
   // (Étape 500 : plus de vente, donc plus de pièce d'or au-dessus du centre.)
   const _fp = new THREE.Vector3();
-  function updateFloats(nowPerf) {
-    const w = container.clientWidth, h = container.clientHeight;
-    for (let i = floats.length - 1; i >= 0; i--) {
-      const f = floats[i];
-      const t = (nowPerf - f.born) / (f.ms ?? FLOAT_MS);
-      if (t >= 1) { f.el.remove(); floats.splice(i, 1); continue; }
-      _fp.set(f.x, GROUND_Y + f.y, f.z).project(camera);
-      const px = ((_fp.x + 1) / 2) * w, py = ((1 - _fp.y) / 2) * h - t * (f.rise ?? 40); // monte de 40 px
-      f.el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -100%)`;
-      f.el.style.opacity = String(t < 0.75 ? 1 : 1 - (t - 0.75) / 0.25);
-    }
-  }
   // Étape 137 : au-dessus de chacune de MES casernes, en permanence, les soldats prêts à récupérer (réserve, par type d'armée) :
   // l'icône du type et le nombre dans une pastille. Les armées de ce type les récupèrent dans la zone d'une caserne.
   const bkLayer = document.createElement('div');
@@ -1133,7 +1067,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     }
     for (const [id, bar] of bkBars) if (!seen.has(id)) { bar.el.remove(); bkBars.delete(id); }
   }
-  const STOCK_LABEL = { wood: 'bois', coal: 'charbon', oil: 'pétrole', uranium: 'uranium', crystal: 'cristal' };
+  // (étape 600 : STOCK_LABEL — hud/floats.js)
   const fmtLoot = (sign, stock) => {
     const parts = [];
     for (const [k, v] of Object.entries(stock ?? {})) if (v >= 1) parts.push(`${sign}${Math.floor(v)} ${STOCK_LABEL[k] ?? k}`);
@@ -1586,7 +1520,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       const last = repairFloatAt.get(key) ?? 0;
       if (nowPerf - last >= 1000) {
         repairFloatAt.set(key, nowPerf);
-        floatText(p[0] + (Math.random() - 0.5), p[1], kind === 'center' ? 6 : 3.5, [{ text: `+${REPAIR_SPEED} PV`, color: '#9be37f' }], true);
+        floatTexts.text(p[0] + (Math.random() - 0.5), p[1], kind === 'center' ? 6 : 3.5, [{ text: `+${REPAIR_SPEED} PV`, color: '#9be37f' }], true);
       }
     }
     for (const key of repairFloatAt.keys()) if (!repairs[key]) repairFloatAt.delete(key);
@@ -2680,34 +2614,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   document.addEventListener('visibilitychange', onHidden);
 
   // ----- Plein écran (étape 229 : une simple icône, tout à gauche, avant la pause ; elle change en plein écran) -----
-  const fsTarget = document.documentElement;
-  const fsSupported = !!(fsTarget.requestFullscreen || fsTarget.webkitRequestFullscreen);
-  const fsElement = () => document.fullscreenElement ?? document.webkitFullscreenElement ?? null;
-  const fsBtn = document.createElement('button');
-  fsBtn.type = 'button';
-  fsBtn.className = 'dn-volume-btn dn-fs-btn';
-  fsBtn.hidden = !fsSupported; // (iPhone : pas de plein écran possible)
-  let fsShown = null;
-  const fsLabel = () => { // (aussi appelée à chaque image : l'événement « fullscreenchange » arrive parfois en retard)
-    const on = !!fsElement();
-    if (on === fsShown) return;
-    fsShown = on;
-    fsBtn.innerHTML = on
-      ? '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
-      : '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    fsBtn.title = on ? 'Quitter le plein écran' : 'Plein écran';
-    fsBtn.setAttribute('aria-label', fsBtn.title);
-    fsBtn.classList.toggle('is-on', on);
-  };
-  fsBtn.addEventListener('click', () => {
-    if (fsElement()) (document.exitFullscreen ?? document.webkitExitFullscreen)?.call(document);
-    else (fsTarget.requestFullscreen ?? fsTarget.webkitRequestFullscreen)?.call(fsTarget)?.catch?.(() => notify('Le plein écran n\'est pas disponible ici.'));
-  });
-  fsBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
-  document.addEventListener('fullscreenchange', fsLabel);
-  document.addEventListener('webkitfullscreenchange', fsLabel);
-  fsLabel();
-  topRow.prepend(fsBtn); // (étape 229 : en haut à gauche, avant la pause et le son ; plus à droite)
+  const fullscreen = createFullscreenButton({ notify }); // (étape 600 : hud/fullscreen.js)
+  topRow.prepend(fullscreen.element); // (étape 229 : en haut à gauche, avant la pause et le son ; plus à droite)
   window.addEventListener('keydown', onKey);
   // Étape 251 : messages entre joueurs (Entrée : écrire ; Tab : aux alliés / à tous)
   const chat = createChat({ container, anchor: bottomLeft, onSend: (text, scope) => onChat?.(text, scope), colorOf: (id) => colorFor(spawnOf[id] ?? 1), isMe: (id) => id === myId });
@@ -3320,46 +3228,16 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   } });
   const _shakeSaved = new THREE.Vector3();
   // ----- Alerte d'attaque (étape 121) : bord de l'écran rouge qui clignote + bandeau en haut, 5 s au début d'une attaque -----
-  const attackEdge = document.createElement('div');
-  attackEdge.className = 'dn-attack-edge';
-  attackEdge.hidden = true;
-  const attackBanner = document.createElement('button');
-  attackBanner.type = 'button';
-  attackBanner.className = 'dn-attack-alert';
-  attackBanner.hidden = true;
-  container.append(attackEdge, attackBanner);
-  const ATTACK_SHOW_MS = 5000;   // durée de l'alerte
-  const ATTACK_QUIET_MS = 20000; // sans nouveau coup pendant ce temps : la prochaine attaque est une nouvelle attaque
-  const attackState = { base: { last: -Infinity }, army: { last: -Infinity } };
-  let attackTimer = 0, attackAt = null, alertVoice = null;
-  attackBanner.addEventListener('click', () => { if (attackAt) controls.focus(attackAt[0], attackAt[1]); });
-  for (const ev of ['pointerdown', 'pointerup', 'contextmenu']) attackBanner.addEventListener(ev, (e) => e.stopPropagation());
-  /** Un de mes éléments vient de perdre des PV : alerte si c'est le début d'une attaque (rien depuis 20 s pour ce genre). */
-  function underAttack(kind, x, z) {
-    const now = performance.now();
-    const st = attackState[kind];
-    const fresh = now - st.last > ATTACK_QUIET_MS;
-    st.last = now;
-    if (!fresh) return;
-    attackAt = [x, z];
-    attackBanner.textContent = kind === 'base' ? '⚠ Ta base est attaquée !' : '⚠ Une de tes armées est attaquée !';
-    attackBanner.hidden = false;
-    attackEdge.hidden = false;
-    notifSound(); // (étape 195)
-    // Étape 228 : la voix d'alerte — « Notre base est attaquée » / « Nous subissons une attaque », voix d'homme ou de femme
-    // selon le Dieu-roi de mon équipe (comme le didacticiel)
-    const who = DIEU_REINES.has(teamOfId[myId]) ? 'femme' : 'homme';
-    alertVoice?.stop(0.2);
-    alertVoice = playSfxHandle(new URL(`../../../audio/abondance/voix/${who}/alerte-${kind === 'base' ? 'base' : 'armee'}.mp3`, import.meta.url).href, { volume: 1, bus: 'voice' });
-    attackEdge.classList.remove('is-on'); void attackEdge.offsetWidth; attackEdge.classList.add('is-on'); // (relance l'animation)
-    clearTimeout(attackTimer);
-    attackTimer = setTimeout(() => { attackBanner.hidden = true; attackEdge.hidden = true; attackEdge.classList.remove('is-on'); }, ATTACK_SHOW_MS);
-  }
+  // (étape 600 : hud/attack-alert.js — la voix d'homme ou de femme selon le Dieu-roi de mon équipe, étape 228)
+  const attackAlert = createAttackAlert({
+    container, focus: (x, z) => controls.focus(x, z), sound: () => notifSound(),
+    voice: (k) => playSfxHandle(new URL(`../../../audio/abondance/voix/${DIEU_REINES.has(teamOfId[myId]) ? 'femme' : 'homme'}/alerte-${k}.mp3`, import.meta.url).href, { volume: 1, bus: 'voice' }),
+  });
+  const underAttack = (kind, x, z) => attackAlert.hit(kind, x, z);
   /** Étape 561 : commande « alert » (console F4) — l'alerte « Ta base est attaquée ! », sur mon centre, même si l'alerte vient de passer. */
   function testAttackAlert() {
-    attackState.base.last = -Infinity;
     const c = placement.zoneOf(myId) ?? [0, 0];
-    underAttack('base', c[0], c[1]);
+    attackAlert.test(c[0], c[1]);
   }
   /** Compare les PV avant / après un état reçu : mes bâtiments (centre, exploitations, tours) et mes armées. */
   function detectAttacks(prevHp, prevArmies, nextExploited, threat = false) {
@@ -3701,7 +3579,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     updateArmyOverlays(now / 1000, dt, clock());
     if (pausedAtLocal === null) updateRepairs(dt, now, clock()); // en pause : plus d'étincelles ni de fumée
     updatePause();
-    fsLabel();
+    fullscreen.update();
     if (repairMode && !canAct()) exitRepair();
     for (const bd of buildList) { // poussière et étincelles sur les chantiers (et le centre qui s'améliore)
       if (pausedAtLocal !== null || clock() < bd.from) continue;
@@ -3718,7 +3596,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       }
       coinFlow.update(dt, flows);
     }
-    updateFloats(now);
+    floatTexts.update(now);
     updateBarracksBars();
     updateOver(Date.now());
     updateRoster();
@@ -3905,7 +3783,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
           if (!p0 || a.owner !== (me ?? myId) || kindOf(a) === 'turret' || isConvoy(a) || !(a.men > p0.men)) continue;
           const pos = armies.positionOf(a.id, clock()) ?? { x: a.x, z: a.z };
           const d = a.men - p0.men;
-          floatText(pos.x, pos.z, ARMY_HEIGHT + 0.6, [{ text: `+${d} soldat${d > 1 ? 's' : ''}`, color: '#8ff08a' }]);
+          floatTexts.text(pos.x, pos.z, ARMY_HEIGHT + 0.6, [{ text: `+${d} soldat${d > 1 ? 's' : ''}`, color: '#8ff08a' }]);
         }
       }
       if (nextMines) { mineList = nextMines; mines.set(mineList, ownerColor); }
@@ -3985,7 +3863,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       for (const b of prevBuilds) {
         if (b.kind !== 'exploit' || b.owner !== (me ?? myId) || buildList.some((q) => q.id === b.id) || next?.[b.ref] !== b.owner) continue;
         const r = resList[b.ref], c = r && COLLECT[r[0]];
-        if (c) floatText(r[1], r[2], 5, [{ text: `${c.icon} Collecte ${c.name}`, color: '#8ff08a' }, { text: `+${EXPLOIT[r[0]]?.rate ?? 1} / s`, color: '#c9f7c4' }]);
+        if (c) floatTexts.text(r[1], r[2], 5, [{ text: `${c.icon} Collecte ${c.name}`, color: '#8ff08a' }, { text: `+${EXPLOIT[r[0]]?.rate ?? 1} / s`, color: '#c9f7c4' }]);
       }
       // Didacticiel (étape 155) : ma première exploitation est prête -> l'étape « Acheter des ouvriers » peut venir (refreshBar)
       // (étape 144 : une ressource réservée par des ouvriers en route n'a pas encore de PV : ce n'est pas encore une exploitation)
@@ -4061,7 +3939,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     receiveCheat(msg) { if (typeof msg?.view === 'boolean') controls.setFreeView(msg.view); if (msg?.alert === true) testAttackAlert(); devConsole.receive(msg); }, // (étape 446 : « view on / off ») // (étape 376 : la réponse du serveur à une commande de la console)
     /** Étape 288 : le pillage — étape 320 : on pille ton exploitation ('start'), tes pilleurs pillent ('begin'), le butin de chaque seconde ('tick'). */
     onPillage(msg) {
-      if (msg.event === 'tick') { if (msg.got && Number.isFinite(msg.x)) pillageFloat(msg.x, msg.z, msg.got, msg.victim !== myId); return; } // (étape 313 ; étape 320 : au-dessus de l'exploitation pillée)
+      if (msg.event === 'tick') { if (msg.got && Number.isFinite(msg.x)) floatTexts.pillage(msg.x, msg.z, msg.got, msg.victim !== myId); return; } // (étape 313 ; étape 320 : au-dessus de l'exploitation pillée)
       // Étape 381 : « Détourner » — le minuteur commence ('start' chez la victime, 'begin' chez le pilleur), s'arrête ('stop'), aboutit ('captured')
       const mineSide = msg.by === myId, who = nameOfId[mineSide ? msg.victim : msg.by] ?? 'Un joueur', what = STOCK_NAMES?.[msg.resource] ?? msg.resource ?? 'sa production';
       const secs = CAPTURE_MS / 1000;
@@ -4069,13 +3947,13 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       else if (msg.event === 'begin') notify(`🏴 Tes pilleurs détournent une exploitation de ${who} : reste ${secs} s à portée pour en prendre le contrôle.`);
       else if (msg.event === 'stop') notify(mineSide ? 'Détournement interrompu : le minuteur repart de zéro.' : `Le détournement de ton exploitation par ${who} est interrompu.`);
       else if (msg.event === 'captured') {
-        if (Number.isFinite(msg.x)) floatText(msg.x, msg.z, 5, [{ text: mineSide ? '🏴 Exploitation détournée !' : '🏴 Exploitation perdue', color: mineSide ? '#ffe27a' : '#ffb35c' }]);
+        if (Number.isFinite(msg.x)) floatTexts.text(msg.x, msg.z, 5, [{ text: mineSide ? '🏴 Exploitation détournée !' : '🏴 Exploitation perdue', color: mineSide ? '#ffe27a' : '#ffb35c' }]);
         if (mineSide) notify(`🏴 L'exploitation de ${who} est à toi : tu récoltes ${what}.`);
         else { notifSound(); notify(`⚠️ ${who} a pris le contrôle d'une de tes exploitations (${what}).`, 'error'); }
       }
       else if (msg.event === 'bank') {
         const txt = lootLine(msg.loot);
-        if (txt) { floatText(msg.x, msg.z, 4, [{ text: '💰 Butin encaissé', color: '#ffd27a' }, { text: `+${txt.replaceAll(' · ', ' · +')}`, color: '#ffe9b0' }]); notify(`💰 Butin encaissé : +${txt.replaceAll(' · ', ' · +')}`); }
+        if (txt) { floatTexts.text(msg.x, msg.z, 4, [{ text: '💰 Butin encaissé', color: '#ffd27a' }, { text: `+${txt.replaceAll(' · ', ' · +')}`, color: '#ffe9b0' }]); notify(`💰 Butin encaissé : +${txt.replaceAll(' · ', ' · +')}`); }
       }
     },
     /** Étape 285 : une alliance proposée, envoyée, conclue, refusée, expirée ou finie (trahison, fin du temps). */
@@ -4106,13 +3984,13 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
           if (ev.owner !== myId) continue;
           const kind = ev.key.slice(0, ev.key.indexOf(':'));
           const p = targetPosition(ev.key, clock()) ?? [ev.x, ev.z];
-          floatText(p[0], p[1], kind === 'center' ? 6.5 : 3.5, [{ text: 'Tu n\'as plus assez de bois', color: '#ffb0a0' }]);
+          floatTexts.text(p[0], p[1], kind === 'center' ? 6.5 : 3.5, [{ text: 'Tu n\'as plus assez de bois', color: '#ffb0a0' }]);
         }
       }
       else if (msg.type === 'game_over') showOver(msg, msg.serverTime - Date.now());
       else if (msg.type === 'depleted') { // étape 170 : une ressource épuisée explose (une explosion propre à chaque ressource)
         for (const ev of msg.events ?? []) { // (étape 319 : plus d'explosion — l'exploitation reste, à l'arrêt ; ses ouvriers rentrent à pied)
-          if (ev.owner === myId) floatText(ev.x, ev.z, 4, [{ text: `${RESOURCE_INFO[ev.type]?.name ?? 'Ressource'} ${ev.type === 'forest' ? 'épuisée' : 'épuisé'}`, color: '#ffd27a' }, ...(ev.workers ? [{ text: `${ev.workers} ouvriers rentrent au centre`, color: '#8ff08a' }] : [])]);
+          if (ev.owner === myId) floatTexts.text(ev.x, ev.z, 4, [{ text: `${RESOURCE_INFO[ev.type]?.name ?? 'Ressource'} ${ev.type === 'forest' ? 'épuisée' : 'épuisé'}`, color: '#ffd27a' }, ...(ev.workers ? [{ text: `${ev.workers} ouvriers rentrent au centre`, color: '#8ff08a' }] : [])]);
         }
       }
       else if (msg.type === 'destroyed') { // explosions (bâtiments ou armées détruits)
@@ -4127,12 +4005,12 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
             const name = NIGHT_RELICS.types[ev.type]?.name ?? 'Objet';
             if (ev.gift) {
               const got = Object.entries(ev.gift).filter(([, q]) => q > 0).map(([k, q]) => `+${q} ${q > 1 ? STOCK_PLURAL_ALL[k] : SELL_NAMES[k]}`).join(' · '); // (étape 280 : bois, charbon, pétrole, uranium, parfois des cristaux)
-              floatText(ev.x, ev.z, 4, [{ text: `${name} brisé`, color: '#d9c6ff' }, ...(ev.to === myId && got ? [{ text: got, color: '#c9a2ff' }] : [])]);
+              floatTexts.text(ev.x, ev.z, 4, [{ text: `${name} brisé`, color: '#d9c6ff' }, ...(ev.to === myId && got ? [{ text: got, color: '#c9a2ff' }] : [])]);
             } else if (ev.spell === 'mark') {
-              floatText(ev.x, ev.z, 4, [{ text: `${name} brisé`, color: '#d9c6ff' }, { text: 'Un esprit marque l\'armée !', color: '#b07cff' }]);
+              floatTexts.text(ev.x, ev.z, 4, [{ text: `${name} brisé`, color: '#d9c6ff' }, { text: 'Un esprit marque l\'armée !', color: '#b07cff' }]);
               if (ev.to === myId) { notifSound(); notify('Un esprit a marqué ton armée : Séléna la voit partout jusqu\'à la fin de l\'Obscurité.', 'error'); }
             } else if (ev.spell === 'madness') {
-              floatText(ev.x, ev.z, 4, [{ text: `${name} brisé`, color: '#d9c6ff' }, { text: 'Un esprit rend l\'armée folle !', color: '#ff7ad9' }]);
+              floatTexts.text(ev.x, ev.z, 4, [{ text: `${name} brisé`, color: '#d9c6ff' }, { text: 'Un esprit rend l\'armée folle !', color: '#ff7ad9' }]);
               if (ev.by === myId) { notifSound(); notify('Séléna prend le contrôle d\'une armée ennemie folle pendant 20 s : commande-la !'); }
               else if (ev.to === myId) { notifSound(); notify(ev.by ? 'Un esprit a rendu ton armée folle : Séléna la contrôle pendant 20 s !' : 'Un esprit a rendu ton armée folle : elle n\'obéit plus pendant 20 s.', 'error'); }
             }
@@ -4148,13 +4026,13 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
             }
             const got = ev.to === myId && ev.gift ? Object.entries(ev.gift).filter(([, q]) => q > 0).map(([k, q]) => `+${q} ${q > 1 ? STOCK_PLURAL_ALL[k] : SELL_NAMES[k]}`).join(' · ') : '';
             const what = ev.kind === 'rock' ? 'Rocher brisé' : ev.type === 'statue' ? 'Statue de Guerrion brisée' : ev.type === 'arch' ? 'Arc de triomphe brisé' : ev.type === 'temple' ? 'Temple brisé' : 'Ruines brisées';
-            floatText(ev.x, ev.z, 4, [{ text: what, color: '#e8e4da' }, ...(got ? [{ text: got, color: ev.gift?.wood ? '#d39a5e' : '#c9a2ff' }] : [])]); // (étape 321 : l'or d'un rocher ; étape 500 : du bois)
+            floatTexts.text(ev.x, ev.z, 4, [{ text: what, color: '#e8e4da' }, ...(got ? [{ text: got, color: ev.gift?.wood ? '#d39a5e' : '#c9a2ff' }] : [])]); // (étape 321 : l'or d'un rocher ; étape 500 : du bois)
             continue;
           }
           if (ev.kind === 'boulder') { // (étape 196 : le rocher vole en éclats ; la ressource dessous est libérée)
             effects.rockBurst(ev.x, ev.z, 1.2); // (étape 201 : une petite explosion)
             playAt(SFX_ROCK, ev.x, ev.z, 0.95); // (étape 231 ; étape 235 : localisé)
-            floatText(ev.x, ev.z, 4, [{ text: 'Rocher détruit', color: '#e8e4da' }, { text: `${RESOURCE_INFO[ev.type]?.name ?? 'Ressource'} libéré${ev.type === 'forest' ? 'e' : ''}`, color: '#8ff08a' }]);
+            floatTexts.text(ev.x, ev.z, 4, [{ text: 'Rocher détruit', color: '#e8e4da' }, { text: `${RESOURCE_INFO[ev.type]?.name ?? 'Ressource'} libéré${ev.type === 'forest' ? 'e' : ''}`, color: '#8ff08a' }]);
             continue;
           }
           if (ev.kind === 'center' || ev.kind === 'tower' || ev.kind === 'exploit') destroySound(ev.x, ev.z); // (étape 223 : un des deux sons, au hasard ; étape 235 : localisé)
@@ -4183,21 +4061,21 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
             }, 90);
             playAt(SFX_ANTIBOLT, bx, bz, 1); // (étape 444 : son, plus de texte au-dessus du bâtiment)
           }
-          if (ev.kind === 'mine') floatText(ev.x, ev.z, 3, [{ text: `Mine : ${MINE_DAMAGE} dégâts`, color: '#ffb36b' }]);
-          if (ev.kind === 'mine_destroyed') floatText(ev.x, ev.z, 3, [{ text: 'Mine détruite', color: '#ffb36b' }]);
+          if (ev.kind === 'mine') floatTexts.text(ev.x, ev.z, 3, [{ text: `Mine : ${MINE_DAMAGE} dégâts`, color: '#ffb36b' }]);
+          if (ev.kind === 'mine_destroyed') floatTexts.text(ev.x, ev.z, 3, [{ text: 'Mine détruite', color: '#ffb36b' }]);
           // Gains et pertes, au-dessus de l'asset détruit, pour tout le monde
           // (étape 154 : un joueur éliminé — ses bâtiments tombent avec son centre : les pertes et le butin, seulement sur le centre)
           if (ev.cascade) continue;
           const lines = [];
           if (ev.kind === 'center') { // étape 260 : un joueur éliminé — pas ses pertes ; le butin de chacun, en cases par ressource
             const mineLoot = (ev.loot ?? []).filter((l) => l.to === myId); // (étape 261 : chacun ne voit que SON butin — rien s'il n'a pas participé)
-            if (mineLoot.length) lootFloat(ev.x, ev.z, 7, mineLoot);
+            if (mineLoot.length) floatTexts.loot(ev.x, ev.z, 7, mineLoot);
           } // (étape 452 : plus de pertes affichées — ouvriers, ressources — au-dessus d'un bâtiment détruit ; le butin reste)
           for (const l of ev.kind === 'center' ? [] : ev.loot ?? []) {
             const t = fmtLoot('+', l.stock);
             if (t) lines.push({ text: `${nameOfId[l.to] ?? '?'} : ${t}`, color: colorFor(spawnOf[l.to]) });
           }
-          floatText(ev.x, ev.z, ev.kind === 'center' ? 7 : 4, lines);
+          floatTexts.text(ev.x, ev.z, ev.kind === 'center' ? 7 : 4, lines);
           const mine = (ev.loot ?? []).find((l) => l.to === myId); // ma part du butin : au prorata de mes dégâts sur ce centre
           if (mine) {
             const parts = [];
@@ -4214,7 +4092,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       running = false;
       // (étape 233 : la musique et les sons s'arrêtent EN PREMIER — une erreur plus bas ne doit pas la laisser jouer)
       try { setAudioPaused(false); stopMusic(); offMute(); document.removeEventListener('pointerdown', closeVolume, true); } catch (err) { console.error(err); }
-      try { for (const h of effectSounds.values()) h.stop(0.3); armyVoice?.stop(0.2); alertVoice?.stop(0.2); } catch (err) { console.error(err); }
+      try { for (const h of effectSounds.values()) h.stop(0.3); armyVoice?.stop(0.2); attackAlert.stopVoice(); } catch (err) { console.error(err); }
       boulders.dispose();
       cancelAnimationFrame(raf);
       observer?.disconnect();
@@ -4249,14 +4127,12 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       boxEl.remove();
       window.removeEventListener('blur', cancelBox);
       document.removeEventListener('visibilitychange', onHidden);
-      document.removeEventListener('fullscreenchange', fsLabel);
-      document.removeEventListener('webkitfullscreenchange', fsLabel);
-      fsBtn.remove();
       stopStars(); // (étape 545)
       if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); } // (étape 530)
       if (fsElement()) (document.exitFullscreen ?? document.webkitExitFullscreen)?.call(document)?.catch?.(() => {}); // retour au salon : on quitte le plein écran
       window.removeEventListener('keydown', onKey);
       chat.dispose();
+      fullscreen.dispose(); attackAlert.dispose(); floatTexts.dispose(); // (étape 600)
       dayCycle.dispose();
       sky.dispose();
       electro.dispose(); aura.dispose(); shieldAura.dispose(); shieldBubbles.dispose(); healPlus.dispose(); halos.dispose(); voidHalos.dispose(); craters.dispose(); fireFx.dispose(); blazeCursor.dispose?.(); // (étape 449 ; étape 462)
