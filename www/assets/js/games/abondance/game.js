@@ -3165,7 +3165,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const p = rayAt(e.clientX, e.clientY).ray.intersectPlane(groundPlane, new THREE.Vector3());
     if (towerMode === 'center') { centerPointer = p ? { x: p.x, z: p.z } : null; return; } // (étape 448 : le cercle suit le curseur — updateNukes)
     // (étape 592 : l'emprise finale du bâtiment — une caserne grandit avec le centre : son dernier niveau)
-    hatch.cursor(p?.x, p?.z, (towerMode === 'barracks' || towerMode === 'darkBarracks' ? barracksFootprint(99) /* (borné au dernier niveau) */ : TOWER_RADIUS) + 0.15);
+    hatch.cursor(p?.x, p?.z, (towerMode === 'barracks' || towerMode === 'darkBarracks' ? barracksFootprint(99) /* (borné au dernier niveau) */ : TOWER_RADIUS) + 0.15,
+      p && towerSpotValid(p.x, p.z) ? GHOST_OK : '#ff3b30'); // (étape 593 : le vert de l'hologramme, rouge si impossible)
     if (p) towers.showGhost(p.x, p.z, GHOST_OK /* (étape 339 : vert pour tous, rouge si impossible) */, towerSpotValid(p.x, p.z), towerMode === 'barracks' || towerMode === 'darkBarracks' ? 'barracks' : null, barracksLevel(eco), towerMode === 'darkBarracks');
     updateEnemyWarn(e);
   });

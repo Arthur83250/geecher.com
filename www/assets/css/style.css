@@ -7848,13 +7848,13 @@ button.dn-attack-alert:active:not(:disabled) {
 .game-passive-tip p {
   margin: 0;
 }
-/* Étape 589 : un élément ennemi — le portrait de son Dieu-roi par-dessus la miniature, en haut à gauche, 1/4 de l'image (étape 591) */
+/* Étape 589 : un élément ennemi — le portrait de son Dieu-roi par-dessus la miniature, en haut à gauche, 3/8 de l'image (étape 591 : 1/4 ; étape 593 : × 1,5) */
 .dn-info-view .dn-info-foe {
   position: absolute;
   top: 0;
   left: 0;
   z-index: 2;
-  width: 25%;
+  width: 37.5%;
   aspect-ratio: 1;
   overflow: hidden;
   border-bottom-right-radius: 6px;
