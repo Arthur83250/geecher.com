@@ -5,18 +5,34 @@
 
 import * as THREE from 'three';
 
-export const SEL_RING_WIDTH = 0.2;          // m : l'épaisseur du trait
+export const SEL_RING_WIDTH = 0.1;          // m : l'épaisseur du trait, au plus (étape 586 : × 0,5)
+export const SEL_RING_TAPER = 0.22;         // (étape 586 : la part de l'arc, à chaque bout, où le trait s'affine jusqu'à la pointe)
 export const SEL_RING_ARC = Math.PI * 2 * 0.8; // l'arc tracé (le reste : l'ouverture)
 export const SEL_RING_SPIN = 0.9;           // rad/s
 
 const cache = new Map();
 
-/** Un arc à plat (plan xz), de rayon extérieur r (m). */
+/**
+ * Un arc à plat (plan xz), de rayon extérieur r (m). Étape 586 : ses deux bouts sont en POINTE — le trait part d'une épaisseur
+ * nulle et s'épaissit en s'éloignant du bout (sur SEL_RING_TAPER de l'arc), jusqu'à SEL_RING_WIDTH.
+ */
 export function selRingGeometry(r) {
   const k = Math.max(0.5, Math.round(r * 10) / 10);
   let g = cache.get(k);
   if (!g) {
-    g = new THREE.RingGeometry(Math.max(0.05, k - SEL_RING_WIDTH), k, Math.max(48, Math.round(k * 20)), 1, 0, SEL_RING_ARC).rotateX(-Math.PI / 2);
+    const n = Math.max(64, Math.round(k * 24)), mid = k - SEL_RING_WIDTH / 2;
+    const pos = [], idx = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, a = t * SEL_RING_ARC;
+      const e = Math.min(1, t / SEL_RING_TAPER, (1 - t) / SEL_RING_TAPER);
+      const w = SEL_RING_WIDTH * Math.sin(e * Math.PI / 2); // (un affinement arrondi, pas une ligne droite)
+      const c = Math.cos(a), sn = Math.sin(a);
+      pos.push(c * (mid - w / 2), 0, -sn * (mid - w / 2), c * (mid + w / 2), 0, -sn * (mid + w / 2));
+      if (i < n) { const j = i * 2; idx.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); }
+    }
+    g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
     cache.set(k, g);
   }
   return g;
