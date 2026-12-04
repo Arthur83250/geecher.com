@@ -914,6 +914,11 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
           _box.max.set(x + half, groundY + 1.9, z + half);
           if (raycaster.ray.intersectBox(_box, _hit)) distance = raycaster.ray.origin.distanceTo(_hit);
           for (const m of [it.meshes.bannerFlag, it.meshes.bannerPole]) if (m) distance = Math.min(distance, meshHitDistance(raycaster, m)); // (la bannière)
+        } else if (it.kind === 'workers') { // (étape 576 : les ouvriers — une boîte qui entoure tout le convoi, plus besoin de toucher un bonhomme)
+          const half = armyFootprint('workers', it.data.men) * 1.1 + 0.8;
+          _box.min.set(x - half, groundY, z - half);
+          _box.max.set(x + half, groundY + 2.6, z + half);
+          if (raycaster.ray.intersectBox(_box, _hit)) distance = raycaster.ray.origin.distanceTo(_hit) - 0.3;
         } else if (it.kind === 'messenger') { // (étape 285 : le cavalier — une boîte à sa taille, la bannière comprise)
           _box.min.set(x - 1.3, groundY, z - 1.3);
           _box.max.set(x + 1.3, groundY + 4.5, z + 1.3);
