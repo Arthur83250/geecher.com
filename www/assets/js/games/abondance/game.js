@@ -76,7 +76,10 @@ import { createDayCycle } from './day-cycle.js';
 import { createRelics } from './night-relics.js';
 import { createCursedZones } from './cursed-zones.js';
 import { createElectrocution } from './electrocution.js';
-import { createShieldBubbles } from './shield-bubble.js'; // (étape 449 : le bouclier de Valérion)
+import { createLivionShields } from './powers/shields.js'; // (étape 449 : le bouclier de Valérion ; étape 602 : les pouvoirs des Dieux-rois, dans powers/)
+import { createHeroButton } from './powers/hero-button.js';
+import { createStorm } from './powers/storm.js';
+import { SHIELD_CURSOR, STORM_CURSOR, PILLAGE_CURSOR, INVIS_CURSOR, BLAZE_CURSOR } from './powers/cursors.js';
 import { createHealPlus } from './heal-plus.js'; // (étape 449 : la régénération de Valérion)
 import { createProsperityHalos } from './prosperity-halo.js'; // (étape 462 : la prospérité d'Atlasien)
 import { createCraters } from './craters.js'; // (étape 465 : les cratères de la tourelle ancienne)
@@ -249,13 +252,20 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   }
 
   // ----- Interface (même organisation que le Labyrinthe) -----
-  const shieldBtn = document.createElement('button'); // (étape 449 : le bouton du bouclier de Valérion — créé ici : le profil l'affiche dès sa première mise à jour)
-  shieldBtn.type = 'button';
-  shieldBtn.className = 'game-hero-btn';
-  shieldBtn.innerHTML = '<i class="game-hero-btn-fill"></i><span class="game-hero-btn-label">Bouclier</span>';
-  shieldBtn.title = 'Bouclier : il encaisse 3000 dégâts sur une de tes armées ou un de tes bâtiments, dans ta zone d\'influence. Détruit, il se recharge en 3 min.';
-  shieldBtn.addEventListener('click', (e) => { e.stopPropagation(); if (shieldBtn.disabled) return; if (heroPerk({ teams: teamOfId }, myId, 'nightEye')) { onHeroEye?.(); playSfx(SFX_PLACE, { volume: 0.8 }); return; } /* (étape 496 : Néoptis) */ if (heroPerk({ teams: teamOfId }, myId, 'blaze')) { enterBlazeMode(); return; } /* (étape 489 : Kleomène) */ if (heroPerk({ teams: teamOfId }, myId, 'invisibility')) { enterInvisMode(); return; } /* (étape 480 : Akhenor) */ if (heroPerk({ teams: teamOfId }, myId, 'stormStrike')) { onHeroStorm?.(); return; } /* (étape 474 ; étape 476 : l'orage, sans visée) */ if (heroPerk({ teams: teamOfId }, myId, 'ancientTurret')) { onHeroAncient?.(); sayArmy('ancient', 1); } /* (étape 466 : sa voix à l'invocation) */ else enterShieldMode(); }); // (étape 462 : Atlasien — la tourelle ancienne)
-  const rosterPanel = createRosterPanel({ portrait: portraitImage, describe: (team) => DIEU_ROIS[team] ?? null, passive: (team) => DIEU_ROIS[team]?.match(/Passif\s*:\s*([^\n]+)/)?.[1] ?? null, /* (étape 585) */ under: (p) => (p.id === myId && (heroPerk({ teams: teamOfId }, myId, 'shield') || heroPerk({ teams: teamOfId }, myId, 'ancientTurret') || heroPerk({ teams: teamOfId }, myId, 'stormStrike') || heroPerk({ teams: teamOfId }, myId, 'invisibility') || heroPerk({ teams: teamOfId }, myId, 'blaze') || heroPerk({ teams: teamOfId }, myId, 'nightEye')) ? shieldBtn : null), compact: true }); // (étape 496 : ou l'œil de Néoptis) // (étape 489 : ou la déflagration de Kleomène) // (étape 480 : ou l'invisibilité d'Akhenor) // (étape 474 : ou l'éclair de Childéric) // (étape 462 : ou la tourelle ancienne) // (étape 449 : le bouclier de Valérion, sous le portrait) // (étapes 189, 191 : mon portrait en haut, sa description au survol)
+  // (étape 449 : le bouton du pouvoir du Dieu-roi — créé ici : le profil l'affiche dès sa première mise à jour ; étape 602 : powers/hero-button.js)
+  const heroBtn = createHeroButton({
+    perk: (p) => heroPerk({ teams: teamOfId }, myId, p),
+    onClick(p) {
+      if (p === 'nightEye') { onHeroEye?.(); playSfx(SFX_PLACE, { volume: 0.8 }); } // (étape 496 : Néoptis)
+      else if (p === 'blaze') enterBlazeMode(); // (étape 489 : Kleomène)
+      else if (p === 'invisibility') enterInvisMode(); // (étape 480 : Akhenor)
+      else if (p === 'stormStrike') onHeroStorm?.(); // (étapes 474, 476 : l'orage, sans visée)
+      else if (p === 'ancientTurret') { onHeroAncient?.(); sayArmy('ancient', 1); } // (étape 462 : Atlasien ; étape 466 : sa voix à l'invocation)
+      else enterShieldMode();
+    },
+  });
+  const shieldBtn = heroBtn.element;
+  const rosterPanel = createRosterPanel({ portrait: portraitImage, describe: (team) => DIEU_ROIS[team] ?? null, passive: (team) => DIEU_ROIS[team]?.match(/Passif\s*:\s*([^\n]+)/)?.[1] ?? null, /* (étape 585) */ under: (p) => (p.id === myId && heroBtn.has() ? shieldBtn : null), compact: true }); // (étape 496 : ou l'œil de Néoptis) // (étape 489 : ou la déflagration de Kleomène) // (étape 480 : ou l'invisibilité d'Akhenor) // (étape 474 : ou l'éclair de Childéric) // (étape 462 : ou la tourelle ancienne) // (étape 449 : le bouclier de Valérion, sous le portrait) // (étapes 189, 191 : mon portrait en haut, sa description au survol)
   const stopStars = observeStars(document.body); // (étape 545 : chaque ⭐ affiché devient une étoile SVG — même rendu sur tous les appareils)
   const side = document.createElement('div');
   side.className = 'game-side';
@@ -938,10 +948,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   modes.register('invis', { isActive: () => invisMode, exit: () => exitInvisMode() });
   modes.register('blaze', { isActive: () => blazeMode, exit: () => exitBlazeMode() });
   let shieldMode = false;
-  let prevShields = new Map(); // (clé -> propriétaire)
   const healFx = new Map(); // (étape 479 : armée de Childéric soignée par l'orage -> heure de fin des « + »)
-  let shownShields = new Map(), prevDark = null; // (étape 456 : les boucliers visibles à l'image précédente — pour les sons) // (étape 453 : les boucliers de l'image précédente — pour voir ceux qui se brisent)
-  const shieldBubbles = createShieldBubbles({ scene });
+  const livionShields = createLivionShields({ scene, play: (...a) => playAt(...a), sounds: { on: SFX_SHIELD_ON, off: SFX_SHIELD_OFF, break: SFX_SHIELD_BREAK } }); // (étape 602 : powers/shields.js)
   const healPlus = createHealPlus({ scene, groundY: GROUND_Y });
   const halos = createProsperityHalos({ scene, groundY: GROUND_Y }); // (étape 462)
   const voidHalos = createProsperityHalos({ scene, groundY: GROUND_Y }); // (étape 496 : les unités ralenties par Néoptis — pourpre, vert, bleu)
@@ -949,9 +957,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   const fireFx = createFireFx({ scene, groundY: GROUND_Y, ground: (x, z) => !!bridgeAt(x, z) || (isLand(x, z) && riverDistance(x, z) > RIVER_HALF) }); // (étape 489 : le feu de Kleomène ; étape 492 : seulement sur la carte — terre ferme et ponts)
   const BLAZE_FADE_OUT = 2.5; // (étape 490 : s — le fondu de sortie du son du brasier)
   let blazeList = []; // (étape 489 : les brasiers — [{ owner, x, z, r, from, until }], heures locales)
-  const SHIELD_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40"><path d="M20 3 6 8.5v9.8c0 8.3 5.8 15 14 18.7 8.2-3.7 14-10.4 14-18.7V8.5z" fill="#4aa8ff" fill-opacity=".55" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round"/><path d="M20 9v22.5" stroke="#ffffff" stroke-width="2" stroke-opacity=".8"/><path d="M11 15h18" stroke="#ffffff" stroke-width="2" stroke-opacity=".8"/></svg>';
-  const SHIELD_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(SHIELD_SVG)}") 20 20, crosshair`;
-  const shieldRule = () => heroPerk({ teams: teamOfId }, myId, 'shield');
+
   const isAbundance = (nowMs = clock()) => !started || cycleFromLocal === null || cyclePhaseAt(nowMs - cycleFromLocal).phase.id === 'abondance';
   /** Pourquoi le bouclier ne peut pas être posé sur `m` (mon élément sous le curseur), ou null. */
   function shieldBlock(m) {
@@ -966,7 +972,6 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   const heroLevelOk = () => !fallen.has(myId) && (eco?.ccLevel ?? 1) >= HERO_ACTIVE_LEVEL; // (étape 450 : centre niv. 3 au moins)
   // Étape 474 : l'ÉCLAIR de Childéric — le curseur prend la forme d'un éclair bleu ; clic gauche sur une unité ennemie visible
   let stormMode = false;
-  const STORM_CURSOR = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 48 48"><path d="M29 2 L9 27 H22 L15 46 L40 18 H26 L33 2 Z" fill="#7fd6ff" stroke="#0b2a4a" stroke-width="2.5" stroke-linejoin="round"/></svg>')}") 14 42, crosshair`;
   function enterStormMode() {
     if (!heroLevelOk()) { productionPanel.note(`⛔ Éclair impossible : il faut un centre de commandement niv. ${HERO_ACTIVE_LEVEL - 1}`); return; }
     if (!isAbundance()) { productionPanel.note('⛔ Éclair impossible : seulement pendant l\'Abondance'); return; }
@@ -977,7 +982,6 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   // Étape 522 : DÉTOURNER (les pilleurs) — le bouton « Détourner », puis le curseur devient une pièce d'or : clic gauche sur une
   // exploitation ennemie (les pilleurs y vont et la détournent, comme avant) ; clic droit ou Échap : on annule
   let pillageMode = null; // les armées de pilleurs qui détourneront, ou null
-  const PILLAGE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" fill="#f5c542" stroke="#7a5200" stroke-width="2.5"/><circle cx="20" cy="20" r="11" fill="none" stroke="#b8860b" stroke-width="2"/><path d="M20 12v16M16 15.5h6a2.8 2.8 0 0 1 0 5.5h-4a2.8 2.8 0 0 0 0 5.5h6" fill="none" stroke="#7a5200" stroke-width="2.2" stroke-linecap="round"/></svg>')}") 20 20, crosshair`;
   function enterPillageMode(ids) {
     modes.enter('pillage', { cursor: PILLAGE_CURSOR });
     pillageMode = [...ids];
@@ -985,7 +989,6 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   function exitPillageMode() { if (!pillageMode) return; pillageMode = null; canvas.style.cursor = 'default'; }
   // Étape 480 : l'INVISIBILITÉ d'Akhenor — le curseur : un œil barré violet ; clic gauche sur une de ses unités, dans sa zone
   let invisMode = false;
-  const INVIS_CURSOR = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40"><path d="M4 20c4-7 9.5-10.5 16-10.5S32 13 36 20c-4 7-9.5 10.5-16 10.5S8 27 4 20z" fill="#8a5cff" fill-opacity=".55" stroke="#fff" stroke-width="2.4"/><circle cx="20" cy="20" r="4.5" fill="#fff"/><path d="M7 33 33 7" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>')}") 20 20, crosshair`;
   function enterInvisMode() {
     if (!heroLevelOk()) { productionPanel.note(`⛔ Invisibilité impossible : il faut un centre de commandement niv. ${HERO_ACTIVE_LEVEL - 1}`); return; }
     if (!isDark()) { productionPanel.note('⛔ Invisibilité impossible : seulement pendant l\'Obscurité'); return; }
@@ -997,7 +1000,6 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   // (orange là où je vois, rouge ailleurs) ; clic gauche : le brasier s'y allume
   let blazeMode = false, blazePointer = null;
   const blazeCursor = createZoneRing({ scene, groundY: GROUND_Y });
-  const BLAZE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="44" viewBox="0 0 40 44"><path d="M20 2c2 7 10 11 10 22a10 10 0 0 1-20 0c0-6 3-9 5-12 0 4 2 6 4 6-2-6 0-11 1-16z" fill="#ff7a1a" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><path d="M20 22c1 3 5 5 5 9a5 5 0 0 1-10 0c0-3 2-5 5-9z" fill="#ffe07a"/></svg>')}") 20 40, crosshair`;
   const blazeRule = () => heroPerk({ teams: teamOfId }, myId, 'blaze');
   function enterBlazeMode() {
     if (!heroLevelOk()) { productionPanel.note(`⛔ Déflagration impossible : il faut un centre de commandement niv. ${HERO_ACTIVE_LEVEL - 1}`); return; }
@@ -1038,32 +1040,12 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     }
     fireFx.update({ units, buildings, fires, seen: (x, z) => fow.visibleAt(x, z), ppm }, pausedAtLocal !== null ? 0 : dt);
   }
-  /**
-   * Étape 476 : l'ORAGE, pour tous ceux qui voient l'endroit — chaque éclair (msg.bolts : { x, z, at }, heures du serveur) : quelques
-   * éclairs bleus (avec leur halo) juste avant, puis à l'impact trois gros éclairs, une onde électrique au sol, des arcs, le
-   * tonnerre et un tremblement.
-   */
-  function stormStrike(msg) {
-    const bolt = (x, z, wide) => {
-      const ox = (Math.random() - 0.5) * 2.4, oz = (Math.random() - 0.5) * 2.4;
-      strike(x + ox, z + oz, { color: '#2f7dff', width: wide, light: '#6ec8ff', deflect: true }); // (le halo)
-      strike(x + ox, z + oz, { color: '#bfe8ff', width: wide * 0.4, light: '#6ec8ff', deflect: true }); // (le cœur)
-    };
-    const seen = (x, z) => !document.hidden && (isAlly(msg.owner) || fow.visibleAt(x, z));
-    for (const b of msg.bolts ?? []) {
-      const delay = Math.max(0, b.at - msg.serverTime);
-      for (let k = 0; k < 3; k++) setTimeout(() => { if (seen(b.x, b.z)) bolt(b.x, b.z, 2.2 + Math.random() * 1.5); }, Math.max(0, delay - Math.random() * 450));
-      setTimeout(() => {
-        if (!seen(b.x, b.z)) return;
-        for (let k = 0; k < 3; k++) bolt(b.x, b.z, 3.6);
-        craters.add(b.x, b.z, 5.5, { electric: true });
-        electro.zap(b.x, b.z, 3, 3, 900);
-        playAt(SFX_STORM, b.x, b.z, 1); // (étape 475 : son propre son)
-        const cam = controls.goal ?? null, far = cam ? Math.hypot(cam.x - b.x, cam.z - b.z) : 0;
-        if (far < 110) shake = Math.max(shake, 0.4 * (1 - far / 110) + 0.08);
-      }, delay);
-    }
-  }
+  // Étape 476 : l'ORAGE, pour tous ceux qui voient l'endroit (étape 602 : powers/storm.js)
+  const stormStrike = createStorm({
+    strike: (...a) => strike(...a), craters, electro: { zap: (...a) => electro.zap(...a) },
+    play: (x, z) => playAt(SFX_STORM, x, z, 1), seen: (owner, x, z) => isAlly(owner) || fow.visibleAt(x, z),
+    camera: () => controls.goal ?? null, shake: (a) => { shake = Math.max(shake, a); },
+  });
   function enterShieldMode() {
     if (!heroLevelOk()) { productionPanel.note(`⛔ Bouclier impossible : il faut un centre de commandement niv. ${HERO_ACTIVE_LEVEL - 1}`); return; }
     if (isDark()) { productionPanel.note('⛔ Bouclier impossible : pas pendant l\'Obscurité'); return; }
@@ -1113,30 +1095,13 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       for (const [id, hp] of Object.entries(hpState.towers ?? {})) noteHp(`tower:${id}`, hp);
       for (const [i, hp] of Object.entries(hpState.exploits ?? {})) noteHp(`exploit:${i}`, hp);
     }
-    // Les boucliers posés (invisibles pendant l'Obscurité : ils ne protègent plus)
-    const list = [];
-    if (!isDark()) for (const [key, s] of Object.entries(shieldState)) {
+    // Les boucliers posés (invisibles pendant l'Obscurité : ils ne protègent plus ; étape 602 : powers/shields.js)
+    const darkNow = isDark(), list = [];
+    if (!darkNow) for (const [key, s] of Object.entries(shieldState)) {
       const spot = shieldSpotOf(key);
       if (seenBy(spot)) list.push({ key, ...spot, color: colorFor(spawnOf[s.owner]) });
     }
-    // (étape 453 : un bouclier qui disparaît hors de l'Obscurité est brisé — il éclate en morceaux de verre)
-    // (étape 455 : pas s'il a seulement changé de cible-clé — la mine qui s'enterre ou se déterre : son propriétaire l'a toujours)
-    const owners = new Set(Object.values(shieldState).map((s) => s.owner));
-    const darkNow = isDark();
-    if (!darkNow) for (const [key, owner] of prevShields) if (!shieldState[key] && !owners.has(owner)) {
-      const s = shownShields.get(key);
-      if (s) playAt(SFX_SHIELD_BREAK, s.x, s.z, 1); // (étape 456 : brisé)
-      shieldBubbles.shatter(key);
-    }
-    // (étape 456 : les sons — activé : un nouveau bouclier (pas une mine qui change de clé) ; désactivé / revenu : l'Obscurité)
-    const prevOwners = new Set(prevShields.values());
-    if (prevDark !== null && darkNow !== prevDark) for (const s of (darkNow ? shownShields.values() : list)) playAt(darkNow ? SFX_SHIELD_OFF : SFX_SHIELD_ON, s.x, s.z, 0.9);
-    else if (prevDark !== null && !darkNow) for (const s of list) if (!prevShields.has(s.key) && !prevOwners.has(shieldState[s.key]?.owner)) playAt(SFX_SHIELD_ON, s.x, s.z, 0.9);
-    prevDark = darkNow;
-    if (!darkNow) shownShields = new Map(list.map((s) => [s.key, s]));
-    prevShields = new Map(Object.entries(shieldState).map(([k, s]) => [k, s.owner]));
-    shieldBubbles.sync(list, tSec, dt);
-    shieldBubbles.update(dt);
+    livionShields.update(shieldState, list, darkNow, tSec, dt);
     // La régénération : des « + » verts au-dessus des bâtiments de Valérion qui ne sont pas à leurs PV max, pendant l'Abondance
     const heal = [];
     if (started && isAbundance(nowMs) && pausedAtLocal === null && hpState) {
@@ -1182,99 +1147,9 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       if (s && seenBy(s)) heal.push({ key: `heal:${id}`, ...s, h: s.h * 0.7 });
     }
     healPlus.update(heal.filter((s) => !(nowMs - (hpDropAt.get(s.key) ?? -Infinity) < REGEN_HIT_PAUSE_MS)), dt); // (étape 450 : attaqué, il ne se régénère pas)
-    // Étape 496 : Néoptis — le bouton « Œil de la nuit » (pourpre) : à toute phase, centre niv. 3 ; ouvert 20 s (la barre se vide), recharge 2 min
-    const eye = heroPerk({ teams: teamOfId }, myId, 'nightEye');
-    if (eye) {
-      const until = eco?.eyeUntilLocal ?? 0, open = until > nowMs, readyAt = eco?.eyeReadyLocal ?? 0, loading = !open && readyAt > nowMs, lowLevel = !heroLevelOk(), dark = isDark(nowMs); // (étape 498 : seulement pendant l'Obscurité)
-      shieldBtn.classList.add('is-eye');
-      shieldBtn.disabled = open || loading || lowLevel || !dark || !canAct();
-      shieldBtn.classList.toggle('is-active', open);
-      shieldBtn.classList.toggle('is-loading', loading);
-      const k = open ? Math.max(0, Math.min(1, (until - nowMs) / eye.durationMs)) : loading ? Math.max(0, Math.min(1, 1 - (readyAt - nowMs) / (eye.cooldownMs - eye.durationMs))) : 0;
-      shieldBtn.firstChild.style.width = `${(k * 100).toFixed(1)}%`;
-      const label = open ? 'Œil ouvert' : 'Œil de la nuit';
-      if (shieldBtn.lastChild.textContent !== label) shieldBtn.lastChild.textContent = label;
-      const tip = lowLevel ? `Œil de la nuit : il faut un centre de commandement niv. ${HERO_ACTIVE_LEVEL - 1}.` : open ? 'Œil de la nuit : toute la carte t\'est révélée.' : loading ? 'Œil de la nuit : en recharge.' : !dark ? 'Œil de la nuit : seulement pendant l\'Obscurité.'
-        : `Œil de la nuit : toute la carte révélée pendant ${eye.durationMs / 1000} s, ennemis compris — sans qu'ils le sachent. Recharge : ${eye.cooldownMs / 60000} min.`;
-      if (shieldBtn.title !== tip) shieldBtn.title = tip;
-      return;
-    }
-    // Étape 489 : Kleomène — le bouton « Déflagration » (orange) : pendant l'Abondance et le Crépuscule, centre niv. 3, recharge 3 min
-    const blaze = blazeRule();
-    if (blaze) {
-      const readyAt = eco?.blazeReadyLocal ?? 0, loading = readyAt > nowMs, dark = isDark(nowMs), lowLevel = !heroLevelOk();
-      shieldBtn.classList.add('is-fire');
-      shieldBtn.disabled = loading || dark || lowLevel || !canAct();
-      shieldBtn.classList.toggle('is-loading', loading);
-      const k = loading ? Math.max(0, Math.min(1, 1 - (readyAt - nowMs) / blaze.cooldownMs)) : 0;
-      shieldBtn.firstChild.style.width = `${(k * 100).toFixed(1)}%`;
-      if (shieldBtn.lastChild.textContent !== 'Déflagration') shieldBtn.lastChild.textContent = 'Déflagration';
-      const tip = lowLevel ? `Déflagration : il faut un centre de commandement niv. ${HERO_ACTIVE_LEVEL - 1}.` : loading ? 'Déflagration : en recharge.' : dark ? 'Déflagration : pas pendant l\'Obscurité.'
-        : `Déflagration : une zone visible de ${blaze.radius * 2} m de diamètre s'embrase pendant ${blaze.durationMs / 1000} s — ${blaze.dps} PV/s aux bâtiments et aux unités ennemis. Recharge : 3 min.`;
-      if (shieldBtn.title !== tip) shieldBtn.title = tip;
-      return;
-    }
-    // Étape 480 : Akhenor — le bouton « Invisibilité » (violet) : pendant l'Obscurité, centre niv. 3, recharge 1 min
-    const invis = heroPerk({ teams: teamOfId }, myId, 'invisibility');
-    if (invis) {
-      const readyAt = eco?.invisReadyLocal ?? 0, loading = readyAt > nowMs, dark = isDark(nowMs), lowLevel = !heroLevelOk();
-      shieldBtn.classList.add('is-invis');
-      shieldBtn.disabled = loading || !dark || lowLevel || !canAct();
-      shieldBtn.classList.toggle('is-loading', loading);
-      const k = loading ? Math.max(0, Math.min(1, 1 - (readyAt - nowMs) / invis.cooldownMs)) : 0;
-      shieldBtn.firstChild.style.width = `${(k * 100).toFixed(1)}%`;
-      if (shieldBtn.lastChild.textContent !== 'Invisibilité') shieldBtn.lastChild.textContent = 'Invisibilité';
-      const tip = lowLevel ? `Invisibilité : il faut un centre de commandement niv. ${HERO_ACTIVE_LEVEL - 1}.` : loading ? 'Invisibilité : en recharge.' : !dark ? 'Invisibilité : seulement pendant l\'Obscurité.'
-        : 'Invisibilité : une de tes unités, dans ta zone d\'influence, disparaît aux yeux de l\'ennemi jusqu\'à la fin de l\'Obscurité (sauf ses détecteurs). Recharge : 1 min.';
-      if (shieldBtn.title !== tip) shieldBtn.title = tip;
-      return;
-    }
-    // Étape 474 ; étape 476 : Childéric — le bouton « Orage » (bleu électrique) : pendant l'Abondance, centre niv. 3 ; étape 477 : recharge 3 min
-    const storm = heroPerk({ teams: teamOfId }, myId, 'stormStrike');
-    if (storm) {
-      const readyAt = eco?.stormReadyLocal ?? 0, loading = readyAt > nowMs, abundant = !isDark(nowMs), lowLevel = !heroLevelOk(); // (étape 478 : Abondance et Crépuscule)
-      shieldBtn.classList.add('is-storm');
-      shieldBtn.disabled = loading || !abundant || lowLevel || !canAct();
-      shieldBtn.classList.toggle('is-loading', loading);
-      const k = loading ? Math.max(0, Math.min(1, 1 - (readyAt - nowMs) / storm.cooldownMs)) : 0;
-      shieldBtn.firstChild.style.width = `${(k * 100).toFixed(1)}%`;
-      if (shieldBtn.lastChild.textContent !== 'Orage') shieldBtn.lastChild.textContent = 'Orage';
-      const tip = lowLevel ? `Orage : il faut un centre de commandement niv. ${HERO_ACTIVE_LEVEL - 1}.` : loading ? 'Orage : en recharge.' : !abundant ? 'Orage : pas pendant l\'Obscurité.'
-        : `Orage : ${storm.bolts} éclairs tombent au hasard dans ta zone d'influence pendant ${storm.durationMs / 1000} s — ${storm.dmg} dégâts chacun aux unités ennemies. Recharge : 3 min.`;
-      if (shieldBtn.title !== tip) shieldBtn.title = tip;
-      return;
-    }
-    // Étape 462 : Atlasien — le bouton « Tourelle ancienne » (jaune) : pendant l'Abondance, une fois par Abondance, centre niv. 3
-    if (heroPerk({ teams: teamOfId }, myId, 'ancientTurret')) {
-      const loop = started && cycleFromLocal !== null ? cyclePhaseAt(nowMs - cycleFromLocal).loop : 0;
-      const used = eco?.ancientLoop === loop, abundant = isAbundance(nowMs), lowLevel = !heroLevelOk();
-      shieldBtn.classList.add('is-yellow');
-      shieldBtn.disabled = used || !abundant || lowLevel || !canAct();
-      shieldBtn.classList.toggle('is-active', false);
-      const label = used ? 'Tourelle invoquée' : 'Tourelle ancienne';
-      if (shieldBtn.lastChild.textContent !== label) shieldBtn.lastChild.textContent = label;
-      shieldBtn.firstChild.style.width = '0%';
-      const tip = lowLevel ? `Tourelle ancienne : il faut un centre de commandement niv. ${HERO_ACTIVE_LEVEL - 1}.` : used ? 'Tourelle ancienne : déjà invoquée pendant cette Abondance.' : !abundant ? 'Tourelle ancienne : seulement pendant l\'Abondance.' : 'Tourelle ancienne : elle apparaît à l\'entrée de ton centre de commandement (une fois par Abondance).';
-      if (shieldBtn.title !== tip) shieldBtn.title = tip;
-      return;
-    }
-    // Le bouton : grisé pendant l'Obscurité ; le bouclier actif ; la recharge qui se remplit
-    if (!shieldRule()) return;
-    const active = Object.values(shieldState).some((s) => s.owner === myId);
-    const readyAt = eco?.shieldReadyLocal ?? 0, cd = shieldRule().cooldownMs;
-    const loading = !active && readyAt > nowMs;
-    const dark = isDark();
-    const lowLevel = !heroLevelOk();
-    shieldBtn.disabled = dark || active || loading || lowLevel || !canAct();
-    const tip = lowLevel ? `Bouclier : il faut un centre de commandement niv. ${HERO_ACTIVE_LEVEL - 1}.` : 'Bouclier : il encaisse 3000 dégâts sur une de tes armées ou un de tes bâtiments, dans ta zone d\'influence. Détruit, il se recharge en 3 min.';
-    if (shieldBtn.title !== tip) shieldBtn.title = tip;
-    shieldBtn.classList.toggle('is-active', active && !dark);
-    shieldBtn.classList.toggle('is-loading', loading);
-    const fill = shieldBtn.firstChild;
-    const k = loading ? Math.max(0, Math.min(1, 1 - (readyAt - nowMs) / cd)) : 0;
-    fill.style.width = `${(k * 100).toFixed(1)}%`;
-    const label = active && !dark ? 'Bouclier actif' : 'Bouclier';
-    if (shieldBtn.lastChild.textContent !== label) shieldBtn.lastChild.textContent = label;
+    // Étape 602 : le bouton du pouvoir du Dieu-roi (powers/hero-button.js)
+    heroBtn.update({ nowMs, eco, dark: isDark(nowMs), abundant: isAbundance(nowMs), lowLevel: !heroLevelOk(), canAct: canAct(),
+      shieldActive: Object.values(shieldState).some((s) => s.owner === myId), loop: started && cycleFromLocal !== null ? cyclePhaseAt(nowMs - cycleFromLocal).loop : 0 });
   }
 
   // ----- Réparation (centre de niveau 2 ou plus) : curseur marteau, clic gauche sur un de mes éléments -----
@@ -3972,7 +3847,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       fullscreen.dispose(); attackAlert.dispose(); floatTexts.dispose(); // (étape 600)
       dayCycle.dispose();
       sky.dispose();
-      electro.dispose(); aura.dispose(); shieldAura.dispose(); shieldBubbles.dispose(); healPlus.dispose(); halos.dispose(); voidHalos.dispose(); craters.dispose(); fireFx.dispose(); blazeCursor.dispose?.(); // (étape 449 ; étape 462)
+      electro.dispose(); aura.dispose(); shieldAura.dispose(); livionShields.dispose(); healPlus.dispose(); halos.dispose(); voidHalos.dispose(); craters.dispose(); fireFx.dispose(); blazeCursor.dispose?.(); // (étape 449 ; étape 462)
       window.removeEventListener('resize', resize);
       island.dispose();
       rocks.dispose(); relics.dispose(); shields.dispose(); // (étape 279)
