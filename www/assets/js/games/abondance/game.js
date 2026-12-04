@@ -80,6 +80,8 @@ import { createLivionShields } from './powers/shields.js'; // (étape 449 : le b
 import { createHeroButton } from './powers/hero-button.js';
 import { createStorm } from './powers/storm.js';
 import { createPanelInfo } from './hud/panel-info.js'; // (étape 603 : le contenu du panneau « Unité / bâtiment »)
+import { toLocal } from './net/to-local.js'; // (étape 604 : l'état du serveur — ses heures ramenées à la mienne ; ce qui a changé)
+import { reinforcements, siteStarted, collectsReady, newVolleys } from './net/diff-events.js';
 import { SHIELD_CURSOR, STORM_CURSOR, PILLAGE_CURSOR, INVIS_CURSOR, BLAZE_CURSOR } from './powers/cursors.js';
 import { createHealPlus } from './heal-plus.js'; // (étape 449 : la régénération de Valérion)
 import { createProsperityHalos } from './prosperity-halo.js'; // (étape 462 : la prospérité d'Atlasien)
@@ -3338,21 +3340,21 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
      * Économie : { exploited: {indice: joueur}, economy: { idJoueur: { workers, stock, rates, at, zone } }, me, offset }.
      * Les heures (`at`) sont celles du serveur : `offset` les ramène à l'horloge de cet ordinateur.
      */
-    setEconomy({ exploited: next = {}, economy = {}, armies: nextArmies = [], towers: nextTowers = [], mines: nextMines = null, nukes: nextNukes = [], irradiated: nextIrr = [], antinukes: nextAnti = {}, sabotaged: nextSab = {}, captures: nextCaptures = {}, fallen: nextFallen = [], hp = null, eliminated: out = [], repairs: nextRepairs = null, zones: knownZones = null, fog: fogOn = false, explored = null, builds: nextBuilds = [], threat = false, depleted = [], exhausted: nextExhausted = {}, reserves: nextReserves = {}, boulders: nextBoulders = null, rocks: nextRocks = null, decor: nextDecor = null, cycleFrom = null, darkEvent = null, relics: nextRelics = null, alliances: nextAlliances = null, allyRequests: nextReqs = null, allyCooldowns: nextCools = null, shields: nextShields = {}, blazes: nextBlazes = [], me = myId, offset = 0 }) {
+    setEconomy(msg) {
+      const { exploited: next = {}, economy = {}, armies: nextArmies = [], towers: nextTowers = [], mines: nextMines = null, nukes: nextNukes = [], irradiated: nextIrr = [], antinukes: nextAnti = {}, sabotaged: nextSab = {}, captures: nextCaptures = {}, fallen: nextFallen = [], hp = null, eliminated: out = [], repairs: nextRepairs = null, zones: knownZones = null, fog: fogOn = false, explored = null, builds: nextBuilds = [], threat = false, depleted = [], exhausted: nextExhausted = {}, reserves: nextReserves = {}, boulders: nextBoulders = null, rocks: nextRocks = null, decor: nextDecor = null, cycleFrom = null, darkEvent = null, relics: nextRelics = null, alliances: nextAlliances = null, allyRequests: nextReqs = null, allyCooldowns: nextCools = null, shields: nextShields = {}, blazes: nextBlazes = [], me = myId, offset = 0 } = msg;
+      const local = toLocal(msg, offset); // (étape 604 : toutes les heures du serveur, ramenées à la mienne — net/to-local.js)
       shieldState = nextShields ?? {}; // (étape 449)
-      blazeList = (nextBlazes ?? []).map((b) => ({ ...b, id: `${b.owner}:${b.from}`, from: b.from - offset, until: b.until - offset })); // (étape 489 : heures locales ; étape 492 : id — l'heure du SERVEUR, stable)
+      blazeList = local.blazes; // (étape 489 : heures locales ; étape 492 : id — l'heure du SERVEUR, stable)
       if (nextRelics) { relicList = nextRelics; relics.set(relicList); } // (étape 279 : les objets de la nuit)
-      if (nextAlliances) { // (étape 285 : mes alliances, mes demandes d'alliance — en heure locale)
-        allianceUntil = Object.fromEntries(Object.entries(nextAlliances).map(([id, u]) => [id, u - offset]));
-        allyReqs = (nextReqs ?? []).map((r) => ({ ...r, until: r.until - offset }));
-        allyCooldowns = Object.fromEntries(Object.entries(nextCools ?? {}).map(([id, u]) => [id, u - offset]));
+      if (local.alliances) { // (étape 285 : mes alliances, mes demandes d'alliance — en heure locale)
+        ({ until: allianceUntil, requests: allyReqs, cooldowns: allyCooldowns } = local.alliances);
         updateRoster(); // (« allié » dans la liste des joueurs)
       }
       darkEventNow = darkEvent; // (étape 264 ; étape 560 : l'événement de l'Obscurité n'est plus annoncé)
-      if (cycleFrom !== null) cycleFromLocal = cycleFrom - offset; // (étape 258 : le cycle du temps)
+      if (local.cycleFrom !== null) cycleFromLocal = local.cycleFrom; // (étape 258 : le cycle du temps)
       const prevBuilds = buildList;
       // Étape 170 : réserves des ressources ; les ressources épuisées disparaissent (leur place est libre)
-      reserveOf = Object.fromEntries(Object.entries(nextReserves ?? {}).map(([i, [left, at, rate]]) => [i, { left, at: at - offset, rate }]));
+      reserveOf = local.reserves;
       resources.setExhausted(Object.keys(nextExhausted ?? {})); // (étape 319 : exploitations épuisées, à l'arrêt)
       let gone = false;
       for (const i of depleted ?? []) {
@@ -3378,7 +3380,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         boulders.set(resList, boulderHp);
         if (freed) { resources.set(shownRes(), shownExploited(), ownerColor, isReinforced); labels.refresh(); }
       }
-      buildList = (nextBuilds ?? []).map((b) => ({ ...b, from: b.from - offset, until: b.until - offset, ...(b.start !== undefined ? { start: b.start - offset } : {}) })); // (heures locales)
+      buildList = local.builds; // (heures locales)
       fow.setEnabled(fogOn); // brouillard de guerre (coupé : éliminé, partie finie)
       if (explored && explored !== lastExplored) { lastExplored = explored; fow.setExplored(explored); } // reconnexion
       placement.syncCenters(knownZones); // centres ennemis découverts
@@ -3402,29 +3404,19 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
         if (id === (me ?? myId)) showEliminated();
         else notify(leftIds.has(id) ? `${nameOfId[id] ?? 'Un joueur'} a quitté la partie : ses bâtiments et ses armées sont détruits.` : `${nameOfId[id] ?? 'Un joueur'} est éliminé !`);
       }
-      armyList = (nextArmies ?? []).map((a) => ({ ...a, at: (a.at ?? 0) - offset, // heures ramenées à l'horloge locale
-        ...(a.arriveAt && { arriveAt: a.arriveAt - offset }), // (convoi d'ouvriers : heure d'arrivée, étape 144)
-        ...(a.buryUntil && { buryUntil: a.buryUntil - offset, buryFrom: (a.buryFrom ?? a.buryUntil) - offset }), // (étape 236)
-        ...(a.quakeUntil && { quakeUntil: a.quakeUntil - offset }), ...(a.quakeReadyAt && { quakeReadyAt: a.quakeReadyAt - offset }),
-        ...(a.sabotageReadyAt && { sabotageReadyAt: a.sabotageReadyAt - offset }), ...(a.burnUntil && { burnUntil: a.burnUntil - offset }) })); // (étape 489 : la brûlure)
-      sabotaged = Object.fromEntries(Object.entries(nextSab ?? {}).map(([i, sb]) => [i, sb.until - offset]));
-      captures = Object.fromEntries(Object.entries(nextCaptures ?? {}).map(([i, [by, since, until, army]]) => [i, [by, since - offset, until - offset, army]])); // (étape 381 ; étape 383 : + l'armée)
-      nukeList = (nextNukes ?? []).map((n) => ({ ...n, at: n.at - offset, ...(n.until && { until: n.until - offset }) }));
+      armyList = local.armies; // (heures ramenées à l'horloge locale)
+      sabotaged = local.sabotaged;
+      captures = local.captures; // (étape 381 ; étape 383 : + l'armée)
+      nukeList = local.nukes;
       irradiated = new Set(nextIrr ?? []);
       armies.set(armyList, ownerColor, started);
       // Étape 137 : des soldats ont rejoint une de mes armées -> « +N soldats » au-dessus d'elle, qui monte et s'efface
-      if (prevArmies.length) {
-        const before = new Map(prevArmies.map((a) => [a.id, a]));
-        for (const a of armyList) {
-          const p0 = before.get(a.id);
-          if (!p0 || a.owner !== (me ?? myId) || kindOf(a) === 'turret' || isConvoy(a) || !(a.men > p0.men)) continue;
-          const pos = armies.positionOf(a.id, clock()) ?? { x: a.x, z: a.z };
-          const d = a.men - p0.men;
-          floatTexts.text(pos.x, pos.z, ARMY_HEIGHT + 0.6, [{ text: `+${d} soldat${d > 1 ? 's' : ''}`, color: '#8ff08a' }]);
-        }
+      for (const { army: a, added: d } of reinforcements(prevArmies, armyList, me ?? myId)) { // (étape 604 : net/diff-events.js)
+        const pos = armies.positionOf(a.id, clock()) ?? { x: a.x, z: a.z };
+        floatTexts.text(pos.x, pos.z, ARMY_HEIGHT + 0.6, [{ text: `+${d} soldat${d > 1 ? 's' : ''}`, color: '#8ff08a' }]);
       }
       if (nextMines) { mineList = nextMines; mines.set(mineList, ownerColor); }
-      towerList = (nextTowers ?? []).map((t) => ({ ...t, ...(t.buildUntil && { buildUntil: t.buildUntil - offset }), ...(t.path && { at: t.at - offset, ax: t.x, az: t.z }) })); // (heures locales ; étape 162 : une caserne en marche garde son point de départ)
+      towerList = local.towers; // (heures locales ; étape 162 : une caserne en marche garde son point de départ)
       walkBarracks(0); // (à sa place de maintenant, avant d'être redessinée)
       towers.set(towerList.filter((t) => !t.awaiting).map((t) => ({ ...t, // (étape 146 : une tour qui attend ses ouvriers n'existe pas encore sur la carte)
  // (caserne : l'asset du niveau de son centre, étape 135)
@@ -3436,10 +3428,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       detectAttacks(prevHp, prevArmies, next, threat); // étape 121 : suis-je attaqué ? (étape 197 : la base toujours ; une armée : si elle ne se battait pas déjà, ou si l'adversaire a commencé)
       if (selectedOther?.kind === 'tower' && !towerList.some((t) => t.id === selectedOther.id)) selectedOther = null;
       // Salves des canonniers : des boulets lancés en cloche vers la cible, à chaque nouvelle salve annoncée par le serveur
-      for (const a of armyList) {
-        if (!a.volleyAt || volleySeen.get(a.id) === a.volleyAt) continue;
-        volleySeen.set(a.id, a.volleyAt);
-        if (a.volleyAt - offset < Date.now() - 1500 || (!a.engaged && !a.volleyTo)) continue; // ancienne salve (reconnexion) : rien à dessiner
+      for (const a of newVolleys(armyList, volleySeen, offset, Date.now())) { // (une ancienne salve — reconnexion — n'est pas dessinée)
         // (étape 154 : l'endroit visé est annoncé avec la salve — dessinée même si la cible disparaît ; les dégâts arrivent à l'impact)
         const p = armies.positionOf(a.id, clock()), q = a.volleyTo ?? targetPosition(a.engaged, clock());
         if (p && (kindOf(a) === 'turret' || kindOf(a) === 'ancient') && (isAlly(a.owner) || fow.visibleAt(p.x, p.z))) playAt(kindOf(a) === 'ancient' ? SFX_ANCIENT_SHOT : SFX_TURRET_SHOT, p.x, p.z, 1); // (étape 466 : son propre tir) // (étape 462 : la tourelle ancienne aussi)
@@ -3471,8 +3460,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       const changed = JSON.stringify(next) !== JSON.stringify(exploited);
       exploited = next;
       if (me) myId = me;
-      ecoAll = {};
-      for (const [id, e] of Object.entries(economy ?? {})) ecoAll[id] = { ...e, atLocal: e.at - offset, zone: { ...e.zone, at: e.zone.at - offset }, ...(e.shieldReadyAt && { shieldReadyLocal: e.shieldReadyAt - offset }), ...(e.stormReadyAt && { stormReadyLocal: e.stormReadyAt - offset }), ...(e.invisReadyAt && { invisReadyLocal: e.invisReadyAt - offset }), ...(e.blazeReadyAt && { blazeReadyLocal: e.blazeReadyAt - offset }), ...(e.eyeReadyAt && { eyeReadyLocal: e.eyeReadyAt - offset }), ...(e.eyeUntil && { eyeUntilLocal: e.eyeUntil - offset }) }; // (étape 489 ; étape 496 : l'œil de Néoptis) // (étape 449 ; étape 474 ; étape 480)
+      ecoAll = local.economy; // (étapes 449, 474, 480, 489, 496 : les recharges des pouvoirs, en heures locales)
       eco = ecoAll[myId] ?? null;
       applyLevels();
       refreshFlowers(); // (étape 344 : un bâtiment posé sur des fleurs les fait disparaître)
@@ -3488,18 +3476,14 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       }).filter(Boolean).concat(buildList.filter((b) => b.kind === 'center' && Number.isFinite(b.x)).map((b) => ({ key: `rebuild:${b.owner}`, x: b.x, z: b.z, color: colorFor(spawnOf[b.owner]), scale: 1.5 }))) // (étape 448 : un centre reconstruit, en chantier)
         .concat(myCenter ? [{ key: 'center:me', x: myCenter[0], z: myCenter[1], color: colorFor(spawnOf[myId]), ring: true, height: Math.min(7.5, centerHeight(eco?.ccLevel ?? 1) * 0.85) }] : []));
       // Étape 223 : un de mes chantiers commence (les ouvriers arrivés disparaissent dedans) -> le son du chantier
-      if (started) {
-        const had = new Set(prevBuilds.map((b) => b.id));
-        const nb = buildList.find((b) => b.owner === myId && !had.has(b.id) && (b.kind === 'exploit' || b.kind === 'tower' || b.kind === 'barracks' || (b.kind === 'upgrade' && CENTER_LEVEL_UP[b.ref]))); // (étape 230 : et l'évolution du centre)
-        if (nb) { // (étape 235 : localisé, au chantier)
-          const at = nb.kind === 'exploit' ? (resList[nb.ref] ? [resList[nb.ref][1], resList[nb.ref][2]] : null) : nb.kind === 'upgrade' ? placement.zoneOf(myId) : (() => { const t = towerList.find((q) => q.id === nb.ref); return t ? [t.x, t.z] : null; })();
-          playOnce(SFX_BUILD, 0.9, at);
-        }
+      const nb = started ? siteStarted(prevBuilds, buildList, myId, (ref) => !!CENTER_LEVEL_UP[ref]) : null; // (étape 230 : et l'évolution du centre)
+      if (nb) { // (étape 235 : localisé, au chantier)
+        const at = nb.kind === 'exploit' ? (resList[nb.ref] ? [resList[nb.ref][1], resList[nb.ref][2]] : null) : nb.kind === 'upgrade' ? placement.zoneOf(myId) : (() => { const t = towerList.find((q) => q.id === nb.ref); return t ? [t.x, t.z] : null; })();
+        playOnce(SFX_BUILD, 0.9, at);
       }
       // Collecte : quand une de mes exploitations termine son chantier, « 🪵 Collecte de bois » au-dessus d'elle
-      for (const b of prevBuilds) {
-        if (b.kind !== 'exploit' || b.owner !== (me ?? myId) || buildList.some((q) => q.id === b.id) || next?.[b.ref] !== b.owner) continue;
-        const r = resList[b.ref], c = r && COLLECT[r[0]];
+      for (const ref of collectsReady(prevBuilds, buildList, next, me ?? myId)) {
+        const r = resList[ref], c = r && COLLECT[r[0]];
         if (c) floatTexts.text(r[1], r[2], 5, [{ text: `${c.icon} Collecte ${c.name}`, color: '#8ff08a' }, { text: `+${EXPLOIT[r[0]]?.rate ?? 1} / s`, color: '#c9f7c4' }]);
       }
       // Didacticiel (étape 155) : ma première exploitation est prête -> l'étape « Acheter des ouvriers » peut venir (refreshBar)
