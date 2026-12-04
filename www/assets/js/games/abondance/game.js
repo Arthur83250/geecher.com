@@ -1510,7 +1510,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     menu.hide();
     repairMode = true;
     canvas.style.cursor = HAMMER;
-    notify('Réparer : clic gauche sur un de tes bâtiments ou une de tes armées (dans ta zone). Clic droit ou Échap pour quitter.');
+    // (étape 573 : plus de texte d'aide au-dessus du panneau du bas)
     labels.refresh();
   }
   // Curseur en croix sur un élément en cours de réparation : un clic annule la réparation
@@ -2728,7 +2728,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   const EXPLOITED_IMAGE = { forest: 'forestCut', coal: 'coalMine', oil: 'oilPump', uranium: 'nuclearPlant', crystal: 'crystalDrill' }; // (étape 269 : la foreuse à cristaux)
   /** La sorte d'image (unit-images.js) d'un élément sélectionné. */
   function imageOf(t) {
-    if (t.kind === 'army') { const a = armyList.find((q) => q.id === t.id); return isConvoy(a) ? 'workers' : kindOf(a) === 'ancient' ? 'turret' : `${kindOf(a)}${a?.dark ? '-dark' : ''}`; } // (étape 462 : la tourelle ancienne — l'image de la tourelle, en attendant la sienne) // (étape 273 : obscure)
+    if (t.kind === 'army') { const a = armyList.find((q) => q.id === t.id); return isConvoy(a) ? 'workers' : kindOf(a) === 'ancient' ? 'ancient' : `${kindOf(a)}${a?.dark ? '-dark' : ''}`; } // (étape 462 : la tourelle ancienne — l'image de la tourelle, en attendant la sienne) // (étape 273 : obscure)
     if (t.kind === 'tower') { const tw = towerList.find((q) => q.id === t.id); return isBarracks(tw) ? `barracks-${tw.dark ? 'dark-' : ''}${barracksLevel(ecoAll[tw.owner])}` : 'tower'; } // (étape 212 : selon le niveau)
     if (t.kind === 'center') return `center-${Math.max(0, (ecoAll[t.id]?.ccLevel ?? 1) - 1)}`;
     if (t.kind === 'exploit') { const type = resList[t.index]?.[0]; return exploited[t.index] !== undefined ? EXPLOITED_IMAGE[type] ?? type : type; }

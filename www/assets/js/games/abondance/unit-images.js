@@ -13,6 +13,7 @@ export const UNIT_IMAGES = {
   'barracks-0': 'caserne-0', 'barracks-1': 'caserne-1', 'barracks-2': 'caserne-2', 'barracks-3': 'caserne-3', 'barracks-4': 'caserne-4',
   infantry: 'guerriers', archer: 'canonniers', saboteur: 'saboteurs', // (étape 217 : guerriers, canonniers)
   turret: 'tourelle', troll: 'geant', // (étape 219 : le géant irradié)
+  ancient: 'tourelle-ancienne', // (étape 573 : la tourelle ancienne d'Akhénor)
   workers: 'ouvriers', messenger: 'messager', // (étape 310 : le messager)
   // (étape 273 : les armées obscures et la caserne obscure, par niveau)
   'infantry-dark': 'guerriers-obscurs', 'archer-dark': 'canonniers-obscurs', 'saboteur-dark': 'saboteurs-obscurs', 'turret-dark': 'tourelle-obscure', 'troll-dark': 'geant-obscur', 'mine-dark': 'mine-obscure',
