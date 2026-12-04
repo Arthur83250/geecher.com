@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { createRosterPanel } from '../shared/roster-panel.js';
 import { portraitImage, preloadPortraits } from './loading-screen.js'; // (étape 494 : + le préchargement des portraits)
 import { prewarmScene } from './prewarm.js';
+import { createModes } from './modes.js'; // (étape 597 : un seul mode de visée à la fois)
 import { PLAYABLE_TEAMS } from './reglages.js'; // (étape 494) // (étape 354 : tout prêt au départ — textures, assets, shaders)
 import { DIEU_ROIS, DIEU_REINES } from './dieu-rois.js';
 import { createIsland, GROUND_Y } from './island.js';
@@ -1153,6 +1154,18 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
 
   // ----- Étape 449 : LIVION, « le Protecteur » — le bouclier (bouton sous le portrait), les boucliers posés, la régénération -----
   let shieldState = {}; // clé de la cible (« army:3 », « center:id »…) -> { owner, hp, max } (annoncés par le serveur)
+  // Étape 597 : les MODES DE VISÉE — un seul actif à la fois (modes.js) : en entrer un quitte les autres ; clic droit et Échap
+  // quittent le mode actif. Chacun garde son état et sa sortie, déclarés ici.
+  const modes = createModes({ canvas, onEnter: () => menu.hide() });
+  modes.register('repair', { isActive: () => repairMode, exit: () => exitRepair() });
+  modes.register('tower', { isActive: () => !!towerMode, exit: () => exitTowerMode() });
+  modes.register('mine', { isActive: () => mineMode, exit: () => exitMineMode() });
+  modes.register('nuke', { isActive: () => nukeMode, exit: () => exitNukeMode() });
+  modes.register('shield', { isActive: () => shieldMode, exit: () => exitShieldMode() });
+  modes.register('storm', { isActive: () => stormMode, exit: () => exitStormMode() });
+  modes.register('pillage', { isActive: () => !!pillageMode, exit: () => exitPillageMode() });
+  modes.register('invis', { isActive: () => invisMode, exit: () => exitInvisMode() });
+  modes.register('blaze', { isActive: () => blazeMode, exit: () => exitBlazeMode() });
   let shieldMode = false;
   let prevShields = new Map(); // (clé -> propriétaire)
   const healFx = new Map(); // (étape 479 : armée de Childéric soignée par l'orage -> heure de fin des « + »)
@@ -1186,9 +1199,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   function enterStormMode() {
     if (!heroLevelOk()) { productionPanel.note(`⛔ Éclair impossible : il faut un centre de commandement niv. ${HERO_ACTIVE_LEVEL - 1}`); return; }
     if (!isAbundance()) { productionPanel.note('⛔ Éclair impossible : seulement pendant l\'Abondance'); return; }
-    menu.hide(); exitRepair(); exitTowerMode(); exitMineMode(); exitNukeMode(); exitShieldMode(); exitPillageMode();
+    modes.enter('storm', { cursor: STORM_CURSOR });
     stormMode = true;
-    canvas.style.cursor = STORM_CURSOR;
   }
   function exitStormMode() { if (!stormMode) return; stormMode = false; canvas.style.cursor = 'default'; }
   // Étape 522 : DÉTOURNER (les pilleurs) — le bouton « Détourner », puis le curseur devient une pièce d'or : clic gauche sur une
@@ -1196,9 +1208,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   let pillageMode = null; // les armées de pilleurs qui détourneront, ou null
   const PILLAGE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" fill="#f5c542" stroke="#7a5200" stroke-width="2.5"/><circle cx="20" cy="20" r="11" fill="none" stroke="#b8860b" stroke-width="2"/><path d="M20 12v16M16 15.5h6a2.8 2.8 0 0 1 0 5.5h-4a2.8 2.8 0 0 0 0 5.5h6" fill="none" stroke="#7a5200" stroke-width="2.2" stroke-linecap="round"/></svg>')}") 20 20, crosshair`;
   function enterPillageMode(ids) {
-    menu.hide(); exitRepair(); exitTowerMode(); exitMineMode(); exitNukeMode(); exitShieldMode(); exitStormMode(); exitInvisMode(); exitBlazeMode();
+    modes.enter('pillage', { cursor: PILLAGE_CURSOR });
     pillageMode = [...ids];
-    canvas.style.cursor = PILLAGE_CURSOR;
   }
   function exitPillageMode() { if (!pillageMode) return; pillageMode = null; canvas.style.cursor = 'default'; }
   // Étape 480 : l'INVISIBILITÉ d'Akhenor — le curseur : un œil barré violet ; clic gauche sur une de ses unités, dans sa zone
@@ -1207,9 +1218,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   function enterInvisMode() {
     if (!heroLevelOk()) { productionPanel.note(`⛔ Invisibilité impossible : il faut un centre de commandement niv. ${HERO_ACTIVE_LEVEL - 1}`); return; }
     if (!isDark()) { productionPanel.note('⛔ Invisibilité impossible : seulement pendant l\'Obscurité'); return; }
-    menu.hide(); exitRepair(); exitTowerMode(); exitMineMode(); exitNukeMode(); exitShieldMode(); exitPillageMode();
+    modes.enter('invis', { cursor: INVIS_CURSOR });
     invisMode = true;
-    canvas.style.cursor = INVIS_CURSOR;
   }
   function exitInvisMode() { if (!invisMode) return; invisMode = false; canvas.style.cursor = 'default'; }
   // Étape 489 : la DÉFLAGRATION de Kleomène — le curseur : une flamme orange ; un cercle de 50 m de diamètre suit la souris
@@ -1221,9 +1231,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   function enterBlazeMode() {
     if (!heroLevelOk()) { productionPanel.note(`⛔ Déflagration impossible : il faut un centre de commandement niv. ${HERO_ACTIVE_LEVEL - 1}`); return; }
     if (isDark()) { productionPanel.note('⛔ Déflagration impossible : pas pendant l\'Obscurité'); return; }
-    menu.hide(); exitRepair(); exitTowerMode(); exitMineMode(); exitNukeMode(); exitShieldMode(); exitPillageMode();
+    modes.enter('blaze', { cursor: BLAZE_CURSOR });
     blazeMode = true;
-    canvas.style.cursor = BLAZE_CURSOR;
   }
   function exitBlazeMode() { if (!blazeMode) return; blazeMode = false; blazePointer = null; blazeCursor.hide(); canvas.style.cursor = 'default'; }
   /** Étape 489 : le feu — les unités qui brûlent, les brasiers et ce qui brûle dedans ; la visée de la Déflagration. */
@@ -1287,9 +1296,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   function enterShieldMode() {
     if (!heroLevelOk()) { productionPanel.note(`⛔ Bouclier impossible : il faut un centre de commandement niv. ${HERO_ACTIVE_LEVEL - 1}`); return; }
     if (isDark()) { productionPanel.note('⛔ Bouclier impossible : pas pendant l\'Obscurité'); return; }
-    menu.hide(); exitRepair(); exitTowerMode(); exitMineMode(); exitNukeMode();
+    modes.enter('shield', { cursor: SHIELD_CURSOR });
     shieldMode = true;
-    canvas.style.cursor = SHIELD_CURSOR;
   }
   function exitShieldMode() {
     if (!shieldMode) return;
@@ -1504,9 +1512,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   // Étape 396 : le curseur de réparation prend la forme de l'icône « Réparer » (engrenage et clé : blanc, liseré sombre)
   const HAMMER = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="-40 -40 1080 1080"><g fill="#ffffff" stroke="#1d1d1d" stroke-width="55" stroke-linejoin="round" paint-order="stroke"><path d="M601.5,718.67c-7.15,25.11-8.86,49.47-.27,76.34-27.57,16.16-56.63,27.57-88.67,37.15-21.18-40.77-61.97-65.6-106.62-66.02-45.25-.42-86.7,23.59-108.89,65.65-31.05-8.17-59.96-20.5-88.91-36.37,13.88-44.27,2.4-90.48-29.12-122.41-32.07-32.49-78.22-43.89-123.53-30.37-15.97-28.75-27.44-56.88-36.81-88.53,40.72-21.31,65.82-61.93,66.12-106.74.31-45.03-23.68-86.84-65.88-108.8,8.62-31.31,20.88-61.03,36.89-88.89,45.31,14.15,91.48,1.7,123.13-30.23,31.56-31.84,42.95-78.12,29.24-122.28,28.34-15.96,56.94-27.59,88.64-36.96,21.11,40.91,62.03,65.76,106.88,66.1s86.71-23.74,108.54-65.84c30.83,8.32,59.55,20.49,88.78,36.46-13.48,45.5-2.02,91.55,30.44,123.61,31.84,31.44,78.19,43,122.39,29.16,15.9,28.94,28.04,57.88,36.6,88.75-41.37,21.64-65.52,62.5-65.84,106.77-.33,45.12,23.53,86.85,65.93,108.57-6.56,23.3-14.54,44.43-26.23,68.84l-192.02-145.47c19-104.13-59.7-199.18-164.22-201.33-104.76-2.15-187.34,90.64-172.05,195.12,15.06,102.91,119.06,169.6,220.41,137.76l145.05,109.95Z"/><path d="M893.12,930.09c-48.06,19.46-102.11,8.71-140.15-24.29-38.58-33.47-54.21-84.81-44.11-135.01l-249.82-189.41c-49.05,18.26-102.26,9.28-140.84-24.14s-55.89-84.55-43.98-134.3l74.25,63.91c28.14,24.22,69.62,21.25,92.93-6.72s18.53-68.16-9.73-92.48l-73.15-62.95c49.95-18.77,102.38-8.3,140.13,24.24,38.33,33.05,54.95,84.56,44.18,135.13l250.15,189.64c48.48-18.28,101.09-9.62,139.93,23.36,37.86,32.15,56.56,83.87,45.01,135.05l-76.62-65.47c-28.2-24.1-69.4-17.9-91.25,9.08-23.36,28.84-17.42,67.89,10.64,92.04l72.42,62.32Z"/></g></svg>')}") 13 14, crosshair`;
   function enterRepair() {
-    menu.hide();
+    modes.enter('repair', { cursor: HAMMER }); // (étape 597 : quitte aussi les autres modes — avant, aucun)
     repairMode = true;
-    canvas.style.cursor = HAMMER;
     // (étape 573 : plus de texte d'aide au-dessus du panneau du bas)
     labels.refresh();
   }
@@ -2394,15 +2401,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   const onContextMenu = (e) => {
     e.preventDefault();
     menu.hide();
-    if (pillageMode) { exitPillageMode(); return; } // (étape 522 : clic droit — on ne détourne plus)
-    if (blazeMode) { exitBlazeMode(); return; } // (étape 489)
-    if (invisMode) { exitInvisMode(); return; } // (étape 480)
-    if (stormMode) { exitStormMode(); return; } // (étape 474)
-    if (shieldMode) { exitShieldMode(); return; } // (étape 449)
-    if (repairMode) { exitRepair(); return; } // clic droit : on quitte le mode réparation
-    if (towerMode) { exitTowerMode(); return; } // … ou la pose d'une tour
-    if (mineMode) { exitMineMode(); return; }   // … ou la pose d'une mine
-    if (nukeMode) { exitNukeMode(); return; }   // … ou la visée du missile nucléaire
+    if (modes.cancel()) return; // (étape 597 : clic droit — on quitte le mode de visée en cours : réparation, pose, foudre…)
     if (!canAct()) return; // éliminé (spectateur) ou partie terminée : plus d'action
     const hit = labels.targetAt(e.clientX, e.clientY);
     const rect = container.getBoundingClientRect();
@@ -2649,7 +2648,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   function formationMove(ids, x, z) {
     for (const id of ids) onMoveArmy?.(id, Math.round(x * 100) / 100, Math.round(z * 100) / 100, { group: true });
   }
-  const onKey = (e) => { if (e.key !== 'Escape') return; if (pillageMode) { exitPillageMode(); return; } if (blazeMode) { exitBlazeMode(); return; } if (invisMode) { exitInvisMode(); return; } if (stormMode) { exitStormMode(); return; } if (shieldMode) { exitShieldMode(); return; } if (nukeMode) exitNukeMode(); else if (mineMode) exitMineMode(); else if (towerMode) exitTowerMode(); else if (repairMode) exitRepair(); else select(null); };
+  const onKey = (e) => { if (e.key !== 'Escape') return; if (!modes.cancel()) select(null); }; // (étape 597 : Échap — le mode de visée en cours, sinon la sélection)
   canvas.addEventListener('pointerdown', onDown);
   canvas.addEventListener('pointermove', onBoxMove);
   canvas.addEventListener('pointerup', onUp);
@@ -3123,10 +3122,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   }
   const centerGhost = createZoneRing({ scene, groundY: GROUND_Y, solid: true }); // (étape 448 : la place du centre, en pose)
   function enterTowerMode(type = 'tower') {
-    menu.hide();
-    exitRepair(); exitMineMode(); exitNukeMode();
+    modes.enter('tower', { cursor: 'crosshair' });
     towerMode = type;
-    canvas.style.cursor = 'crosshair';
     if (type === 'center') { notify('Centre de commandement : clic gauche pour le poser, où tu veux sur la carte. Clic droit ou Échap pour annuler.'); return; }
     notify(type === 'darkBarracks' ? 'Caserne obscure : clic gauche pour la poser dans ta zone d\'influence. Clic droit ou Échap pour annuler.' : type === 'barracks' ? 'Caserne : clic gauche pour la poser dans ta zone d\'influence. Clic droit ou Échap pour annuler.'
       : 'Tour d\'influence : clic gauche pour la poser dans ta zone d\'influence (elle ne se déplace plus ensuite). Clic droit ou Échap pour annuler.');
@@ -3182,11 +3179,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     });
   }
   function enterMineMode() {
-    menu.hide();
-    exitRepair();
-    exitTowerMode();
+    modes.enter('mine', { cursor: 'none' });
     mineMode = true;
-    canvas.style.cursor = 'none';
     notify('Mine explosive : clic gauche pour la poser dans ta zone d\'influence. Clic droit ou Échap pour annuler.');
   }
   function exitMineMode() {
@@ -3399,10 +3393,9 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   // Étape 431 : le curseur de la visée de la foudre — un éclair vert de 48 px, la pointe en bas (le point visé)
   const BOLT_CURSOR = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><path d="M29 2 L9 27 H22 L15 46 L40 18 H26 L33 2 Z" fill="#9dff3c" stroke="#123b00" stroke-width="2.5" stroke-linejoin="round"/></svg>')}") 15 46, crosshair`;
   function enterNukeMode(giantId) {
-    menu.hide(); exitRepair(); exitTowerMode(); exitMineMode();
+    modes.enter('nuke', { cursor: BOLT_CURSOR }); // (étape 431 : une grande foudre, bien visible)
     nukeMode = true;
     nukeGiant = giantId;
-    canvas.style.cursor = BOLT_CURSOR; // (étape 431 : une grande foudre, bien visible)
     notify('Foudre radioactive : clic gauche sur la zone visée, dans la zone d\'influence de ton géant. Clic droit ou Échap pour annuler.');
   }
   function exitNukeMode() {
