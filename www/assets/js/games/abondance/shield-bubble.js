@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { noFog } from './fog-of-war.js';
+import { createKeyedPool } from './keyed-pool.js'; // (étape 599 : la base commune des effets par clé)
 
 const REVEAL_S = 1.1;   // s : l'apparition, de bas en haut
 const HIDE_S = 0.6;     // s : la disparition
@@ -59,7 +60,26 @@ export function createShieldBubbles({ scene }) {
   scene.add(group);
   // une demi-sphère de rayon 1, du sol (y = 0) au sommet (y = 1) : étirée ensuite à la taille de la cible
   const geo = new THREE.SphereGeometry(1, 48, 24, 0, Math.PI * 2, 0, Math.PI / 2);
-  const items = new Map(); // clé -> { mesh, mat, reveal, gone, last: { x, z, r, h, color } }
+  // (étape 599 : la base commune — apparition de bas en haut en REVEAL_S, disparition en HIDE_S ; obj : { mesh, mat, last })
+  const pool = createKeyedPool({
+    fadeIn: REVEAL_S, fadeOut: HIDE_S,
+    create(s) {
+      const mat = makeMat(s.color);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.renderOrder = 8;
+      mesh.userData.noPick = true;
+      mesh.frustumCulled = false;
+      group.add(mesh);
+      return { mesh, mat, last: null };
+    },
+    update(o, s) {
+      o.mesh.position.set(s.x, 0, s.z);
+      o.mesh.scale.set(s.r, s.h, s.r);
+      o.last = { x: s.x, z: s.z, r: s.r, h: s.h, color: s.color };
+      o.mat.uniforms.uColor.value.set(s.color);
+    },
+    destroy(o) { group.remove(o.mesh); o.mat.dispose(); },
+  });
   // Étape 453 : le bouclier BRISÉ — il éclate en morceaux de verre d'énergie (des triangles plats, à sa couleur) qui partent
   // vers l'extérieur en tournoyant, retombent et s'effacent ; un éclair blanc au moment de la rupture.
   const SHARDS = 70, SHARD_LIFE = 1.4;
@@ -74,10 +94,10 @@ export function createShieldBubbles({ scene }) {
   }
 
   function shatter(key) {
-    const it = items.get(key);
+    const it = pool.get(key)?.obj;
     if (!it?.last) return;
     const { x, z, r, h, color } = it.last;
-    group.remove(it.mesh); it.mat.dispose(); items.delete(key);
+    pool.delete(key);
     const g = new THREE.Group();
     const c = new THREE.Color(color);
     const shards = [];
@@ -109,38 +129,12 @@ export function createShieldBubbles({ scene }) {
      * Ceux qui ne sont plus dans la liste s'effacent de haut en bas, puis disparaissent.
      */
     sync(list, t, dt) {
-      const seen = new Set();
-      for (const s of list) {
-        seen.add(s.key);
-        let it = items.get(s.key);
-        if (!it) {
-          const mat = makeMat(s.color);
-          const mesh = new THREE.Mesh(geo, mat);
-          mesh.renderOrder = 8;
-          mesh.userData.noPick = true;
-          mesh.frustumCulled = false;
-          group.add(mesh);
-          it = { mesh, mat, reveal: 0 };
-          items.set(s.key, it);
-        }
-        it.gone = false;
-        it.reveal = Math.min(1, it.reveal + dt / REVEAL_S);
-        it.mesh.position.set(s.x, 0, s.z);
-        it.mesh.scale.set(s.r, s.h, s.r);
-        it.last = { x: s.x, z: s.z, r: s.r, h: s.h, color: s.color };
-        it.mat.uniforms.uColor.value.set(s.color);
-      }
-      for (const [key, it] of items) {
-        if (!seen.has(key)) {
-          it.gone = true;
-          it.reveal = Math.max(0, it.reveal - dt / HIDE_S);
-          if (it.reveal <= 0) { group.remove(it.mesh); it.mat.dispose(); items.delete(key); continue; }
-        }
-        const e = 1 - (1 - it.reveal) ** 2; // (en douceur)
-        it.mat.uniforms.uReveal.value = e;
-        it.mat.uniforms.uTime.value = t;
-        it.mat.uniforms.uAlpha.value = it.gone ? 0.4 + 0.6 * it.reveal : 1;
-      }
+      pool.sync(list, dt);
+      pool.each(({ obj, k, alive }) => {
+        obj.mat.uniforms.uReveal.value = 1 - (1 - k) ** 2; // (en douceur)
+        obj.mat.uniforms.uTime.value = t;
+        obj.mat.uniforms.uAlpha.value = alive ? 1 : 0.4 + 0.6 * k;
+      });
     },
     /** Étape 453 : les éclats en vol (à chaque image). */
     update(dt) {
@@ -165,6 +159,6 @@ export function createShieldBubbles({ scene }) {
         }
       }
     },
-    dispose() { for (const it of items.values()) it.mat.dispose(); for (const b of bursts) { for (const s of b.shards) s.mesh.material.dispose(); b.flash.material.dispose(); } shardGeo.dispose(); geo.dispose(); scene.remove(group); },
+    dispose() { pool.clear(); for (const b of bursts) { for (const s of b.shards) s.mesh.material.dispose(); b.flash.material.dispose(); } shardGeo.dispose(); geo.dispose(); scene.remove(group); },
   };
 }

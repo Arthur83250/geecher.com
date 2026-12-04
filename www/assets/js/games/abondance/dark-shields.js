@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { noFog } from './fog-of-war.js';
+import { createKeyedPool } from './keyed-pool.js'; // (étape 599 : la base commune des effets par clé)
 
 const VERT = `
 varying vec3 vN;
@@ -53,22 +54,18 @@ export function createShields({ scene }) {
     vertexShader: VERT, fragmentShader: FRAG, uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
   }));
-  const pool = new Map(); // clé -> mesh
+  const pool = createKeyedPool({ // (étape 599 : un maillage par dôme, le matériau partagé)
+    create() { const m = new THREE.Mesh(geo, mat); m.renderOrder = 7; m.userData.noPick = true; m.frustumCulled = false; group.add(m); return m; },
+    update(m, s) { m.position.set(s.x, s.y ?? 0, s.z); m.scale.set(s.r, s.h, s.r); },
+    destroy(m) { group.remove(m); },
+  });
   return {
     /** Les dômes à montrer : [{ key, x, y, z, r, h }] (r : rayon au sol, h : hauteur) ; `on` : 0 à 1 (fondu). */
     sync(list, on, seconds) {
       uniforms.uTime.value = seconds;
       uniforms.uOn.value = on;
       group.visible = on > 0.01;
-      const seen = new Set();
-      if (group.visible) for (const s of list) {
-        seen.add(s.key);
-        let m = pool.get(s.key);
-        if (!m) { m = new THREE.Mesh(geo, mat); m.renderOrder = 7; m.userData.noPick = true; m.frustumCulled = false; group.add(m); pool.set(s.key, m); }
-        m.position.set(s.x, s.y ?? 0, s.z);
-        m.scale.set(s.r, s.h, s.r);
-      }
-      for (const [k, m] of pool) if (!seen.has(k)) { group.remove(m); pool.delete(k); }
+      pool.sync(group.visible ? list : []);
     },
     dispose() { scene.remove(group); geo.dispose(); mat.dispose(); },
   };

@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { noFog } from './fog-of-war.js';
+import { createKeyedPool } from './keyed-pool.js'; // (étape 599 : la base commune des effets par clé)
 
 const VERT = `
 varying vec2 vUv;
@@ -59,32 +60,33 @@ export function createCursedZones({ scene, groundY = 0 }) {
   scene.add(group);
   const geo = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2);
   const time = { value: 0 }, on = { value: 0 };
-  const pool = new Map(); // clé -> mesh
+  const ringR = (it) => it.r * 1.12 + 0.8; // (étape 282 : le cercle dépasse à peine de l'élément ; la couronne de crânes court sous son bord)
+  const pool = createKeyedPool({ // (étape 599)
+    create(it) {
+      const R = ringR(it);
+      const mat = noFog(new THREE.ShaderMaterial({
+        vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
+        blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+        uniforms: { uTime: time, uOn: on, uInner: { value: (it.r * 0.78) / R }, uSeed: { value: (Math.abs(it.x * 12.9 + it.z * 78.2) % 6.28) } },
+      }));
+      const m = new THREE.Mesh(geo, mat);
+      m.renderOrder = 2; m.frustumCulled = false; m.userData.noPick = true;
+      group.add(m);
+      return m;
+    },
+    update(m, it) {
+      m.position.set(it.x, groundY + 0.16, it.z); // (étape 464)
+      m.scale.setScalar(ringR(it));
+    },
+    destroy(m) { group.remove(m); m.material.dispose(); },
+  });
   return {
     /** list : [{ key, x, z, r (rayon de l'élément) }] ; `k` : 0 à 1 (fondu avec l'Obscurité). */
     sync(list, k, seconds) {
       time.value = seconds; on.value = k;
       group.visible = k > 0.01;
-      const seen = new Set();
-      if (group.visible) for (const it of list) {
-        seen.add(it.key);
-        let m = pool.get(it.key);
-        const R = it.r * 1.12 + 0.8; // (étape 282 : le cercle dépasse à peine de l'élément ; la couronne de crânes court sous son bord)
-        if (!m) {
-          const mat = noFog(new THREE.ShaderMaterial({
-            vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
-            blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
-            uniforms: { uTime: time, uOn: on, uInner: { value: (it.r * 0.78) / R }, uSeed: { value: (Math.abs(it.x * 12.9 + it.z * 78.2) % 6.28) } },
-          }));
-          m = new THREE.Mesh(geo, mat);
-          m.renderOrder = 2; m.frustumCulled = false; m.userData.noPick = true;
-          group.add(m); pool.set(it.key, m);
-        }
-        m.position.set(it.x, groundY + 0.16, it.z); // (étape 464)
-        m.scale.setScalar(R);
-      }
-      for (const [key, m] of pool) if (!seen.has(key)) { group.remove(m); m.material.dispose(); pool.delete(key); }
+      pool.sync(group.visible ? list : []); // (éteintes : elles disparaissent)
     },
-    dispose() { scene.remove(group); geo.dispose(); for (const m of pool.values()) m.material.dispose(); },
+    dispose() { scene.remove(group); geo.dispose(); pool.clear(); },
   };
 }

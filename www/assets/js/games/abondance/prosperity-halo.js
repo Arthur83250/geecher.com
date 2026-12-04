@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { noFog } from './fog-of-war.js';
+import { createKeyedPool } from './keyed-pool.js'; // (étape 599 : la base commune des effets par clé)
 
 const VERT = /* glsl */ `
 varying vec2 vUv;
@@ -36,39 +37,31 @@ export function createProsperityHalos({ scene, groundY = 0 }) {
   group.name = 'prosperity-halos';
   scene.add(group);
   const geo = new THREE.CylinderGeometry(1, 1, 1, 56, 1, true).translate(0, 0.5, 0);
-  const items = new Map(); // clé -> { mesh, mat, k }
+  const pool = createKeyedPool({ // (étape 599 : apparition et disparition en 0,8 s)
+    fadeIn: 0.8, fadeOut: 0.8,
+    create(s) {
+      const mat = noFog(new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+        uniforms: { uColor: { value: new THREE.Color(s.color ?? '#ffffff') }, uTime: { value: 0 }, uAlpha: { value: 0 }, uGrad: { value: s.gradient ? 1 : 0 } } }));
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.userData.noPick = true;
+      mesh.renderOrder = 5;
+      group.add(mesh);
+      return { mesh, mat };
+    },
+    update({ mesh, mat }, s) {
+      mesh.position.set(s.x, groundY + 0.2, s.z);
+      mesh.scale.set(s.r, s.h, s.r);
+      if (s.color) mat.uniforms.uColor.value.set(s.color);
+    },
+    destroy({ mesh, mat }) { group.remove(mesh); mat.dispose(); },
+  });
 
   return {
     /** list : [{ key, x, z, r, h, color }] ; t : le temps (s) ; dt : le pas (s). */
     sync(list, t, dt) {
-      const seen = new Set();
-      for (const s of list) {
-        seen.add(s.key);
-        let it = items.get(s.key);
-        if (!it) {
-          const mat = noFog(new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-            uniforms: { uColor: { value: new THREE.Color(s.color ?? '#ffffff') }, uTime: { value: 0 }, uAlpha: { value: 0 }, uGrad: { value: s.gradient ? 1 : 0 } } }));
-          const mesh = new THREE.Mesh(geo, mat);
-          mesh.userData.noPick = true;
-          mesh.renderOrder = 5;
-          group.add(mesh);
-          it = { mesh, mat, k: 0 };
-          items.set(s.key, it);
-        }
-        it.k = Math.min(1, it.k + dt / 0.8);
-        it.mesh.position.set(s.x, groundY + 0.2, s.z);
-        it.mesh.scale.set(s.r, s.h, s.r);
-        if (s.color) it.mat.uniforms.uColor.value.set(s.color);
-      }
-      for (const [key, it] of items) {
-        if (!seen.has(key)) {
-          it.k -= dt / 0.8;
-          if (it.k <= 0) { group.remove(it.mesh); it.mat.dispose(); items.delete(key); continue; }
-        }
-        it.mat.uniforms.uTime.value = t;
-        it.mat.uniforms.uAlpha.value = it.k;
-      }
+      pool.sync(list, dt);
+      pool.each(({ obj, k }) => { obj.mat.uniforms.uTime.value = t; obj.mat.uniforms.uAlpha.value = k; });
     },
-    dispose() { for (const it of items.values()) it.mat.dispose(); geo.dispose(); scene.remove(group); },
+    dispose() { pool.clear(); geo.dispose(); scene.remove(group); },
   };
 }
