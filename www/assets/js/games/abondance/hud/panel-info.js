@@ -12,7 +12,7 @@ const kindOf = (a) => a?.kind ?? 'infantry';
  * labels, relics, resources, armies : les modules du jeu ; le reste : ses fonctions (heure, Obscurité, alliés, prix…).
  * Renvoie { info(t) : le contenu du panneau pour la cible t (ou null), imageOf(t) : la sorte de miniature (unit-images.js) }.
  */
-export function createPanelInfo({ world, labels, relics, resources, armies, clock, isDark, isAlly, canAct, buildingOf, reserveLeft, inMyZone, priceInfo, lootText, onTurretLevel }) {
+export function createPanelInfo({ world, labels, relics, resources, armies, clock, isDark, isAlly, canAct, buildingOf, reserveLeft, inMyZone, priceInfo, lootText, onTurretLevel, detector = () => false }) {
   let myId, armyList, towerList, mineList, ecoAll, resList, exploited, buildList, nameOfId, teamOfId;
   const sync = () => ({ myId, armyList, towerList, mineList, ecoAll, resList, exploited, buildList, nameOfId, teamOfId } = world());
   const ownerOfTarget = (t) => (t.kind === 'center' ? t.id : t.kind === 'exploit' ? exploited[t.index] : t.kind === 'tower' ? towerList.find((q) => q.id === t.id)?.owner
@@ -96,6 +96,7 @@ export function createPanelInfo({ world, labels, relics, resources, armies, cloc
     const hpBar = !['infantry', 'saboteur', 'archer'].includes(ak); // (étape 520 : guerriers, pilleurs, canonniers — leurs PV changent sans cesse : pas de jauge)
     return { title: name, stars, level: tl, hpBar, image: imageOf(t), badge: t.kind === 'decor' && !isDark() ? 'Indestructible' : null, // (étape 569 : la pastille sur la miniature)
       foeTeam: o != null && o !== myId && !isAlly(o) && !neutral ? teamOfId[o] ?? null : null, // (étape 589 : le portrait du Dieu-roi ennemi)
+      tags: detector(t) ? [{ text: '📡 Détecteur', title: 'Révèle les mines ennemies enterrées et les unités rendues invisibles dans sa zone.' }] : [], // (étape 609 : au-dessus des PV)
       owner: neutral ? 'Neutre' : t.kind === 'exploit' ? null : whoText(o), color: info.color, hp, lines, status, reserve, reserveText, note: t.kind === 'center' || neutral ? null : info.note }; // (étape 441 : le rocher — sa phrase est dans les lignes, en blanc)
   }
   return {

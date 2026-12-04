@@ -1604,7 +1604,6 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       // (étape 234 : plus de pose de mine depuis le centre : les mines d'exploration se construisent à la caserne)
       const here = tower ?? { kind: 'center' }; // (l'anti-missile : celui du bâtiment cliqué)
       if (hasUpgrade(eco, 'antinuke') && level >= 5) items.push(B(ic('shield', shieldItem(here)))); // (étape 442 : directe — son coût dessous, pas de sous-menu)
-      if (antinukesOf(tower ? `tower:${tower.id}` : `center:${myId}`) > 0) items.unshift({ key: 'detector', chip: '📡 Détecteur', hint: 'Révèle les mines ennemies enterrées et les unités rendues invisibles dans sa zone.' }); // (étape 481 : protégé par l'anti-foudre — un détecteur)
       const up = fallen.has(myId) ? null : ccUpItem(level); // (étape 448 : pas d'évolution sans centre)
       if (up) items.push({ ...ic('upgrade', up), tab: 'evolution' });                        // (étape 526 : l'évolution du centre, son propre onglet — rien au niveau max)
       if (tower && fallen.has(myId)) items.unshift(B(rebuildItem())); // (étape 448 : reconstruire son centre, en premier)
@@ -2356,6 +2355,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   const panelInfos = createPanelInfo({
     world: () => ({ myId, armyList, towerList, mineList, ecoAll, resList, exploited, buildList, nameOfId, teamOfId }),
     labels, relics, resources, armies, clock, isDark, isAlly, canAct, buildingOf, reserveLeft, inMyZone, priceInfo, lootText,
+    // (étape 481 : mon centre ou ma tour protégés détectent ; étape 609 : la pastille, au-dessus des PV — plus dans les actions)
+    detector: (t) => (t.kind === 'center' ? t.id === myId && antinukesOf(`center:${myId}`) > 0 : t.kind === 'tower' ? towerList.some((q) => q.id === t.id && q.owner === myId) && antinukesOf(`tower:${t.id}`) > 0 : false),
     onTurretLevel: (id) => onTurretLevel?.(id),
   });
   const panelInfo = (t) => panelInfos.info(t), imageOf = (t) => panelInfos.imageOf(t);

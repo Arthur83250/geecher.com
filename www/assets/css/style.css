@@ -3861,8 +3861,8 @@
 
 /* (étape 395 : les rangées qui ne tiennent pas défilent) */
 .dn-acts-list.is-tiles .dn-tile-btn {
-  width: min(var(--tile, 90px), 90px);
-  height: min(var(--tile, 90px), 90px);
+  width: min(var(--tile, 110px), 110px);  
+  height: min(var(--tile, 110px), 110px);
   aspect-ratio: auto;
 }
 
@@ -3876,7 +3876,7 @@
 
 .dn-acts-list.is-tiles {
   overflow-y: auto;
-  gap: .45rem .45rem;
+  gap: .25rem .25rem; /* (étape 608 : les miniatures rapprochées) */
 }
 
 .dn-tile-cost {

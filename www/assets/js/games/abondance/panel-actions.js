@@ -383,7 +383,7 @@ export function createPanelActions({ parent }) {
     const h = list.clientHeight;
     if (!(h > 0)) return;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    const rowGap = 0.45 * rem, under = 1.25 * rem; // (l'espace entre deux rangées ; le coût sous la miniature)
+    const rowGap = 0.25 * rem, under = 1.25 * rem; // (l'espace entre deux rangées ; le coût sous la miniature)
     const panel = parent.closest('.dn-info');
     // (étape 393 : pas de largeur limite — seulement ne pas sortir de l'écran, à droite)
     const maxW = panel ? window.innerWidth - panel.getBoundingClientRect().left - 16 : Infinity;

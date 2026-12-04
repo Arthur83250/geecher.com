@@ -61,6 +61,9 @@ export function createInfoPanel({ parent }) {
   title.append(dot, name, stars);
   const owner = document.createElement('div');
   owner.className = 'dn-info-owner';
+  // Étape 609 : des pastilles au-dessus de la jauge des PV (« 📡 Détecteur » d'un centre ou d'une tour protégés)
+  const tags = document.createElement('div');
+  tags.className = 'dn-info-tags';
   // Étape 510 : les PV — une jauge sans nombre ; étape 534 : HORIZONTALE, sous le nom et le joueur (elle se vide par la droite)
   const hpRow = document.createElement('div');
   hpRow.className = 'dn-info-hph';
@@ -98,7 +101,7 @@ export function createInfoPanel({ parent }) {
   const text = document.createElement('div');
   text.className = 'dn-info-text';
   text.append(status, desc);
-  body.append(title, owner, hpRow, text); // (étape 536 : les statistiques au milieu, sous la jauge des PV) // (étape 389 : le nom, le joueur, l'image, les PV — puis le reste) // (étape 204 : une seule colonne — nom, image 150 × 150, PV, puis le reste, qui défile)
+  body.append(title, owner, tags, hpRow, text); // (étape 536 : les statistiques au milieu, sous la jauge des PV) // (étape 389 : le nom, le joueur, l'image, les PV — puis le reste) // (étape 204 : une seule colonne — nom, image 150 × 150, PV, puis le reste, qui défile)
   const empty = document.createElement('p');
   empty.className = 'dn-info-empty';
   empty.textContent = 'Clic gauche sur une unité, un bâtiment ou une ressource : ses informations s\'affichent ici.';
@@ -119,7 +122,7 @@ export function createInfoPanel({ parent }) {
   el.append(view, panelHeader(el, 'Unité / bâtiment', [main], 'unit'), main);
   parent.append(el);
 
-  let sig = '', statusSig = '';
+  let sig = '', statusSig = '', tagsSig = '';
   const setText = (node, v) => { if (node.textContent !== v) node.textContent = v; };
   return {
     element: el,
@@ -133,7 +136,7 @@ export function createInfoPanel({ parent }) {
       body.hidden = !info;
       view.hidden = !info; // (étape 534)
       empty.hidden = !!info;
-      if (!info) { sig = ''; statusSig = ''; status.replaceChildren(); side.classList.remove('has-text'); return; }
+      if (!info) { sig = ''; statusSig = ''; tagsSig = ''; status.replaceChildren(); tags.replaceChildren(); side.classList.remove('has-text'); return; }
       setText(name, info.title);
       stars.hidden = !info.stars;
       setText(stars, info.stars ?? '');
@@ -166,6 +169,11 @@ export function createInfoPanel({ parent }) {
       el.style.setProperty('--player', info.color ?? 'rgba(255, 255, 255, .5)');
       owner.hidden = !info.owner;
       setText(owner, info.owner ?? '');
+      const tg = (info.tags ?? []).map((c) => `${c.text}|${c.title ?? ''}`).join('|'); // (étape 609)
+      if (tg !== tagsSig) {
+        tagsSig = tg;
+        tags.replaceChildren(...(info.tags ?? []).map((c) => { const sp = document.createElement('span'); sp.className = 'dn-chip'; sp.textContent = c.text; sp.title = c.title ?? ''; return sp; }));
+      }
       hpRow.hidden = !info.hp || info.hpBar === false; // (étape 520 : pas de jauge pour les armées qui se renforcent sans cesse)
       if (info.hp) {
         const k = Math.max(0, Math.min(1, info.hp.hp / (info.hp.max || 1)));
