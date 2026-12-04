@@ -59,6 +59,7 @@ import { EXPLOIT, STOCKS, WORKER_PRICE, ZONE_RADIUS, ZONE_BASE_RADIUS, inZone, z
 import { createMines } from './mines.js';
 import { createTowers, TOWER_HEIGHT, BARRACKS_HEIGHTS, barracksSmoke } from './tower.js';
 import { createZoneRing, setInfluenceShown } from './zone-ring.js';
+import { createArmySelectPanel } from './army-select-panel.js'; // (étape 581 : le panneau « Armée »)
 import { selRingGeometry, disposeSelRings, SEL_RING_SPIN } from './sel-ring.js'; // (étape 580 : l'arc de sélection)
 import { createArmies, hasBanner, ARMY_HEIGHT } from './army.js';
 import { createChat } from './chat.js';
@@ -292,6 +293,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
   // Étape 198 : « Unité / bâtiment » (entre « Armée » et « Production ») : la vue et les informations de ce qui est sélectionné
   const infoPanel = createInfoPanel({ parent: bottomLeft });
   infoPanel.element.hidden = true; // (comme les autres : visible au départ de la partie)
+  const armySelPanel = createArmySelectPanel({ parent: bottomLeft }); // (étape 581 : « Armée » — les armées sélectionnées, à droite de « Unité / bâtiment »)
   preloadUnitImages(); // (étape 201 : les images fixes des unités et bâtiments, pendant l'écran de chargement)
   preloadMusic(Object.values(PHASE_MUSIC).flat()); // (étape 495 : les musiques des trois phases — prêtes dès le premier changement de phase)
   preloadPortraits(PLAYABLE_TEAMS, { large: true }); // (étape 494 : les portraits des Dieux-rois — le panneau des joueurs, les descriptions)
@@ -2886,6 +2888,8 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     let shownInfo = panelInfo(panelTarget);
     if (!shownInfo && !fallen.has(myId) && !eliminated.has(myId) && placement.zoneOf(myId)) { panelTarget = { kind: 'center', id: myId }; shownInfo = panelInfo(panelTarget); }
     infoPanel.show(shownInfo);
+    armySelPanel.update(selectedArmyIds().map((id) => armyList.find((q) => q.id === id)).filter((a) => a && armies.isShown(a.id)) // (étape 581 : une miniature par armée sélectionnée)
+      .map((a) => ({ id: a.id, kind: kindOf(a), image: imageOf({ kind: 'army', id: a.id }), title: `${armyLabel(a.id)} · ${a.men ?? 1} ${(a.men ?? 1) > 1 ? 'unités' : 'unité'}` })));
     // Zone d'influence (ce que l'armée peut attaquer) : armée survolée, sinon l'armée sélectionnée
     const shownArmy = hoveredArmy ?? selectedArmy;
     const ra = shownArmy !== null ? armyList.find((a) => a.id === shownArmy) : null;
@@ -3994,6 +3998,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       // (étape 502 : la barre du bas a sa propre hauteur, en dvh — plus mesurée sur « Ressources »)
       upgradesPanel.show(true);
       infoPanel.element.hidden = false;
+      armySelPanel.element.hidden = false; // (étape 581)
       { const who = DIEU_REINES.has(teamOfId[myId]) ? 'femme' : 'homme'; preloadSfx(['base', 'armee'].map((k) => new URL(`../../../audio/abondance/voix/${who}/alerte-${k}.mp3`, import.meta.url).href)); } // (étape 228)
       productionPanel.show(false); // (étape 386 : plus de panneau « Production » — ses notifications « prêt » restent)
       refreshBar(clock());
@@ -4234,6 +4239,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       offHpPref();
       bkLayer.remove();
       commerce.dispose();
+      armySelPanel.dispose(); // (étape 581)
       upgradesPanel.dispose();
       productionPanel.dispose();
       panelObserver?.disconnect();
