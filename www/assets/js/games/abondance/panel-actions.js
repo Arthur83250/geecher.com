@@ -8,6 +8,7 @@
 // Mis à jour SUR PLACE quand les lignes sont les mêmes (mêmes clés) : un clic n'est jamais perdu.
 
 import { unitImageOf } from './unit-images.js';
+const TILE_MAX_PX = 120; // (étape 607 : la taille maximale d'une miniature — carrée)
 
 // Étape 388 : layout 'tiles' — une grille de MINIATURES (image de ce qu'on construit, sans texte) avec, en dessous, son coût ;
 // le libellé et la description s'affichent au survol. Champs : image (sorte d'élément, unit-images.js) ou icon (SVG), count
@@ -390,7 +391,7 @@ export function createPanelActions({ parent }) {
     const sidePad = parseFloat(getComputedStyle(parent).paddingLeft) || 0;
     const n = oneRow ? Math.max(3, Number(list.style.getPropertyValue('--cols')) || 3) : 3; // (étape 515 : une seule ligne — autant de colonnes que de miniatures)
     const byWidth = (maxW - other - sidePad - 2 - (n - 1) * rowGap) / n;
-    const t = Math.floor(Math.max(3.5 * rem, Math.min(7.5 * rem, byWidth))); // (étape 395 : plus limitée par la hauteur — les rangées qui ne tiennent pas défilent)
+    const t = Math.floor(Math.max(3.5 * rem, Math.min(7.5 * rem, TILE_MAX_PX, byWidth))); // (étape 607 : 120 px au plus) // (étape 395 : plus limitée par la hauteur — les rangées qui ne tiennent pas défilent)
     const v = `${t}px`;
     if (list.style.getPropertyValue('--tile') !== v) list.style.setProperty('--tile', v);
   }

@@ -3850,8 +3850,9 @@
 }
 
 /* Étape 391 : la taille des miniatures (--tile) est calculée d'après la hauteur du panneau (panel-actions.js) : les 3 rangées tiennent toujours */
+/* (étape 607 : 120 px au plus, carrées — aussi avant le calcul) */
 .dn-acts-list.is-tiles {
-  grid-template-columns: repeat(var(--cols, 3), var(--tile, 9.8rem));
+  grid-template-columns: repeat(var(--cols, 3), min(var(--tile, 120px), 120px));
   overflow-x: hidden;
   overflow-y: auto;
   padding-right: .3rem;
@@ -3860,8 +3861,8 @@
 
 /* (étape 395 : les rangées qui ne tiennent pas défilent) */
 .dn-acts-list.is-tiles .dn-tile-btn {
-  width: var(--tile, 9.8rem);
-  height: var(--tile, 9.8rem);
+  width: min(var(--tile, 120px), 120px);
+  height: min(var(--tile, 120px), 120px);
   aspect-ratio: auto;
 }
 
