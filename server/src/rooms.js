@@ -2356,7 +2356,13 @@ class RoomManager {
     if (RoomManager.#cursed(t) && !RoomManager.#isDark(game, now)) return fail('not_dark'); // (étape 281 : seulement pendant l'Obscurité)
     if (t.kind === 'mine' && !zones.detectedMines(game, player.id, game.mines ?? [], now).some((m) => m.id === t.id)) return fail('bad_target'); // mine non détectée
     const info = this.#targetInfo(game, t, now);
-    if (!info) return fail('bad_target');
+    if (!info) {
+      // Étape 610 : un bâtiment ou un objet visé sous le brouillard, déjà détruit (le joueur ne le savait pas) : l'armée va
+      // simplement à l'endroit où il le voyait (msg.at) — jamais pour une armée ou une mine
+      const at = msg.at;
+      if (t.kind !== 'army' && t.kind !== 'mine' && at && typeof at === 'object') return this.moveArmy(room, player, { id, x: at.x, z: at.z }, now);
+      return fail('bad_target');
+    }
     if (t.kind === 'army' && zones.hiddenFrom(game, game.armies.find((q) => q.id === t.id), player.id, now)) return fail('bad_target'); // (étape 480 : invisible — Akhenor)
     if (info.owner === player.id) return fail('own_target');
     if (zones.allied(game, info.owner, player.id)) { // (étape 180) — étape 285 : un allié par alliance : l'attaquer la rompt (trahison)
@@ -2579,6 +2585,13 @@ class RoomManager {
       if (!army.target) continue;
       const info = this.#targetInfo(game, army.target, now);
       if (!info || (zones.allied(game, info.owner, army.owner) && !(army.mad && !army.mad.by))) { // cible détruite (ou devenue la sienne, ou alliée) : l'armée s'arrête (étape 279 : sauf une armée folle)
+        // Étape 610 : un bâtiment ou un objet détruit sous le brouillard (son joueur ne le voit pas) : l'attaque devient un simple
+        // déplacement — l'armée continue jusqu'à l'endroit où il était
+        const seenAt = this.#chase.get(army)?.lastSeen;
+        if (!info && fogOn && army.target.kind !== 'army' && army.path && seenAt && !sees(army.owner, seenAt[0], seenAt[1])) {
+          army.target = null; army.waitFor = null; army.paused = null; delete army.pillage; this.#chase.delete(army); changed = true;
+          continue;
+        }
         giveUp(army);
         continue;
       }

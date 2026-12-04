@@ -395,7 +395,7 @@ async function enterGame(game) {
       onMoveBarracks: (id, x, z) => net.send('move_barracks', { id, x, z }), // (étape 162 : la caserne marche)
       onRecruit: (id, qty) => net.send('recruit', { id, qty }),
       onTrain: (barracks, kind, qty) => net.send('train', { barracks, kind, qty }), // (étape 386 : des soldats commandés à une caserne)
-      onAttack: (id, target) => net.send('attack', { id, target }),
+      onAttack: (id, target, at) => net.send('attack', { id, target, ...(at && { at }) }), // (étape 610 : at — l'endroit connu de la cible)
       onCloseGame: () => net.send('close_game'),
       onUpgrade: (id) => net.send('upgrade', { id }),
       onRepair: (target) => net.send('repair', { target }),
@@ -420,7 +420,7 @@ async function enterGame(game) {
       onUnburyMine: (id) => net.send('unbury_mine', { id }),             // (… et la déterrer)
       onChat: (text, scope) => net.send('chat', { text, scope }),
       onCheat: (text) => net.send('cheat', { text }), // (étape 376 : la console de développement — le serveur vérifie tout)
-      onPillage: (id, index) => net.send('attack', { id, target: { kind: 'exploit', index }, pillage: true }), // (étape 288 : « Piller » — les pilleurs ; étape 320 : une exploitation ennemie)
+      onPillage: (id, index, at) => net.send('attack', { id, target: { kind: 'exploit', index }, pillage: true, ...(at && { at }) }), // (étape 288 : « Piller » — les pilleurs ; étape 320 : une exploitation ennemie)
       onAllyRequest: (to) => net.send('ally_request', { to }), // (étape 285 : proposer une alliance, par les messagers)
       onAllyAnswer: (from, accept) => net.send('ally_answer', { from, accept }), // (… et y répondre)
       onKickDropped: (playerId) => net.send('kick_dropped', { playerId }), // (étape 259 : exclure un joueur déconnecté)      // (étape 251 : messages entre joueurs)

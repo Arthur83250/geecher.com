@@ -347,8 +347,12 @@ export function createHoverLabels({ canvas, camera, container, resources, placem
       return resources.pick(raycaster);
     },
 
-    /** Élément sous le curseur (pour le clic droit) : { kind: 'resource', type, index }, { kind: 'center', id } ou { kind: 'army', id, owner } ; null sinon. */
-    targetAt(clientX, clientY) {
+    /**
+     * Élément sous le curseur (pour le clic droit) : { kind: 'resource', type, index }, { kind: 'center', id } ou { kind: 'army', id, owner } ; null sinon.
+     * fog : aussi sous le brouillard de guerre — les bâtiments et les objets dont on se souvient (étape 610 : on peut les viser ;
+     * jamais une armée ni une mine).
+     */
+    targetAt(clientX, clientY, { fog = false } = {}) {
       const rect = canvas.getBoundingClientRect();
       ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
       raycaster.setFromCamera(ndc, camera);
@@ -373,7 +377,7 @@ export function createHoverLabels({ canvas, camera, container, resources, placem
       const rl = relics?.pick(raycaster);
       if (rl) list.push({ x: rl.x, z: rl.z, d: rl.distance - 0.3, t: { kind: 'relic', id: rl.id } }); // (étape 279)
       list.sort((p, q) => p.d - q.d);
-      const seen = list.filter((q) => visibleAt(q.x, q.z)); // (étape 571 : sous le brouillard — ni sélection, ni menu)
+      const seen = list.filter((q) => visibleAt(q.x, q.z) || (fog && q.t.kind !== 'army' && q.t.kind !== 'mine')); // (étape 571 : sous le brouillard — ni sélection, ni menu ; étape 610 : sauf pour viser)
       return seen[0]?.t ?? null;
     },
 

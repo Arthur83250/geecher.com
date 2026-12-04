@@ -1986,8 +1986,10 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     const walkers = sel.filter((id) => !fighters.includes(id));
     const go = () => {
       sayArmies(sel, 0.5); // (étape 222 : une fois sur deux)
-      for (const id of fighters) onAttack?.(id, foe);
       const at = targetPosition(foe.index !== undefined ? `${foe.kind}:${foe.index}` : foe.kind === 'center' ? `center:${foe.id}` : `${foe.kind}:${foe.id}`, clock());
+      // (étape 610 : l'endroit où je la vois — sous le brouillard, détruite entre-temps : le serveur en fait un simple déplacement)
+      const spot = at ? { x: Math.round(at[0] * 100) / 100, z: Math.round(at[1] * 100) / 100 } : null;
+      for (const id of fighters) onAttack?.(id, foe, spot);
       if (at) for (const id of walkers) onMoveArmy?.(id, Math.round(at[0] * 100) / 100, Math.round(at[1] * 100) / 100, { group: true });
     };
     const attack = !sel.length
@@ -2051,7 +2053,9 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     menu.hide();
     if (modes.cancel()) return; // (étape 597 : clic droit — on quitte le mode de visée en cours : réparation, pose, foudre…)
     if (!canAct()) return; // éliminé (spectateur) ou partie terminée : plus d'action
-    const hit = labels.targetAt(e.clientX, e.clientY);
+    let hit = labels.targetAt(e.clientX, e.clientY);
+    // Étape 610 : un bâtiment ou un objet sous le brouillard (dont je me souviens) se vise aussi — mais rien ne s'y sélectionne
+    if (!enemyTarget(hit)) { const fogHit = labels.targetAt(e.clientX, e.clientY, { fog: true }); if (enemyTarget(fogHit)) hit = fogHit; }
     const rect = container.getBoundingClientRect();
     const x = e.clientX - rect.left, y = e.clientY - rect.top;
     const show = (build) => { buildMenu = build; menu.show({ x, y, ...build(), onClose: () => { buildMenu = null; } }); };
@@ -2192,7 +2196,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     }
     if (pillageMode) { // (étape 522 : détourner — une exploitation ennemie)
       const ids = pillageMode.filter((id) => armyList.some((q) => q.id === id && q.owner === myId));
-      const foe = enemyTarget(labels.targetAt(e.clientX, e.clientY));
+      const foe = enemyTarget(labels.targetAt(e.clientX, e.clientY, { fog: true })); // (étape 610 : aussi une exploitation sous le brouillard)
       exitPillageMode();
       if (foe?.kind !== 'exploit') { productionPanel.note('⛔ Détourner : vise une exploitation ennemie'); return; }
       if (!ids.length) return;
@@ -2203,7 +2207,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       const near = ids.filter((id) => dist(id) <= best + 3);
       const pick = near[Math.floor(Math.random() * near.length)] ?? ids[0];
       sayArmies([pick], 0.5);
-      onPillage?.(pick, foe.index);
+      onPillage?.(pick, foe.index, r ? { x: r[1], z: r[2] } : null); // (étape 610 : disparue entre-temps — un simple déplacement)
       return;
     }
     if (blazeMode) { // (étape 489 : la déflagration de Kleomène — sur une zone que je vois)
@@ -3566,12 +3570,11 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       const mineSide = msg.by === myId, who = nameOfId[mineSide ? msg.victim : msg.by] ?? 'Un joueur', what = STOCK_NAMES?.[msg.resource] ?? msg.resource ?? 'sa production';
       const secs = CAPTURE_MS / 1000;
       if (msg.event === 'start') { notifSound(); notify(`⚠️ Les pilleurs de ${who} détournent une de tes exploitations (${what}) : chasse-les avant ${secs} s ou elle sera à eux !`, 'error'); }
-      else if (msg.event === 'begin') notify(`🏴 Tes pilleurs détournent une exploitation de ${who} : reste ${secs} s à portée pour en prendre le contrôle.`);
-      else if (msg.event === 'stop') notify(mineSide ? 'Détournement interrompu : le minuteur repart de zéro.' : `Le détournement de ton exploitation par ${who} est interrompu.`);
+      // (étape 610 : plus d'indication au-dessus de la barre du bas pour le pilleur — le minuteur sur l'exploitation suffit)
+      else if (msg.event === 'stop' && !mineSide) notify(`Le détournement de ton exploitation par ${who} est interrompu.`);
       else if (msg.event === 'captured') {
         if (Number.isFinite(msg.x)) floatTexts.text(msg.x, msg.z, 5, [{ text: mineSide ? '🏴 Exploitation détournée !' : '🏴 Exploitation perdue', color: mineSide ? '#ffe27a' : '#ffb35c' }]);
-        if (mineSide) notify(`🏴 L'exploitation de ${who} est à toi : tu récoltes ${what}.`);
-        else { notifSound(); notify(`⚠️ ${who} a pris le contrôle d'une de tes exploitations (${what}).`, 'error'); }
+        if (!mineSide) { notifSound(); notify(`⚠️ ${who} a pris le contrôle d'une de tes exploitations (${what}).`, 'error'); }
       }
       else if (msg.event === 'bank') {
         const txt = lootLine(msg.loot);
