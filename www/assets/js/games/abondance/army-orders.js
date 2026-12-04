@@ -105,14 +105,15 @@ export function createArmyOrders({ scene, groundY = 0 }) {
         // (étape 161 : attaque — le rond est sous la cible elle-même, à la taille de son emprise ; sinon au point d'arrivée)
         const m = target ?? end;
         o.marker.position.set(m[0], groundY + Y + 0.01, m[1]);
-        // (étape 578 : un groupe d'armées = un seul sceau — même cible, ou des arrivées proches : à l'arrivée, le serveur les écarte un peu)
-        const dup = !site && shown.some((q) => q.target === !!target && Math.hypot(q.x - m[0], q.z - m[1]) < (target ? 3 : 12));
-        o.marker.visible = !dup;
-        if (!dup && !site) shown.push({ x: m[0], z: m[1], target: !!target });
         // (étape 232 : sceau de marche, ou sceau d'attaque sous la cible, à la taille de son emprise ; ils tournent en sens inverses)
         const tex = target ? attackTex : moveTex;
         if (o.markerMat.alphaMap !== tex) { o.markerMat.alphaMap = tex; o.markerMat.needsUpdate = true; }
         const sc = site && r ? r * 0.85 : (target && r ? r * 0.85 : 1.8) * 2; // (étape 577 : le sceau de cible et de marche ×2) // (étape 308 : le sceau dépasse juste un peu de la cible ; au sol, un sceau de marche plus petit ; étape 361 : un chantier, à sa taille)
+        // (étape 579 : un groupe d'armées = un seul sceau — un sceau qui chevaucherait un sceau déjà affiché (centres à moins d'un
+        // diamètre) est caché ; une armée envoyée juste à côté du cercle des autres a donc le sien)
+        const dup = !site && shown.some((q) => q.target === !!target && Math.hypot(q.x - m[0], q.z - m[1]) < Math.max(q.sc, sc) * 2);
+        o.marker.visible = !dup;
+        if (!dup && !site) shown.push({ x: m[0], z: m[1], target: !!target, sc });
         o.marker.scale.set(sc, 1, sc);
         o.marker.rotation.y = target ? -seconds * 0.6 : seconds * 0.35;
         for (let k = 0; k < o.paths.length || k < points.length - 1; k++) {
