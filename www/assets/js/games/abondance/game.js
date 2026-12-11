@@ -2059,27 +2059,22 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
     const x = e.clientX - rect.left, y = e.clientY - rect.top;
     const show = (build) => { buildMenu = build; menu.show({ x, y, ...build(), onClose: () => { buildMenu = null; } }); };
     const mine = mineAt(hit);
-    // Étape 119 : clic droit sur n'importe quelle cible adverse (armée, centre, tour, exploitation, mine détectée) : son menu,
-    // avec « Attaquer » — le même que l'on ait une armée, un groupe ou rien de sélectionné
+    // Étape 630 : clic droit sur une cible adverse (armée, centre, tour, exploitation, mine détectée, rocher, décor, objet de la nuit)
+    // — plus de menu : mes armées sélectionnées l'attaquent DIRECTEMENT (celles qui n'attaquent pas — géant, messager… — y vont) ;
+    // sans armée sélectionnée (ou attaque impossible, ex. le décor hors Obscurité) : rien. La cible est à un allié par alliance
+    // (messagers) : mes armées y vont seulement, sans l'attaquer (pas de trahison au clic droit)
     const foe = enemyTarget(hit);
-    if (foe) { // (étape 142 : pendant ce menu, aucune étiquette — ni nom, ni jauge)
-      // Étape 531 : mes armées sélectionnées n'attaquent pas (géant, messager…) — plus de menu « Y aller » : elles y vont directement
+    if (foe) {
       const selIds = selectedArmyIds().filter((id) => armyList.some((q) => q.id === id));
-      if (selIds.length && !selIds.some((id) => canAttack(armyList.find((q) => q.id === id)))) {
-        const go = attackMenu(hit, foe).items[0];
-        if (go?.onSelect && !go.disabled) { go.onSelect(); return; }
-      }
-      // Étape 568 : un objet NEUTRE (rocher, rocher sur gisement, temple, ruines, objet de la nuit…) — plus de menu : mes armées
-      // sélectionnées l'attaquent directement ; sans armée (ou attaque impossible, ex. le décor hors Obscurité), rien
-      if (['boulder', 'rock', 'decor', 'relic'].includes(foe.kind)) {
-        const go = attackMenu(hit, foe).items[0];
-        if (selIds.length && go?.onSelect && !go.disabled) go.onSelect();
+      if (!selIds.length) return;
+      const foeOwner = foe.kind === 'exploit' ? exploited[foe.index] : foe.kind === 'center' ? foe.id : foe.kind === 'army' ? armyList.find((q) => q.id === foe.id)?.owner : foe.kind === 'tower' ? towerList.find((q) => q.id === foe.id)?.owner : null;
+      if (isTreatyAlly(foeOwner)) {
+        const at = targetPosition(foe.index !== undefined ? `${foe.kind}:${foe.index}` : foe.kind === 'center' ? `center:${foe.id}` : `${foe.kind}:${foe.id}`, clock());
+        if (at) { sayArmies(selIds, 0.5); formationMove(selIds, at[0], at[1]); }
         return;
       }
-      inspected = null;
-      labels.setSuppressed(true);
-      buildMenu = () => attackMenu(hit, foe);
-      menu.show({ x, y, ...buildMenu(), onClose: () => { buildMenu = null; labels.setSuppressed(false); } });
+      const go = attackMenu(hit, foe).items[0];
+      if (go?.onSelect && !go.disabled) go.onSelect();
       return;
     }
 
