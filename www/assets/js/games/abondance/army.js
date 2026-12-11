@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { glowMaterial, restoreGlow } from './player-glow.js';
 import { meshHitDistance } from './pick-mesh.js';
-import { WARRIOR, GUNNER, SABOTEUR, WORKER, TURRET, TURRET_BALL_R, TURRET_HEAD_Y, TURRET_MUZZLES } from './army-models.js';
+import { WARRIOR, GUNNER, SABOTEUR, WORKER, MINE_MODEL, TURRET, TURRET_BALL_R, TURRET_HEAD_Y, TURRET_MUZZLES } from './army-models.js';
 import { setHighlighted } from './highlight.js';
 import { loadTexture } from './shader-kit.js'; // (étape 611 : les textures de l'ouvrier)
 import { ZONE_RADIUS, armyPosAt, ARMY_FORMATION, armySlots } from './zones.js';
@@ -273,31 +273,13 @@ function sharedGeometries(kind = 'infantry', tier = TIER_RINGS.length - 1) {
 /**
  * Étape 234 : la mine d'exploration — une petite araignée mécanique, et ses huit pattes à part (pivot à la hanche) : elles
  * s'agitent quand elle court. Étape 245 : deux fois plus petite, le corps réduit à une sphère de bronze et deux petites sphères
- * pour les yeux. Étape 246 : la sphère à la couleur du joueur. Tons : corps (« flag »), yeux (« pole »), pattes (« gear »).
+ * pour les yeux. Étape 246 : la sphère à la couleur du joueur. Étape 632 : le nouveau modèle (mine.glb, MINE_MODEL) — un corps et
+ * six pattes de bronze lisse (« men » : bronzeMaterial), les yeux à la couleur du joueur (« flag ») ; les pattes courent en deux
+ * trépieds qui alternent.
  */
-const MINE_K = 0.75;
-function mineGeometries() {
-  const R0 = 0.9 * MINE_K, by = R0 * 0.75, r = R0 * 0.62;
-  const body = [new THREE.IcosahedronGeometry(r, 2).translate(0, by + r * 0.35, 0)];
-  const eyes = [-1, 1].map((sx) => new THREE.SphereGeometry(r * 0.12, 6, 4).translate(sx * r * 0.36, by + r * 0.55, r * 0.86));
-  const legs = [];
-  for (let k = 0; k < 8; k++) {
-    const side = k < 4 ? 1 : -1, i = k % 4, a = (side > 0 ? 0 : Math.PI) + (i - 1.5) * 0.5 * side;
-    const ca = Math.cos(a), sa = Math.sin(a);
-    const hip = new THREE.Vector3(ca * R0 * 0.55, by - 0.1, sa * R0 * 0.55);
-    const knee = new THREE.Vector3(ca * R0 * 1.05, by + 0.3 * MINE_K, sa * R0 * 1.05).sub(hip);
-    const foot = new THREE.Vector3(ca * R0 * 1.45, 0.02, sa * R0 * 1.45).sub(hip);
-    const parts = [];
-    for (const [p, q] of [[new THREE.Vector3(), knee], [knee, foot]]) {
-      const d = new THREE.Vector3().subVectors(q, p);
-      const g = new THREE.CylinderGeometry(0.045 * MINE_K, 0.06 * MINE_K, d.length(), 4).translate(0, d.length() / 2, 0);
-      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()));
-      parts.push(g.translate(p.x, p.y, p.z));
-    }
-    parts.push(new THREE.SphereGeometry(0.07 * MINE_K, 4, 3).translate(knee.x, knee.y, knee.z));
-    legs.push({ hip: [hip.x, hip.y, hip.z], gear: merge(parts), men: merge([new THREE.BoxGeometry(0.01, 0.01, 0.01)]), phase: (k % 2) * Math.PI + (k < 4 ? 0 : Math.PI / 2) });
-  }
-  return { flag: merge(body), pole: merge(eyes), legs }; // (étape 246 : le corps à la couleur du joueur)
+function mineGeometries() { // (étape 632 : d'après mine.glb — le corps de bronze lisse, les yeux à la couleur du joueur, six pattes)
+  const legs = MINE_MODEL.legs.map((l) => ({ hip: l.hip, yaw: l.yaw, phase: l.phase, men: geoOf(l.pos) }));
+  return { men: geoOf(MINE_MODEL.body), flag: geoOf(MINE_MODEL.eyes), legs };
 }
 
 /**
@@ -537,7 +519,7 @@ function bronzeMaterial(dark = false) {
 function darkTones(hex, kind) {
   const base = new THREE.Color(hex);
   if (kind === 'troll') return { men: new THREE.Color('#4a3a5c'), flag: base.clone(), pole: new THREE.Color('#b47cff'), gear: new THREE.Color('#5b3f8a') };
-  if (kind === 'mine') return { men: new THREE.Color('#3b2d4d'), flag: base.clone(), pole: new THREE.Color('#b47cff'), gear: new THREE.Color('#2a2036') };
+  if (kind === 'mine') return { men: new THREE.Color(BRONZE_DARK), flag: base.clone() }; // (étape 632 : le bronze teinté de violet)
   if (kind === 'turret') return { men: new THREE.Color('#3b2d4d'), flag: base.clone(), orn: new THREE.Color('#9c86c4'), bronze: new THREE.Color(BRONZE_DARK) }; // (étape 627 : bronze orné teinté de violet)
   return { men: new THREE.Color('#3b2d4d'), flag: base.clone(), pole: new THREE.Color('#1b1424'), gear: new THREE.Color('#7a5cc0'), skin: new THREE.Color('#4e3d63'), ...Object.fromEntries((BRONZE_PARTS[kind] ?? []).map((k) => [k, new THREE.Color(BRONZE_DARK)])) }; // (étape 619 : le bronze, teinté de violet) // (étape 616 : le bronze teinté de violet)
 }
@@ -545,7 +527,7 @@ function tones(hex, kind = 'infantry', dark = false) {
   if (dark) return darkTones(hex, kind);
   const base = new THREE.Color(hex);
   if (kind === 'troll') return { men: new THREE.Color('#7d8a6c'), flag: base.clone(), pole: new THREE.Color('#8cff32'), gear: new THREE.Color('#a27a3c') };
-  if (kind === 'mine') return { men: new THREE.Color('#b0843f'), flag: base.clone(), pole: new THREE.Color('#d9a64a'), gear: new THREE.Color('#7a5a2c') }; // (étape 246 : corps à la couleur du joueur, yeux de bronze clair)
+  if (kind === 'mine') return { men: new THREE.Color(BRONZE), flag: base.clone() }; // (étape 632 : le bronze lisse, les yeux à la couleur du joueur)
   if (kind === 'turret') return { men: new THREE.Color('#b0843f'), flag: base.clone(), orn: new THREE.Color('#ffffff'), bronze: new THREE.Color(BRONZE) }; // (étape 245 : bronze, et la couleur du joueur ; étape 627 : bronze orné — texturé —, bronze lisse)
   if (kind === 'ancient') return { men: new THREE.Color('#b8743c'), flag: base.clone() }; // (étape 462 : le bronze des bâtiments, la couleur du joueur)
   if (kind === 'workers') return { men: new THREE.Color('#ffffff'), flag: base.clone(), pole: new THREE.Color('#141414'), gear: new THREE.Color('#8f979f'), skin: new THREE.Color('#ffffff'), helm: new THREE.Color('#ffffff') }; // (étape 611 : peau et armure texturées, pioche d'acier, yeux noirs ; étape 613 : le casque, texturé comme l'armure)
@@ -793,7 +775,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
     if (walkers(army.kind ?? 'infantry')) for (const k of walkParts(army.kind)) if (materials[k]) addWalk(materials[k]); // (étape 255 : ils marchent — étape 268 : les ouvriers aussi)
     if (army.kind === 'troll') { materials.pole.emissive.set(army.dark ? '#7a3cf0' : '#4fbf1a'); materials.pole.emissiveIntensity = 0.9; } // (lueurs vertes ; obscur : violettes)
     if (army.dark) for (const k of ['men', 'gear', ...(army.kind === 'turret' ? ['ball', 'orn', 'bronze'] : [])]) if (materials[k]) { materials[k].emissive.set('#2a0f55'); materials[k].emissiveIntensity = 0.6; } // (étape 272 : une lueur violette sourde) (étape 628 : et la tourelle mobile)
-    if (army.kind === 'mine') { materials.pole.emissive.set('#6a4a12'); materials.pole.emissiveIntensity = 0.6; } // (les yeux de bronze, un peu luisants)
+    if (army.kind === 'mine') { materials.men.dispose(); materials.men = bronzeMaterial(!!army.dark); } // (étape 632 : le bronze lisse commun)
     if (army.kind === 'ancient') { // (étape 462 : le bronze des bâtiments, brillant — et l'ombre cuite dans la couleur des sommets)
       materials.men.dispose();
       materials.men = new THREE.MeshPhongMaterial({ color: t.men, specular: '#ffcf8a', shininess: 60, vertexColors: true });
@@ -840,7 +822,9 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       legs = geo.legs.map((l) => {
         const g = new THREE.Group();
         g.position.set(...l.hip);
-        g.add(new THREE.Mesh(l.men, materials.men), new THREE.Mesh(l.gear, materials.gear));
+        if (l.yaw !== undefined) { g.rotation.order = 'YZX'; g.rotation.y = g.userData.yaw = l.yaw; } // (étape 632 : la patte de l'araignée, tournée vers l'extérieur — vers +x dans son repère)
+        g.add(new THREE.Mesh(l.men, materials.men));
+        if (l.gear) g.add(new THREE.Mesh(l.gear, materials.gear));
         g.userData.phase = l.phase ?? 0;
         node.add(g);
         return g;
@@ -1170,11 +1154,11 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
           if (it.atk > 0.001) it.atkT = (it.atkT ?? Math.random() * 10) + dt; else it.atk = 0;
           for (const k of walkParts(it.kind)) { const u = it.materials[k]?.userData.walk; if (u) { u.uGait.value = it.gait; u.uWalk.value = it.walk; u.uAtk.value = it.atk; u.uAtkT.value = it.atkT ?? 0; } }
         }
-        if (it.legs && it.kind === 'mine') { // étape 234 : l'araignée court — ses huit pattes s'agitent vite, en alternance
+        if (it.legs && it.kind === 'mine') { // étape 234 : l'araignée court — ses pattes s'agitent vite, en alternance (étape 632 : six pattes, deux trépieds)
           const moving = !!it.data.path?.length && !armyPosAt(it.data, nowMs).arrived;
           it.walk += ((moving ? 1 : 0) - it.walk) * Math.min(1, dt * 8);
           if (moving) it.gait += dt * 16;
-          it.legs.forEach((leg, k) => { const ph = it.gait + leg.userData.phase; leg.rotation.y = Math.sin(ph) * 0.35 * it.walk; leg.rotation.z = Math.max(0, Math.cos(ph)) * 0.25 * it.walk * (k < 4 ? 1 : -1); });
+          it.legs.forEach((leg) => { const ph = it.gait + leg.userData.phase; leg.rotation.y = leg.userData.yaw + Math.sin(ph) * 0.32 * it.walk; leg.rotation.z = Math.max(0, Math.cos(ph)) * 0.38 * it.walk; }); // (en avant / en arrière ; levée pendant l'aller)
           for (const m of Object.values(it.meshes)) m.position.y = Math.abs(Math.sin(it.gait * 2)) * 0.06 * it.walk;
         } else if (it.legs && it.kind === 'messenger') { // étape 285 : le cheval galope — ses jambes battent, son corps monte et descend
           const moving = !!it.data.path?.length && !armyPosAt(it.data, nowMs).arrived;
