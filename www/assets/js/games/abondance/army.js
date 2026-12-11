@@ -102,14 +102,21 @@ function merge(parts) {
  * (radians) ; uWalk : 0 à l'arrêt, 1 en marche (fondu entre les deux).
  */
 const LEG_SWING = 0.5; // rad : amplitude des jambes
+/**
+ * Étape 623 : l'ATTAQUE AU CORPS À CORPS des guerriers (aWalk.z : 3 = la lance, 4 = le bras droit, 5 = le bouclier). Au combat
+ * (uAtk : 0 → 1), la lance s'abaisse presque à l'horizontale, pointe en avant ; puis, en boucle, chacun à son rythme (aWalk.w) :
+ * un petit recul, une estocade rapide (le bras et le bouclier poussent avec elle, le corps se penche dans le coup), le retour.
+ */
+const ATK_HAND = [1.38, 0.35];   // la main qui tient la lance (hauteur, avant) — repère du guerrier, échelle 1
+const ATK_HIP = 0.823;           // la hanche du guerrier (WARRIOR.hip) : aWalk.x / ATK_HIP = l'échelle du bonhomme
 function addWalk(material) {
-  const u = { uGait: { value: 0 }, uWalk: { value: 0 } };
+  const u = { uGait: { value: 0 }, uWalk: { value: 0 }, uAtk: { value: 0 }, uAtkT: { value: 0 } };
   material.userData.walk = u;
   material.customProgramCacheKey = () => 'army-walk';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aWalk;\nuniform float uGait;\nuniform float uWalk;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 aWalk;\nuniform float uGait;\nuniform float uWalk;\nuniform float uAtk;\nuniform float uAtkT;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         if (aWalk.z != 0.0 && uWalk > 0.0) {
           float ph = uGait + aWalk.w;
@@ -121,6 +128,29 @@ function addWalk(material) {
             transformed.z = aWalk.y + dy * s + dz * c;
           }
           transformed.y += uWalk * 0.06 * abs(cos(ph));
+        }
+        if (aWalk.z != 0.0 && uAtk > 0.0) {
+          float sc = aWalk.x / ${ATK_HIP.toFixed(3)};
+          float p = fract(uAtkT * 1.15 + aWalk.w * 1.7);
+          float back = smoothstep(0.0, 0.4, p), fwd = smoothstep(0.42, 0.55, p), ret = smoothstep(0.68, 1.0, p);
+          float push = mix(-0.3 * back, 1.0, fwd) * (1.0 - ret) * uAtk; // (-0,3 : le recul ; 1 : l'estocade)
+          if (aWalk.z > 2.5 && aWalk.z < 3.5) { // la lance : abaissée autour de la main, puis poussée le long de son axe
+            float a = 1.42 * uAtk, c = cos(a), s = sin(a);
+            float py = ${ATK_HAND[0].toFixed(2)} * sc, pz = aWalk.y + ${ATK_HAND[1].toFixed(2)} * sc;
+            float dy = transformed.y - py, dz = transformed.z - pz;
+            transformed.y = py + dy * c - dz * s;
+            transformed.z = pz + dy * s + dz * c;
+            float slide = (0.45 * uAtk + 0.55 * push) * sc; // (plus de lance devant la main, et l'estocade)
+            transformed.y += c * slide; transformed.z += s * slide;
+          } else if (aWalk.z > 3.5 && aWalk.z < 4.5) {
+            transformed.z += 0.3 * push * sc * clamp((transformed.z - aWalk.y) / (${ATK_HAND[1].toFixed(2)} * sc), 0.0, 1.0); // le bras pousse (la main entièrement, l'épaule à peine)
+          } else if (aWalk.z > 4.5) {
+            transformed.z += 0.1 * push * sc; // le bouclier suit un peu
+          }
+          float lean = (0.05 * uAtk + 0.1 * push); // le corps se penche dans le coup (autour des pieds)
+          float ly = transformed.y, lz = transformed.z - aWalk.y, lc = cos(lean), ls = sin(lean);
+          transformed.y = ly * lc - lz * ls;
+          transformed.z = aWalk.y + ly * ls + lz * lc;
         }`);
   };
 }
@@ -575,7 +605,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
         delay, dur: 0.42 + Math.random() * 0.3, wdelay: Math.max(0, delay - 0.15 - Math.random() * 0.15), wdur: 0.35 + Math.random() * 0.2 });
     }
     if (troop && troop !== it.node) troop.visible = false; // (les soldats « vivants » laissent la place)
-    for (const k of walkParts(it.kind)) { const u = it.materials[k]?.userData.walk; if (u) u.uWalk.value = 0; } // (plus de marche)
+    for (const k of walkParts(it.kind)) { const u = it.materials[k]?.userData.walk; if (u) { u.uWalk.value = 0; u.uAtk.value = 0; } } // (plus de marche ; étape 623 : ni d'attaque)
     group.add(root);
     const c = Math.random() * Math.PI * 2;
     return { root, men, bannerAxis: new THREE.Vector3(Math.cos(c), 0, Math.sin(c)), banner: [it.meshes.bannerFlag, it.meshes.bannerPole].filter(Boolean) };
@@ -1099,7 +1129,11 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
           const moving = !!it.data.path?.length && !armyPosAt(it.data, nowMs).arrived;
           it.walk += ((moving ? 1 : 0) - it.walk) * Math.min(1, dt * 6);
           if (it.walk > 0.01) it.gait += dt * Math.min(14, (2 * Math.PI * (it.data.speed ?? 1.7)) / 1.7);
-          for (const k of walkParts(it.kind)) { const u = it.materials[k]?.userData.walk; if (u) { u.uGait.value = it.gait; u.uWalk.value = it.walk; } }
+          // (étape 623 : les guerriers au combat, à l'arrêt — l'estocade de leurs lances)
+          const fight = it.kind === 'infantry' && !!it.data.engaged && !moving ? 1 : 0;
+          it.atk = (it.atk ?? 0) + (fight - (it.atk ?? 0)) * Math.min(1, dt * 5);
+          if (it.atk > 0.001) it.atkT = (it.atkT ?? Math.random() * 10) + dt; else it.atk = 0;
+          for (const k of walkParts(it.kind)) { const u = it.materials[k]?.userData.walk; if (u) { u.uGait.value = it.gait; u.uWalk.value = it.walk; u.uAtk.value = it.atk; u.uAtkT.value = it.atkT ?? 0; } }
         }
         if (it.legs && it.kind === 'mine') { // étape 234 : l'araignée court — ses huit pattes s'agitent vite, en alternance
           const moving = !!it.data.path?.length && !armyPosAt(it.data, nowMs).arrived;
