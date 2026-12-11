@@ -409,7 +409,7 @@ function trollGeometries() {
 const TROLL_K = 1.25;
 
 // ---------- Tourelle mécanique (étape 245 : d'après tourelle.glb, à l'échelle du guerrier) ----------
-// Étape 627 (nouveau tourelle.glb) : une sphère de bronze orné (texture florale) qui roule, une roue crantée fixe de bronze lisse,
+// Étape 627 (nouveau tourelle.glb) : une sphère de bronze orné qui roule (étape 629 : plaques rivetées en relief, plus de fleurs), une roue crantée fixe de bronze lisse,
 // puis la tête qui pivote : bronze orné, deux canons de bronze lisse et leurs bannières à la couleur du joueur.
 // Matériaux : ball (la sphère : bronze orné en fuseaux), orn (la tête : bronze orné en frise), bronze (lisse), flag (joueur, double face).
 // Étape 628 : l'ombre cuite par sommet (roue, tête) ; la sphère roule — son ombre (le sol dessous, la roue dessus) vient du shader.
@@ -775,8 +775,8 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       materials.gear = new THREE.MeshPhongMaterial({ color: t.gear, specular: '#dfe6ee', shininess: 70 });
       materials.helm.map = materials.men.map; // (étape 613 : le casque, du même cuir que l'armure)
     }
-    if (army.kind === 'turret') { // (étape 627 : le bronze orné de la tourelle — texture florale, brillant comme le bronze lisse)
-      // (étape 628 : la sphère en fuseaux rivetés, la tête en frise — rinceaux, roses, engrenages ; l'ombre cuite, la bannière double face)
+    if (army.kind === 'turret') { // (étape 627 : le bronze orné de la tourelle — étape 629 : mécanique (plaques, bandes, rivets), brillant comme le bronze lisse)
+      // (étape 628 : la sphère en fuseaux rivetés, la tête en frise — étape 629 : plaques extrudées, bandes rivetées, hublots, fentes ; l'ombre cuite, la bannière double face)
       const spec = army.dark ? '#6a4fa0' : '#ffcf8a';
       materials.orn.dispose();
       materials.orn = new THREE.MeshPhongMaterial({ color: t.orn, map: loadTexture('armees/tourelle-frise.jpg', { srgb: true, repeat: true, anisotropy: 4 }), specular: spec, shininess: 60, vertexColors: true });
