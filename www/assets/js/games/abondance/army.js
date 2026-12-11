@@ -356,48 +356,177 @@ function messengerGeometries() {
 }
 
 /**
- * Géant irradié : un géant géant (environ deux fois une armée), voûté, face à la caméra au repos (il se tourne vers là où il marche). Trois tons comme les armées :
- * le corps (« men »), le pagne et les cornes (« flag »), les yeux et les lueurs (« pole ») — étape 248 : sans griffes.
+ * Étape 645 : le GÉANT IRRADIÉ redessiné, plus détaillé (~2 × les sommets), d'après l'illustration : massif et voûté, une bosse
+ * dorsale hérissée de pointes d'os, la tête basse enfoncée dans les épaules (arcade lourde, gros nez, mâchoire en avant et deux
+ * crocs, oreilles pointues), un ventre rond, des pectoraux ; le bras gauche bien plus long et plus gros que le droit, des mains
+ * aux doigts griffus ; des BRASSARDS DE BRONZE sur les avant-bras (bords roulés, plaque, rivets) ; une ceinture de bronze et ses
+ * plaques, un pagne déchiré (couleur du joueur) ; une chaîne en travers du torse ; les yeux verts luisants, des coulures vertes.
+ * Tons : peau (« men »), pagne (« flag »), lueurs vertes (« pole »), bronze (« gear »). Les jambes à part (pivot à la hanche).
  */
 function trollGeometries() {
-  // Étape 220 : d'après l'illustration — voûté, la tête enfoncée dans les épaules, les oreilles pointues ; les bras de tailles
-  // différentes (le gauche bien plus long et plus gros) ; un pagne à la couleur du joueur, des brassards de bronze, les yeux
-  // verts luisants et des coulures vertes. Tons : peau (« men »), pagne (« flag »), lueurs vertes (« pole »), bronze (« gear »).
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  /** Un « tube » organique le long d'une ligne de points : rayons [rx, rz] (ou r) par point, `seg` côtés, bouts fermés. */
+  const tube = (pts, radii, seg = 10, caps = true) => {
+    const pos = [], idx = [];
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const t = pts[Math.min(n - 1, i + 1)].clone().sub(pts[Math.max(0, i - 1)]).normalize();
+      const ref = Math.abs(t.y) > 0.9 ? V(1, 0, 0) : V(0, 1, 0);
+      const u = new THREE.Vector3().crossVectors(t, ref).normalize(), v = new THREE.Vector3().crossVectors(u, t).normalize();
+      const r = radii[i], rx = Array.isArray(r) ? r[0] : r, rz = Array.isArray(r) ? r[1] : r;
+      for (let k = 0; k < seg; k++) {
+        const a = (k / seg) * Math.PI * 2;
+        const p = pts[i].clone().addScaledVector(u, Math.cos(a) * rx).addScaledVector(v, Math.sin(a) * rz);
+        pos.push(p.x, p.y, p.z);
+      }
+    }
+    for (let i = 0; i < n - 1; i++) for (let k = 0; k < seg; k++) {
+      const a = i * seg + k, b = i * seg + ((k + 1) % seg), c = a + seg, d = b + seg;
+      idx.push(a, c, b, b, c, d);
+    }
+    if (caps) {
+      const c0 = pos.length / 3; pos.push(pts[0].x, pts[0].y, pts[0].z);
+      const c1 = pos.length / 3; pos.push(pts[n - 1].x, pts[n - 1].y, pts[n - 1].z);
+      for (let k = 0; k < seg; k++) {
+        idx.push(c0, k, (k + 1) % seg);
+        idx.push(c1, (n - 1) * seg + ((k + 1) % seg), (n - 1) * seg + k);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    return g;
+  };
+  const blob = (r, x, y, z, sx = 1, sy = 1, sz = 1, d = 1) => new THREE.IcosahedronGeometry(r, d).scale(sx, sy, sz).translate(x, y, z);
+  /** Oriente une géométrie construite le long de +y vers la direction (a -> b), puis la pose en a. */
+  const along = (g, a, b) => {
+    const d = b.clone().sub(a);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().normalize()));
+    return g.translate(a.x, a.y, a.z);
+  };
   const body = [], cloth = [], glow = [], bronze = [];
-  const legs = []; // (étape 222 : à part, pivot à la hanche, pour qu'il marche)
+  /** La surface avant du tronc en (x, y) : le z le plus en avant des volumes (ventre, pectoraux, torse) — pour y poser des détails. */
+  const ELL = [[0, 4.5, 0.85, 2.07, 1.7, 1.67], [-0.95, 6.05, 1.2, 1.21, 0.82, 0.65], [0.95, 6.05, 1.2, 1.21, 0.82, 0.65], [0, 7.85, 1.45, 1.08, 0.95, 1.0]];
+  const TOR = [[3.4, 0, 1.9, 1.5], [4.4, 0.3, 2.2, 1.75], [5.5, 0.45, 2.45, 1.8], [6.5, 0.15, 2.55, 1.7], [7.2, -0.2, 1.6, 1.2]];
+  const surfZ = (x, y) => {
+    let z = -Infinity;
+    for (const [cx, cy, cz, rx, ry, rz] of ELL) { const q = 1 - ((x - cx) / rx) ** 2 - ((y - cy) / ry) ** 2; if (q > 0) z = Math.max(z, cz + rz * Math.sqrt(q)); }
+    for (let i = 0; i < TOR.length - 1; i++) {
+      const [y0, z0, rx0, rz0] = TOR[i], [y1, z1, rx1, rz1] = TOR[i + 1];
+      if (y < y0 || y > y1) continue;
+      const t = (y - y0) / (y1 - y0), rx = rx0 + (rx1 - rx0) * t, rz = rz0 + (rz1 - rz0) * t, q = 1 - (x / rx) ** 2;
+      if (q > 0) z = Math.max(z, z0 + (z1 - z0) * t + rz * Math.sqrt(q));
+    }
+    return z;
+  };
+
+  // ---- le tronc : voûté vers l'avant, ventre rond, pectoraux, une grosse bosse dorsale hérissée de pointes d'os ----
+  body.push(tube([V(0, 3.4, 0.0), V(0, 4.4, 0.3), V(0, 5.5, 0.45), V(0, 6.5, 0.15), V(0, 7.2, -0.2)],
+    [[1.9, 1.5], [2.2, 1.75], [2.45, 1.8], [2.55, 1.7], [1.6, 1.2]], 10));
+  body.push(blob(1.85, 0, 4.5, 0.85, 1.12, 0.92, 0.9, 1));                                       // le ventre
+  for (const sx of [-1, 1]) body.push(blob(1.05, sx * 0.95, 6.05, 1.2, 1.15, 0.78, 0.62, 0));    // les pectoraux
+  const HUMP = [0, 6.8, -0.5, 2.55, 1.7, 1.95];
+  body.push(blob(1, HUMP[0], HUMP[1], HUMP[2], HUMP[3], HUMP[4], HUMP[5], 1));                     // la bosse
+  for (const [az, el, h] of [[0, 0.75, 0.8], [-0.45, 0.6, 0.65], [0.45, 0.6, 0.65], [-0.9, 0.35, 0.55], [0.9, 0.35, 0.55], [0, 0.25, 0.7]]) { // pointes d'os, sur la bosse
+    const n = V(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
+    const p = V(HUMP[0] + n.x * HUMP[3], HUMP[1] + n.y * HUMP[4], HUMP[2] + n.z * HUMP[5]);
+    const nn = V(n.x / HUMP[3], n.y / HUMP[4], n.z / HUMP[5]).normalize();
+    body.push(along(new THREE.ConeGeometry(0.24, h, 4).translate(0, h / 2 - 0.12, 0), p, p.clone().add(nn)));
+  }
+  // ---- la tête : basse, en avant ; arcade lourde, gros nez, mâchoire en avant, deux crocs, oreilles pointues ----
+  body.push(blob(1.0, 0, 7.85, 1.45, 1.08, 0.95, 1.0, 1));                                        // le crâne
+  body.push(blob(0.82, 0, 7.15, 1.85, 1.25, 0.62, 0.95, 0));                                      // la mâchoire
+  body.push(new THREE.CylinderGeometry(0.2, 0.24, 1.55, 6).rotateZ(Math.PI / 2).translate(0, 8.12, 2.3)); // l'arcade
+  body.push(new THREE.ConeGeometry(0.26, 0.62, 5).rotateX(Math.PI / 2 + 0.5).translate(0, 7.72, 2.55)); // le nez
+  for (const sx of [-1, 1]) {
+    body.push(new THREE.ConeGeometry(0.3, 1.15, 4).rotateZ(-sx * 1.25).translate(sx * 1.45, 8.0, 1.3)); // oreilles
+    body.push(new THREE.ConeGeometry(0.09, 0.42, 4).translate(sx * 0.48, 7.55, 2.48));              // crocs
+    glow.push(new THREE.OctahedronGeometry(0.19, 0).scale(1.3, 0.55, 0.6).translate(sx * 0.4, 7.98, 2.32));                                 // yeux verts, plissés
+  }
+  // ---- les bras : le gauche long et énorme, presque au sol ; le droit plus court ----
+  const arm = (sx, s, sh, el, wr, big) => {
+    body.push(blob(1.35 * s, sh.x, sh.y + 0.2, sh.z, 1.05, 0.95, 1.0, 0));                     // l'épaule
+    body.push(tube([sh, sh.clone().lerp(el, 0.45), el], [1.0 * s, 1.12 * s, 0.82 * s], 8, false));      // le bras (biceps)
+    body.push(tube([el, el.clone().lerp(wr, 0.35), wr], [0.84 * s, 0.95 * s, 0.68 * s], 8, false));    // l'avant-bras
+    // la main : une paume, quatre doigts griffus, le pouce
+    const palm = wr.clone().add(V(0, -0.55 * s, 0.15 * s));
+    body.push(blob(0.72 * s, palm.x, palm.y, palm.z, 1.05, 0.85, 0.8, 0));
+    for (let f = 0; f < 3; f++) {
+      const fx = palm.x + (f - 1) * 0.42 * s;
+      const k = palm.clone().set(fx, palm.y - 0.5 * s, palm.z + 0.35 * s), tip = V(fx + (f - 1) * 0.06, palm.y - 1.05 * s, palm.z + 0.62 * s);
+      body.push(tube([V(fx, palm.y - 0.25 * s, palm.z + 0.2 * s), tip], [0.2 * s, 0.13 * s], 4, false)); void k;
+      body.push(along(new THREE.ConeGeometry(0.11 * s, 0.34 * s, 3).translate(0, 0.16 * s, 0), tip, tip.clone().add(V(0, -0.6, 0.35)))); // la griffe
+    }
+    const th = V(palm.x - sx * 0.55 * s, palm.y + 0.05, palm.z + 0.45 * s);
+    body.push(tube([V(palm.x - sx * 0.35 * s, palm.y + 0.1, palm.z + 0.2 * s), th.clone().add(V(-sx * 0.1, -0.45 * s, 0.25 * s))], [0.2 * s, 0.13 * s], 4, false));
+    // le BRASSARD DE BRONZE : une gaine sur l'avant-bras, des bords roulés, une plaque bombée et ses rivets ; une chaîne qui pend
+    const a = el.clone().lerp(wr, 0.3), b = el.clone().lerp(wr, 0.92), L = a.distanceTo(b);
+    bronze.push(along(new THREE.CylinderGeometry(1.04 * s, 0.86 * s, L, 8, 1, true).translate(0, L / 2, 0), a, b));
+    for (const [t, r] of [[0.03, 1.1], [0.97, 0.92]]) bronze.push(along(new THREE.CylinderGeometry(r * s, r * s, 0.2 * s, 8, 1, true).translate(0, L * t, 0), a, b)); // (les bords roulés)
+    bronze.push(along(new THREE.CylinderGeometry(1.06 * s, 0.98 * s, L * 0.5, 5, 1, true, -0.9, 1.8).translate(0, L * 0.5, 0), a, b)); // la plaque (sur le dessus, vers l'avant)
+    for (let k = 0; k < 4; k++) {
+      const ang = -0.6 + (k % 2) * 1.2, t = k < 2 ? 0.3 : 0.7, rr = (1.06 - t * 0.12) * s;
+      bronze.push(along(new THREE.OctahedronGeometry(0.08 * s, 0).translate(Math.sin(ang) * rr, L * t, Math.cos(ang) * rr), a, b));
+    }
+    for (let k = 0; k < 1; k++) { // un maillon qui pend sous le brassard (un anneau plat)
+      const c = b.clone().lerp(a, 0.55).add(V(sx * 0.1, -0.85 * s - k * 0.26 * s, -0.3 * s));
+      bronze.push(new THREE.TorusGeometry(0.17 * s, 0.055 * s, 2, 4).rotateY(k % 2 ? Math.PI / 2 : 0).translate(c.x, c.y, c.z));
+    }
+  };
+  arm(-1, 1.12, V(-3.05, 6.35, 0.25), V(-3.65, 3.95, 0.55), V(-3.95, 1.75, 1.0), true);
+  arm(1, 0.78, V(2.75, 6.3, 0.25), V(3.2, 4.3, 0.6), V(3.45, 2.75, 1.0), false);
+  // ---- la ceinture de bronze et ses plaques, le pagne déchiré ----
+  bronze.push(new THREE.CylinderGeometry(2.28, 2.3, 0.36, 14, 1, true).translate(0, 3.62, 0));
+  for (const [ang, w] of [[0, 1.1], [-1.05, 0.85], [1.05, 0.85]]) {
+    const plate = new THREE.CylinderGeometry(2.42, 2.6, 1.1, 4, 1, true, ang - w / 2.42 / 2, w / 2.42).translate(0, 2.95, 0);
+    bronze.push(plate);
+    for (const [dy, da] of [[0.3, 0]]) {
+      const aa = ang + da * w / 2.36;
+      bronze.push(new THREE.OctahedronGeometry(0.11, 0).translate(Math.sin(aa) * 2.52, 2.95 + dy, Math.cos(aa) * 2.52));
+    }
+  }
+  {
+    const skirt = new THREE.CylinderGeometry(2.2, 2.6, 1.9, 16, 1, true).translate(0, 2.55, 0);
+    const p = skirt.attributes.position;
+    for (let i = 0; i < p.count; i++) if (p.getY(i) < 1.7) { // le bas déchiré : des pointes inégales
+      const ang = Math.atan2(p.getX(i), p.getZ(i)), k = Math.round((ang + Math.PI) / (Math.PI * 2) * 16);
+      p.setY(i, p.getY(i) - (k % 2 ? 0.45 : 0) - ((k * 7) % 5) * 0.08);
+    }
+    cloth.push(skirt);
+    cloth.push(new THREE.BoxGeometry(1.15, 1.9, 0.12).translate(0, 2.35, 2.45));                    // le pan de devant
+  }
+  // ---- une chaîne en travers du torse (de l'épaule gauche à la hanche droite) ----
+  const c0 = V(-1.9, 6.7, 0), c1 = V(1.95, 3.95, 0), mid = V(0, 5.5, 0);
+  for (let k = 0; k <= 5; k++) {
+    const t = k / 5, p = c0.clone().multiplyScalar((1 - t) * (1 - t)).addScaledVector(mid, 2 * t * (1 - t)).addScaledVector(c1, t * t);
+    p.z = surfZ(p.x, p.y) + 0.06;
+    const g = new THREE.TorusGeometry(0.26, 0.07, 2, 4).rotateZ(-0.6).rotateX(k % 2 ? Math.PI / 2 : 0.2);
+    bronze.push(g.translate(p.x, p.y, p.z));
+  }
+  // ---- les coulures et les lueurs vertes ----
+  for (const [x, y, z, h] of [[0.55, 7.0, null, 0.6], [-0.45, 7.1, null, 0.45], [0.15, 8.35, null, 0.5], [1.2, 5.3, null, 0.9], [-1.3, 5.0, null, 0.7], [0.35, 4.0, null, 0.8],
+    [-4.35, 3.0, 1.5, 0.9], [-3.6, 0.9, 2.0, 0.8], [3.6, 1.6, 1.6, 0.6], [3.3, 4.6, 1.2, 0.6], [-2.6, 6.6, 1.3, 0.6], [2.3, 6.3, 1.2, 0.5]]) {
+    const zz = z ?? surfZ(x, y - h / 2) + 0.02;
+    glow.push(new THREE.ConeGeometry(0.11, h, 4).rotateX(Math.PI).translate(x, y - h / 2, zz)); // (la pointe en bas)
+  }
+  // ---- les jambes : trapues, pied large et ses orteils (à part, pivot à la hanche) ----
+  const legs = [];
   for (const sx of [-1, 1]) {
     const hx = sx * 1.25, hy = 2.7;
-    legs.push({ hip: [hx, hy, 0], men: merge([
-      new THREE.CylinderGeometry(0.85, 1.0, 2.6, 7).translate(0, 1.3 - hy, 0),                                   // jambe trapue
-      new THREE.BoxGeometry(1.5, 0.55, 2.0).translate(sx * 0.05, 0.27 - hy, 0.4),                                // pied
-    ]), gear: merge([new THREE.CylinderGeometry(0.95, 0.95, 0.5, 7).translate(0, 1.9 - hy, 0)]) });              // genouillère
-    body.push(new THREE.ConeGeometry(0.35, 1.1, 4).rotateZ(-sx * 1.3).translate(sx * 1.55, 8.1, 0.9));            // oreilles pointues
-    glow.push(new THREE.BoxGeometry(0.36, 0.18, 0.12).translate(sx * 0.42, 8.05, 2.35));                         // yeux verts, plissés
-  }
-  // Bras gauche : long et énorme, il traîne presque au sol ; bras droit : plus court et plus fin
-  body.push(new THREE.IcosahedronGeometry(1.25, 0).translate(-3.0, 6.6, 0.3));                                    // épaule
-  body.push(new THREE.CylinderGeometry(0.95, 0.8, 3.0, 7).rotateZ(-0.25).translate(-3.5, 4.9, 0.5));
-  body.push(new THREE.CylinderGeometry(0.85, 1.0, 2.6, 7).rotateZ(-0.05).translate(-3.85, 2.4, 0.8));
-  bronze.push(new THREE.CylinderGeometry(1.05, 1.05, 0.7, 7).translate(-3.85, 2.6, 0.8));                        // brassard
-  body.push(new THREE.IcosahedronGeometry(1.1, 0).translate(-3.9, 0.9, 1.0));                                     // poing
-  body.push(new THREE.IcosahedronGeometry(0.85, 0).translate(2.7, 6.5, 0.3));
-  body.push(new THREE.CylinderGeometry(0.6, 0.5, 2.4, 7).rotateZ(0.3).translate(3.15, 5.0, 0.6));
-  body.push(new THREE.CylinderGeometry(0.52, 0.62, 2.0, 7).rotateZ(0.08).translate(3.4, 3.1, 0.9));
-  bronze.push(new THREE.CylinderGeometry(0.68, 0.68, 0.5, 7).translate(3.4, 3.3, 0.9));
-  body.push(new THREE.IcosahedronGeometry(0.72, 0).translate(3.45, 1.9, 1.1));
-  cloth.push(new THREE.CylinderGeometry(2.1, 2.3, 1.6, 8).translate(0, 3.0, 0));                                // pagne
-  bronze.push(new THREE.CylinderGeometry(2.15, 2.15, 0.3, 8).translate(0, 3.75, 0));                             // ceinture de bronze
-  body.push(new THREE.IcosahedronGeometry(2.7, 1).scale(1.15, 0.95, 0.9).translate(0, 5.6, 0.2));                // torse voûté, ventre
-  body.push(new THREE.IcosahedronGeometry(1.15, 0).scale(1.05, 0.95, 1.05).translate(0, 7.9, 1.3));              // tête, basse
-  glow.push(new THREE.BoxGeometry(0.9, 0.16, 0.2).translate(0, 7.4, 2.35));                                        // bouche (dents cassées)
-  for (const [x, y, z, h] of [[0.6, 7.2, 2.3, 0.6], [-0.5, 7.3, 2.3, 0.45], [1.2, 5.0, 2.6, 0.9], [-1.4, 4.6, 2.4, 0.7], [-3.9, 3.6, 1.7, 0.8], [3.5, 4.2, 1.4, 0.6], [0.2, 6.3, 2.75, 0.8]]) {
-    glow.push(new THREE.ConeGeometry(0.11, h, 4).rotateX(Math.PI).translate(x, y, z));                            // coulures vertes
+    const hip = V(hx, hy, 0), knee = V(sx * 1.4, 1.45, 0.3), ank = V(sx * 1.45, 0.45, 0.15);
+    const parts = [
+      tube([hip.clone().add(V(0, 0.2, 0)), hip.clone().lerp(knee, 0.5), knee], [1.05, 1.12, 0.86], 8, false),
+      tube([knee, knee.clone().lerp(ank, 0.4), ank], [0.86, 0.92, 0.62], 8, false),
+      blob(0.78, sx * 1.47, 0.38, 0.65, 1.15, 0.5, 1.45, 0),                                      // le pied
+    ];
+    for (let k = 0; k < 3; k++) parts.push(new THREE.OctahedronGeometry(0.26, 0).scale(1, 0.75, 1.25).translate(sx * 1.47 + (k - 1) * 0.4, 0.2, 1.6 - Math.abs(k - 1) * 0.1)); // les orteils
+    for (const g of parts) g.translate(-hx, -hy, 0);
+    legs.push({ hip: [hx, hy, 0], men: merge(parts) });
   }
   const puddles = [];
-  for (const [x, z, r] of [[-3.3, 1.8, 0.7], [1.6, 2.4, 0.5], [3.0, 1.6, 0.4]]) puddles.push(new THREE.CircleGeometry(r, 7).rotateX(-Math.PI / 2).translate(x, 0.06, z)); // flaques
-  // Étape 249 : le géant 25 % plus grand (tout l'asset, jambes et pivots des hanches compris)
+  for (const [x, z, r] of [[-3.4, 2.1, 0.8], [1.6, 2.6, 0.5], [3.2, 2.0, 0.45], [-1.2, 2.9, 0.35]]) puddles.push(new THREE.CircleGeometry(r, 7).rotateX(-Math.PI / 2).translate(x, 0.06, z)); // flaques
   const sc = (g) => g.scale(TROLL_K, TROLL_K, TROLL_K);
-  for (const l of legs) { l.hip = l.hip.map((v) => v * TROLL_K); sc(l.men); sc(l.gear); }
+  for (const l of legs) { l.hip = l.hip.map((v) => v * TROLL_K); sc(l.men); }
   return { men: sc(merge(body)), flag: sc(merge(cloth)), pole: sc(merge(glow)), gear: sc(merge(bronze)), puddle: sc(merge(puddles)), legs };
 }
 const TROLL_K = 1.25;
