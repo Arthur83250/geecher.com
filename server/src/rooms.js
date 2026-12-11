@@ -1914,7 +1914,7 @@ class RoomManager {
     // (étape 634 : une mine OBSCURE le reste en ressortant — PV max, vitesse et couleur d'armée obscure)
     const dk = m.dark ? zones.DARK_ARMY : null;
     const army = { id: game.nextArmyId++, owner: player.id, x: m.x, z: m.z, kind: 'mine', men: 1, hp, maxHp: Math.round(zones.MINE_HP * (dk?.hp ?? 1)), path: null, at: now,
-      speed: zones.armySpeedOf('mine', eco.armySpeedMult ?? 1) * (dk?.speed ?? 1), ...(m.dark && { dark: true }) };
+      speed: zones.armySpeedOf('mine', eco.armySpeedMult ?? 1) * (dk?.speed ?? 1), ...(m.dark && { dark: true }), unburied: true }; // (étape 636 : sortie de terre — dessinée sans animation d'apparition)
     game.armies.push(army);
     RoomManager.#moveShield(game, `mine:${m.id}`, `army:${army.id}`); // (étape 455 : son bouclier réapparaît, dans le même état)
     this.#announceEconomy(room, now);

@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { PLAYER_GLOW } from './player-glow.js';
 import { setHighlighted } from './highlight.js';
 import { mineBodyGeometries, bronzeMaterial } from './army.js';
+import { BUILDING_YAW } from './zones.js';
 
 const _box = new THREE.Box3();
 const _hit = new THREE.Vector3();
@@ -41,7 +42,7 @@ export function createMines({ scene, groundY = 0 }) {
         const node = new THREE.Group();
         node.add(new THREE.Mesh(g.body, body), new THREE.Mesh(g.eyes, material));
         node.position.set(m.x, groundY, m.z);
-        node.rotation.y = ((m.id * 2.39996) % (Math.PI * 2)); // (une orientation propre à chaque mine, toujours la même)
+        node.rotation.y = BUILDING_YAW; // (étape 636 : les yeux regardent comme les bâtiments)
         group.add(node);
         items.set(m.id, { node, material, body, x: m.x, z: m.z, owner: m.owner, phase: Math.random() * 6, data: m });
       }

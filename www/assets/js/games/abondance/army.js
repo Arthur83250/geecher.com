@@ -9,7 +9,7 @@ import { meshHitDistance } from './pick-mesh.js';
 import { WARRIOR, GUNNER, SABOTEUR, WORKER, MINE_MODEL, TURRET, TURRET_BALL_R, TURRET_HEAD_Y, TURRET_MUZZLES } from './army-models.js';
 import { setHighlighted } from './highlight.js';
 import { loadTexture } from './shader-kit.js'; // (étape 611 : les textures de l'ouvrier)
-import { ZONE_RADIUS, armyPosAt, ARMY_FORMATION, armySlots } from './zones.js';
+import { ZONE_RADIUS, armyPosAt, ARMY_FORMATION, armySlots, BUILDING_YAW } from './zones.js';
 import { makeBlob, blobParts } from './building-blobs.js';
 let ghostBlobMat = null; // (étape 484 : l'ombre au sol, plus légère, d'une unité invisible)
 // Étape 574 : l'ombre des armées, plus légère que celle des bâtiments (0,38)
@@ -842,6 +842,9 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
         return g;
       });
     }
+    // (étape 636 : une mine qui sort de terre — pas d'animation d'apparition, elle garde sa taille ; elle regarde comme les bâtiments)
+    if (army.kind === 'mine' && army.unburied) animate = false;
+    if (army.kind === 'mine') node.rotation.y = BUILDING_YAW;
     if (animate) node.scale.set(0.6, 0.001, 0.6);
     group.add(node);
     let badge = null;
@@ -1137,7 +1140,8 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       for (const it of items.values()) {
         if (it.data.path?.length) place(it, nowMs);
         if (!it.turret) { // rotation douce vers sa cible (étape 225), sinon vers la direction de marche (par le plus court chemin)
-          const want = it.aimUntil > performance.now() ? it.aimHeading : it.heading;
+          // (étape 636 : une mine qui s'enterre se tourne comme les bâtiments — l'orientation de la mine enterrée)
+          const want = it.kind === 'mine' && it.data.buryUntil ? BUILDING_YAW : it.aimUntil > performance.now() ? it.aimHeading : it.heading;
           const o = it.node.userData.troop ?? it.node;
           if (want !== undefined) {
             const d = Math.atan2(Math.sin(want - o.rotation.y), Math.cos(want - o.rotation.y));
