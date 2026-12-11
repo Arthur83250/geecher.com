@@ -214,26 +214,26 @@ export function createEffects({ scene, groundY = 0 }) {
     },
 
     /** Étape 465 : l'éclat brillant à la bouche d'un canon, au moment du tir (`dx, dz` : la direction du tir). */
-    muzzleFlash(x, y, z, dx = 0, dz = 0) {
+    muzzleFlash(x, y, z, dx = 0, dz = 0, k = 1) { // (étape 627 : k < 1 — un feu moins puissant, celui de la tourelle mobile)
       const l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
-      spawn(x, y, z, 0, 0, 0, 0.12, 1.6, '#fff6d0', 0);
-      for (let k = 0; k < 14; k++) {
-        const s = 5 + Math.random() * 9, sp = (Math.random() - 0.5) * 4;
-        spawn(x, y, z, ux * s + (Math.random() - 0.5) * 2 - uz * sp, (Math.random() - 0.3) * 2.5, uz * s + (Math.random() - 0.5) * 2 + ux * sp,
-          0.1 + Math.random() * 0.12, 0.35 + Math.random() * 0.4, ['#fff2b0', '#ffcf3a', '#ff9a1f'][(Math.random() * 3) | 0], 0);
+      spawn(x, y, z, 0, 0, 0, 0.12, 1.6 * k, '#fff6d0', 0);
+      for (let n = 0; n < Math.round(14 * k); n++) {
+        const s = (5 + Math.random() * 9) * k, sp = (Math.random() - 0.5) * 4 * k;
+        spawn(x, y, z, ux * s + (Math.random() - 0.5) * 2 * k - uz * sp, (Math.random() - 0.3) * 2.5 * k, uz * s + (Math.random() - 0.5) * 2 * k + ux * sp,
+          0.1 + Math.random() * 0.12, (0.35 + Math.random() * 0.4) * k, ['#fff2b0', '#ffcf3a', '#ff9a1f'][(Math.random() * 3) | 0], 0);
       }
-      for (let k = 0; k < 6; k++) spawn(x, y, z, ux * 2 + (Math.random() - 0.5), 0.6 + Math.random(), uz * 2 + (Math.random() - 0.5), 0.5 + Math.random() * 0.4, 0.45 + Math.random() * 0.3, '#7a7a7a', -0.3, 0.6);
+      for (let n = 0; n < Math.round(6 * k); n++) spawn(x, y, z, ux * 2 * k + (Math.random() - 0.5), 0.6 + Math.random(), uz * 2 * k + (Math.random() - 0.5), 0.5 + Math.random() * 0.4, (0.45 + Math.random() * 0.3) * k, '#7a7a7a', -0.3, 0.6);
     },
 
     /** Étape 465 : une boule de feu qui ne déborde pas de `r` m (la zone de dégâts de la tourelle ancienne). */
-    fireball(x, z, r = 6) {
-      for (let k = 0; k < 110; k++) {
+    fireball(x, z, r = 6, k = 1) { // (étape 627 : k < 1 — moins de flammes et de fumée, l'explosion de la tourelle mobile)
+      for (let n = 0; n < Math.round(110 * k); n++) {
         const a = Math.random() * Math.PI * 2, life = 0.35 + Math.random() * 0.45;
         const out = (r * (0.25 + Math.random() * 0.75)) / life * 0.85; // (au plus r, à la fin de sa vie)
         spawn(x + Math.cos(a) * 0.5, groundY + 0.5 + Math.random() * 1.2, z + Math.sin(a) * 0.5, Math.cos(a) * out, 2 + Math.random() * 6, Math.sin(a) * out,
           life, 0.45 + Math.random() * 0.55, FIRE[(Math.random() * 3) | 0], 4);
       }
-      for (let k = 0; k < 30; k++) {
+      for (let n = 0; n < Math.round(30 * k); n++) {
         const a = Math.random() * Math.PI * 2, d = Math.random() * r * 0.7;
         spawn(x + Math.cos(a) * d, groundY + 0.4 + Math.random(), z + Math.sin(a) * d, Math.cos(a) * 0.6, 1 + Math.random() * 1.4, Math.sin(a) * 0.6,
           1.1 + Math.random() * 0.6, 0.5 + Math.random() * 0.4, ['#3e3e3e', '#5a5a5a', '#2c2c2c'][(Math.random() * 3) | 0], -0.1, 0.5);

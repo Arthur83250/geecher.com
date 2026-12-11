@@ -533,9 +533,9 @@ function near(x, z, d) {
     game.armies = [tur, foe];
     run(0.4);
     assert.ok(tur.volleyAt, 'boulet annoncé');
-    assert.equal(foe.hp, 2000, 'étape 154 : obus en vol, pas encore de dégâts');
+    assert.equal(foe.hp, 1970, 'étape 627 : tir direct — 30 dégâts (à 22 m), aussitôt');
     run(0.8);
-    assert.equal(foe.hp, 1970, 'premier boulet : 30 dégâts (à 22 m), quand les 4 obus ont touché');
+    assert.equal(foe.hp, 1970, 'un seul tir par salve');
     run(1.6);
     assert.equal(foe.hp, 1970, 'rien avant 3 s');
     run(1.4);

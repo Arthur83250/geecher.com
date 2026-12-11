@@ -2548,10 +2548,9 @@ class RoomManager {
         if (army.path && !zones.armyPosAt(army, now).arrived) return false; // en marche : elle ne tire pas
         if (army.reload >= zones.TURRET_SHOT_S - 1e-9) {
           army.reload -= zones.TURRET_SHOT_S;
-          // (étape 154 : les obus partent maintenant ; chacun fait sa part des dégâts quand il touche — dessin et dégâts alignés)
-          const info = this.#targetInfo(game, t, now), ap = zones.armyPosAt(army, now);
-          const fly = Math.max(0.22, Math.hypot(info.x - ap.x, info.z - ap.z) / zones.TURRET_SHELL_SPEED);
-          for (let k = 0; k < zones.TURRET_SALVO; k++) shoot(army, t, zones.turretDamage(army.level ?? 1) * zones.armyDamageMult(army) / zones.TURRET_SALVO, now + (k * zones.TURRET_SALVO_GAP_S + fly) * 1000);
+          // (étape 627 : comme la tourelle ancienne — le tir touche aussitôt)
+          const info = this.#targetInfo(game, t, now);
+          shoot(army, t, zones.turretDamage(army.level ?? 1) * zones.armyDamageMult(army), now);
           army.volleyAt = now; // les navigateurs dessinent le boulet
           army.volleyTo = [Math.round(info.x * 100) / 100, Math.round(info.z * 100) / 100]; // (là où il vise : dessiné même si la cible disparaît)
           changed = true;

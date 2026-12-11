@@ -62,7 +62,7 @@ import { createContextMenu } from './context-menu.js';
 import { createResourceBar } from './resource-bar.js';
 import { observeStars } from './stars.js'; // (étape 545 : les étoiles en SVG)
 import { unitHp, turretMaxHp, ARMY_MEN, BUILD_TIMES } from './zones.js'; // (étape 544 : les PV d'une unité à produire)
-import { EXPLOIT, STOCKS, WORKER_PRICE, ZONE_RADIUS, ZONE_BASE_RADIUS, inZone, zoneRadiusAt, ARMY_MAX, armyMax, recruitPrice, SABOTAGE_MS, SABOTAGE_COOLDOWN_MS, CAPTURE_MS, towerRangeAt, ARMY_RANGE, HP, exploitHp, UPGRADES, CENTER_LEVEL_UP, upgradeOffered, centerMaxHp, repairCost, REPAIR_SPEED, ARMY_TYPES, armyTypeOffered, armyRange, armyPrice, isArcher, TOWER_HP, TOWER_MAX, TOWER_LEVEL, towerCost, towerRange, influenceZones, inInfluence, towerSpotOk, MINE_MAX, MINE_RANGE, MINE_COST, MINE_DAMAGE, MINE_HP, hasMines, mineSpotOk, hasUpgrade, NUKE_COST, NUKE_RADIUS, NUKE_DAMAGE, BOLT_MS, QUAKE_COOLDOWN_MS, towerMaxHp, ANTINUKE_COST, canAttack, inEnemyZone, STOCK_NAMES, STOCK_PLURAL, REPAIR_WOOD_PER_HP, QUAKE_MS, QUAKE_DPS, TURRET_SHOT_S, sabotageRange, SABOTAGE_EXTRA_RANGE, ARMY_MAX_MEN, visionCircles, ccStars, buildOf, buildMs, NUKE_DELAY_MS, isBarracks, isConvoy, armyPosAt, BARRACKS_MOVE_LEVEL, BARRACKS_SPEED, TURRET_SALVO, TURRET_SALVO_GAP_S, TOWER_WORKERS, BARRACKS_WORKERS, barracksWorkers, BARRACKS_MAX, BARRACKS_COSTS, barracksCost, barracksMaxHp, barracksRange, barracksLevel, NODE_RESERVE, BOULDER_HP, ROCK_HP, rockMaxHp, BARRACKS_RECT, centerFootprint, barracksFootprint, TOWER_RADIUS, CYCLE_PHASES, productiveMs, isDarkAt, DARK_EVENTS, NIGHT_RELICS, heroPerk, DARK_ARMY, armyTypeName, withCrystals, darkArmyMax, darkArmyCrystals, darkBarracksCost, NIGHT_DECOR, MESSENGER, isMessenger, PILLAGE, STOCK_PLURAL as STOCK_PLURAL_ALL, BUILDING_YAW, exploitSolid, centerSolid, barracksSolid, CENTER_RESERVE, BURY_MS, CENTER_REBUILD_COST, centerSpotOk, cyclePhaseAt, HERO_ACTIVE_LEVEL, REGEN_HIT_PAUSE_MS, ANCIENT } from './zones.js';
+import { EXPLOIT, STOCKS, WORKER_PRICE, ZONE_RADIUS, ZONE_BASE_RADIUS, inZone, zoneRadiusAt, ARMY_MAX, armyMax, recruitPrice, SABOTAGE_MS, SABOTAGE_COOLDOWN_MS, CAPTURE_MS, towerRangeAt, ARMY_RANGE, HP, exploitHp, UPGRADES, CENTER_LEVEL_UP, upgradeOffered, centerMaxHp, repairCost, REPAIR_SPEED, ARMY_TYPES, armyTypeOffered, armyRange, armyPrice, isArcher, TOWER_HP, TOWER_MAX, TOWER_LEVEL, towerCost, towerRange, influenceZones, inInfluence, towerSpotOk, MINE_MAX, MINE_RANGE, MINE_COST, MINE_DAMAGE, MINE_HP, hasMines, mineSpotOk, hasUpgrade, NUKE_COST, NUKE_RADIUS, NUKE_DAMAGE, BOLT_MS, QUAKE_COOLDOWN_MS, towerMaxHp, ANTINUKE_COST, canAttack, inEnemyZone, STOCK_NAMES, STOCK_PLURAL, REPAIR_WOOD_PER_HP, QUAKE_MS, QUAKE_DPS, TURRET_SHOT_S, sabotageRange, SABOTAGE_EXTRA_RANGE, ARMY_MAX_MEN, visionCircles, ccStars, buildOf, buildMs, NUKE_DELAY_MS, isBarracks, isConvoy, armyPosAt, BARRACKS_MOVE_LEVEL, BARRACKS_SPEED, TOWER_WORKERS, BARRACKS_WORKERS, barracksWorkers, BARRACKS_MAX, BARRACKS_COSTS, barracksCost, barracksMaxHp, barracksRange, barracksLevel, NODE_RESERVE, BOULDER_HP, ROCK_HP, rockMaxHp, BARRACKS_RECT, centerFootprint, barracksFootprint, TOWER_RADIUS, CYCLE_PHASES, productiveMs, isDarkAt, DARK_EVENTS, NIGHT_RELICS, heroPerk, DARK_ARMY, armyTypeName, withCrystals, darkArmyMax, darkArmyCrystals, darkBarracksCost, NIGHT_DECOR, MESSENGER, isMessenger, PILLAGE, STOCK_PLURAL as STOCK_PLURAL_ALL, BUILDING_YAW, exploitSolid, centerSolid, barracksSolid, CENTER_RESERVE, BURY_MS, CENTER_REBUILD_COST, centerSpotOk, cyclePhaseAt, HERO_ACTIVE_LEVEL, REGEN_HIT_PAUSE_MS, ANCIENT } from './zones.js';
 import { createMines } from './mines.js';
 import { createTowers, TOWER_HEIGHT, BARRACKS_HEIGHTS, barracksSmoke } from './tower.js';
 import { createZoneRing, setInfluenceShown } from './zone-ring.js';
@@ -198,7 +198,6 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
   container.classList.add('dn-void');
   const falls = createFalls();
   const shadow = createShadow();
-const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique (étape 154 : réglage partagé avec le serveur, chacun fait sa part des dégâts à l'impact)
   const rocks = createRocks(); // décor infranchissable (étape 81)
   const relics = createRelics({ scene, groundY: GROUND_Y }); // (étape 279 : les objets de la nuit)
   let relicList = [];
@@ -3447,13 +3446,10 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
           const cam = controls.goal ?? null, far = cam ? Math.hypot(cam.x - p.x, cam.z - p.z) : 0;
           if (far < 90) shake = Math.max(shake, 0.14 * (1 - far / 90) + 0.03);
         } // (étape 235 : le tir, localisé ; étape 252 : les canonniers ont leur son en continu)
-        else if (p && q && kindOf(a) === 'turret') { // tourelle mécanique : plusieurs gros obus d'affilée, une explosion à chaque impact
+        else if (p && q && kindOf(a) === 'turret') { // (étape 627 : comme la tourelle ancienne — feu aux canons, le tir touche aussitôt —, en plus modeste : pas de cratère ni de tremblement)
           const muzzles = armies.turretShot(a.id, q[0], q[1]) ?? [[p.x, 6.2, p.z]];
-          const late = Math.max(0, (clock() - (a.volleyAt - offset)) / 1000); // (annoncée un peu après le départ : on rattrape)
-          for (let k = 0; k < TURRET_SALVO_N; k++) {
-            const m = muzzles[k % muzzles.length];
-            effects.shell(m[0], m[1], m[2], q[0] + (Math.random() - 0.5) * 1.6, q[1] + (Math.random() - 0.5) * 1.6, Math.max(0, k * TURRET_SALVO_GAP_S - late), 0.5);
-          }
+          for (const m of muzzles) effects.muzzleFlash(m[0], m[1], m[2], q[0] - m[0], q[1] - m[2], 0.55);
+          if (!document.hidden) effects.fireball(q[0], q[1], 2.4, 0.3);
         }
         else if (p && q && !document.hidden) { // (étape 622 : les canonniers — un feu à la bouche de chaque fusil, de la fumée sur eux, une légère explosion sur la cible, aussitôt)
           effects.volley(armies.gunnerShot(a.id, q[0], q[1]) ?? [[p.x, p.y ?? 1.5, p.z]], q[0], q[1]);

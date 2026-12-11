@@ -409,14 +409,19 @@ function trollGeometries() {
 const TROLL_K = 1.25;
 
 // ---------- Tourelle mécanique (étape 245 : d'après tourelle.glb, à l'échelle du guerrier) ----------
-// Une sphère de bronze qui roule (deux pastilles à la couleur du joueur), une couronne fixe à la couleur du joueur, puis la
-// tête qui pivote : une caisse de bronze, deux canons et un dôme à la couleur du joueur. Tons : bronze (« men »), joueur (« flag »).
+// Étape 627 (nouveau tourelle.glb) : une sphère de bronze orné (texture florale) qui roule, une roue crantée fixe de bronze lisse,
+// puis la tête qui pivote : bronze orné, deux canons de bronze lisse et leurs bannières à la couleur du joueur.
+// Matériaux : orn (bronze orné, uv), bronze (lisse, partagé avec les armées), flag (joueur).
 const BALL_R = TURRET_BALL_R;
 const TURRET_SCALE = 1.3; // (étape 249 : ~7,6 m de haut — 0,75 × l'étape 248)
 let turretShared = null;
 const geoOf = (arr) => { const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(arr, 3)); g.computeVertexNormals(); return g; };
 function turretGeometries() {
-  turretShared ??= Object.fromEntries(Object.entries(TURRET).map(([part, o]) => [part, Object.fromEntries(Object.entries(o).map(([k, arr]) => [k, geoOf(arr)]))]));
+  turretShared ??= Object.fromEntries(Object.entries(TURRET).filter(([part]) => part !== 'uv').map(([part, o]) => [part, Object.fromEntries(Object.entries(o).map(([k, arr]) => {
+    const g = geoOf(arr);
+    if (k === 'orn') g.setAttribute('uv', new THREE.BufferAttribute(TURRET.uv[part], 2)); // (étape 627 : la texture florale)
+    return [k, g];
+  }))]));
   return turretShared;
 }
 const HEAD_Y = TURRET_HEAD_Y;            // hauteur du pivot de la tête
@@ -427,13 +432,13 @@ function makeTurret(materials) {
   const root = new THREE.Group();
   const ball = new THREE.Group();
   ball.position.y = BALL_R;
-  ball.add(new THREE.Mesh(p.ball.men, materials.men));
+  ball.add(new THREE.Mesh(p.ball.orn, materials.orn));
   const head = new THREE.Group();
   head.position.y = HEAD_Y;
   head.rotation.y = 0.8; // au repos : de trois quarts (plus lisible)
-  head.add(new THREE.Mesh(p.head.men, materials.men), new THREE.Mesh(p.head.flag, materials.flag));
+  head.add(new THREE.Mesh(p.head.orn, materials.orn), new THREE.Mesh(p.head.bronze, materials.bronze), new THREE.Mesh(p.head.flag, materials.flag));
   const muzzles = MUZZLES.map(([x, y, z]) => { const o = new THREE.Object3D(); o.position.set(x, y, z); head.add(o); return o; });
-  root.add(ball, new THREE.Mesh(p.frame.flag, materials.flag), head);
+  root.add(ball, new THREE.Mesh(p.frame.bronze, materials.bronze), head);
   root.scale.setScalar(TURRET_SCALE);
   return { root, ball, head, muzzles };
 }
@@ -517,7 +522,7 @@ function darkTones(hex, kind) {
   const base = new THREE.Color(hex);
   if (kind === 'troll') return { men: new THREE.Color('#4a3a5c'), flag: base.clone(), pole: new THREE.Color('#b47cff'), gear: new THREE.Color('#5b3f8a') };
   if (kind === 'mine') return { men: new THREE.Color('#3b2d4d'), flag: base.clone(), pole: new THREE.Color('#b47cff'), gear: new THREE.Color('#2a2036') };
-  if (kind === 'turret') return { men: new THREE.Color('#3b2d4d'), flag: base.clone() };
+  if (kind === 'turret') return { men: new THREE.Color('#3b2d4d'), flag: base.clone(), orn: new THREE.Color('#9c86c4'), bronze: new THREE.Color(BRONZE_DARK) }; // (étape 627 : bronze orné teinté de violet)
   return { men: new THREE.Color('#3b2d4d'), flag: base.clone(), pole: new THREE.Color('#1b1424'), gear: new THREE.Color('#7a5cc0'), skin: new THREE.Color('#4e3d63'), ...Object.fromEntries((BRONZE_PARTS[kind] ?? []).map((k) => [k, new THREE.Color(BRONZE_DARK)])) }; // (étape 619 : le bronze, teinté de violet) // (étape 616 : le bronze teinté de violet)
 }
 function tones(hex, kind = 'infantry', dark = false) {
@@ -525,7 +530,7 @@ function tones(hex, kind = 'infantry', dark = false) {
   const base = new THREE.Color(hex);
   if (kind === 'troll') return { men: new THREE.Color('#7d8a6c'), flag: base.clone(), pole: new THREE.Color('#8cff32'), gear: new THREE.Color('#a27a3c') };
   if (kind === 'mine') return { men: new THREE.Color('#b0843f'), flag: base.clone(), pole: new THREE.Color('#d9a64a'), gear: new THREE.Color('#7a5a2c') }; // (étape 246 : corps à la couleur du joueur, yeux de bronze clair)
-  if (kind === 'turret') return { men: new THREE.Color('#b0843f'), flag: base.clone() }; // (étape 245 : bronze, et la couleur du joueur)
+  if (kind === 'turret') return { men: new THREE.Color('#b0843f'), flag: base.clone(), orn: new THREE.Color('#ffffff'), bronze: new THREE.Color(BRONZE) }; // (étape 245 : bronze, et la couleur du joueur ; étape 627 : bronze orné — texturé —, bronze lisse)
   if (kind === 'ancient') return { men: new THREE.Color('#b8743c'), flag: base.clone() }; // (étape 462 : le bronze des bâtiments, la couleur du joueur)
   if (kind === 'workers') return { men: new THREE.Color('#ffffff'), flag: base.clone(), pole: new THREE.Color('#141414'), gear: new THREE.Color('#8f979f'), skin: new THREE.Color('#ffffff'), helm: new THREE.Color('#ffffff') }; // (étape 611 : peau et armure texturées, pioche d'acier, yeux noirs ; étape 613 : le casque, texturé comme l'armure)
   if (kind === 'messenger') return { men: new THREE.Color('#2e2219'), flag: base.clone(), pole: new THREE.Color('#4a3422'), gear: new THREE.Color('#7a4a26'), skin: new THREE.Color('#dcaa82'), armor: new THREE.Color(BRONZE) }; // (étape 285 : cheval marron, bannière du joueur ; étape 615 : armure de bronze — étape 619 : lisse —, visage couleur de peau)
@@ -655,6 +660,8 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       const arr = new Float32Array(tris.length * 9);
       tris.forEach((t, i) => arr.set(pos.subarray(t * 9, t * 9 + 9), i * 9));
       const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(arr, 3));
+      const uv = geo.attributes.uv?.array; // (étape 627 : les éclats gardent leur texture)
+      if (uv) { const u = new Float32Array(tris.length * 6); tris.forEach((t, i) => u.set(uv.subarray(t * 6, t * 6 + 6), i * 6)); g.setAttribute('uv', new THREE.BufferAttribute(u, 2)); }
       g.computeBoundingSphere();
       const c = g.boundingSphere.center.clone();
       g.translate(-c.x, -c.y, -c.z);
@@ -751,6 +758,12 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       materials.gear.dispose();
       materials.gear = new THREE.MeshPhongMaterial({ color: t.gear, specular: '#dfe6ee', shininess: 70 });
       materials.helm.map = materials.men.map; // (étape 613 : le casque, du même cuir que l'armure)
+    }
+    if (army.kind === 'turret') { // (étape 627 : le bronze orné de la tourelle — texture florale, brillant comme le bronze lisse)
+      materials.orn.dispose();
+      materials.orn = new THREE.MeshPhongMaterial({ color: t.orn, map: loadTexture('armees/tourelle-ornements.jpg', { srgb: true, repeat: true, anisotropy: 4 }), specular: army.dark ? '#6a4fa0' : '#ffcf8a', shininess: 60 });
+      materials.bronze.dispose();
+      materials.bronze = bronzeMaterial(!!army.dark);
     }
     const bronze = BRONZE_PARTS[army.kind ?? 'infantry']; // (étape 619 : le bronze des armées, centralisé — toujours lisse)
     if (bronze) for (const k of bronze) { materials[k].dispose(); materials[k] = bronzeMaterial(!!army.dark); }
