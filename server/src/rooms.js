@@ -2197,6 +2197,7 @@ class RoomManager {
     // pas toujours s'arrêter plus près du mur ; elle frapperait sinon dans le vide sans jamais arriver)
     if (info.body && melee) return pathfind.obstacleGap(info.body, x, z) <= Math.max(zones.armyBodyRadius(army) + zones.MELEE_GAP, zones.OBSTACLE_MARGIN + 2.2);
     if (info.near !== undefined && melee) return dist <= info.near + zones.armyBodyRadius(army) + 1.6;
+    if (info.near !== undefined) return dist - info.near <= R; // (étape 626 : un rocher, un monument, un objet de la nuit — à distance, le cercle de portée doit toucher son bord visible)
     return zones.inRangeOf(Math.max(0, dist - (info.reach ?? 0)), R, game.radius);
   }
 
