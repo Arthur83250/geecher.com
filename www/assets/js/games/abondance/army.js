@@ -411,7 +411,7 @@ const TROLL_K = 1.25;
 // ---------- Tourelle mécanique (étape 245 : d'après tourelle.glb, à l'échelle du guerrier) ----------
 // Étape 627 (nouveau tourelle.glb) : une sphère de bronze orné qui roule (étape 629 : plaques rivetées en relief, plus de fleurs), une roue crantée fixe de bronze lisse,
 // puis la tête qui pivote : bronze orné, deux canons de bronze lisse et leurs bannières à la couleur du joueur.
-// Matériaux : ball (la sphère : bronze orné en fuseaux), orn (la tête : bronze orné en frise), bronze (lisse), flag (joueur, double face).
+// Matériaux : ball (la sphère : bronze orné en fuseaux), bronze (lisse : la tête — étape 631 : sans texture —, les canons, la roue), flag (joueur, double face).
 // Étape 628 : l'ombre cuite par sommet (roue, tête) ; la sphère roule — son ombre (le sol dessous, la roue dessus) vient du shader.
 const BALL_R = TURRET_BALL_R;
 const TURRET_SCALE = 1.3; // (étape 249 : ~7,6 m de haut — 0,75 × l'étape 248)
@@ -420,7 +420,7 @@ const geoOf = (arr) => { const g = new THREE.BufferGeometry().setAttribute('posi
 function turretGeometries() {
   turretShared ??= Object.fromEntries(Object.entries(TURRET).filter(([part]) => part !== 'uv' && part !== 'ao').map(([part, o]) => [part, Object.fromEntries(Object.entries(o).map(([k, arr]) => {
     const g = geoOf(arr);
-    if (k === 'orn') g.setAttribute('uv', new THREE.BufferAttribute(TURRET.uv[part], 2)); // (étape 627 : la texture ornée)
+    if (k === 'orn' && part === 'ball') g.setAttribute('uv', new THREE.BufferAttribute(TURRET.uv[part], 2)); // (étape 627 : la texture ornée)
     const ao = TURRET.ao[part]?.[k]; // (étape 628 : l'ombre cuite, dans la couleur des sommets)
     if (ao) { const c = new Float32Array(ao.length * 3); for (let i = 0; i < ao.length; i++) c.fill(0.4 + 0.6 * ao[i], i * 3, i * 3 + 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
     return [k, g];
@@ -452,7 +452,7 @@ function makeTurret(materials) {
   const head = new THREE.Group();
   head.position.y = HEAD_Y;
   head.rotation.y = 0.8; // au repos : de trois quarts (plus lisible)
-  head.add(new THREE.Mesh(p.head.orn, materials.orn), new THREE.Mesh(p.head.bronze, materials.bronze), new THREE.Mesh(p.head.flag, materials.flag));
+  head.add(new THREE.Mesh(p.head.orn, materials.bronze), new THREE.Mesh(p.head.bronze, materials.bronze), new THREE.Mesh(p.head.flag, materials.flag));
   const muzzles = MUZZLES.map(([x, y, z]) => { const o = new THREE.Object3D(); o.position.set(x, y, z); head.add(o); return o; });
   root.add(ball, new THREE.Mesh(p.frame.bronze, materials.bronze), head);
   root.scale.setScalar(TURRET_SCALE);
@@ -779,7 +779,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       // (étape 628 : la sphère en fuseaux rivetés, la tête en frise — étape 629 : plaques extrudées, bandes rivetées, hublots, fentes ; l'ombre cuite, la bannière double face)
       const spec = army.dark ? '#6a4fa0' : '#ffcf8a';
       materials.orn.dispose();
-      materials.orn = new THREE.MeshPhongMaterial({ color: t.orn, map: loadTexture('armees/tourelle-frise.jpg', { srgb: true, repeat: true, anisotropy: 4 }), specular: spec, shininess: 60, vertexColors: true });
+      delete materials.orn; // (étape 631 : plus de texture sur la tête — le bronze lisse, comme les canons)
       materials.ball = turretBallMaterial(new THREE.MeshPhongMaterial({ color: t.orn, map: loadTexture('armees/tourelle-ornements.jpg', { srgb: true, repeat: true, anisotropy: 4 }), specular: spec, shininess: 60 }));
       materials.bronze.dispose();
       materials.bronze = bronzeMaterial(!!army.dark);
