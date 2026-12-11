@@ -269,7 +269,25 @@ function mineGeometries() {
  * des soldats (« skin »), la selle, la crinière, la queue et la hampe sont en cuir sombre (« pole »), la bannière à la couleur
  * du joueur (« flag ») flotte derrière lui. Les quatre jambes du cheval sont à part (pivot à l'épaule et à la hanche) : il galope
  * quand il avance (sabots : « men »).
+ * Étape 615 : le cavalier porte une ARMURE DE BRONZE texturée (« armor » : buste, bras, jambes, casque, pointe de la hampe —
+ * écailles, messager-bronze.jpg, UV en projection cubique en mètres), un casque à cimier (à la couleur du joueur) ; « skin » n'est
+ * plus que son visage. La bannière devient un étendard classique : une barre au sommet de la hampe, le tissu suspendu dessous,
+ * terminé en queue d'aronde.
  */
+const MSG_ARMOR_TILE = 0.45; // m par répétition de la texture d'écailles
+/** Étape 615 : des UV en projection cubique (en mètres), d'après les positions finales — la texture suit la taille réelle. */
+function boxUv(g, tile) {
+  g = g.index ? g.toNonIndexed() : g;
+  const p = g.attributes.position.array, uv = new Float32Array((p.length / 3) * 2), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let t = 0; t < p.length; t += 9) {
+    e1.set(p[t + 3] - p[t], p[t + 4] - p[t + 1], p[t + 5] - p[t + 2]); e2.set(p[t + 6] - p[t], p[t + 7] - p[t + 1], p[t + 8] - p[t + 2]);
+    n.crossVectors(e1, e2); const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+    const [i, j] = ax >= ay && ax >= az ? [2, 1] : az >= ay ? [0, 1] : [0, 2]; // (sur les deux autres axes)
+    for (let v = 0; v < 3; v++) { uv[(t / 3 + v) * 2] = p[t + v * 3 + i] / tile; uv[(t / 3 + v) * 2 + 1] = -p[t + v * 3 + j] / tile; } // (− : les écailles pointent vers le bas)
+  }
+  if (g.attributes.uv) g.deleteAttribute('uv');
+  return g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
 const MSG_HIP_Y = 1.15;
 function messengerGeometries() {
   const tilt = (g, ax, ang) => g.applyQuaternion(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...ax), ang));
@@ -288,20 +306,29 @@ function messengerGeometries() {
     tilt(new THREE.ConeGeometry(0.13, 0.85, 5), [1, 0, 0], -2.55).translate(0, 1.28, -1.28),
     new THREE.BoxGeometry(0.62, 0.12, 0.62).translate(0, 1.86, -0.05),
     ...[-1, 1].map((sx) => new THREE.BoxGeometry(0.03, 0.03, 0.8).translate(sx * 0.14, 2.2, 0.85)),
-    new THREE.CylinderGeometry(0.035, 0.035, 2.75, 5).translate(-0.2, 3.05, -0.32),
-    new THREE.SphereGeometry(0.07, 5, 4).translate(-0.2, 4.45, -0.32),
+    new THREE.CylinderGeometry(0.035, 0.035, 2.9, 5).translate(-0.2, 3.12, -0.32), // (la hampe)
+    new THREE.CylinderGeometry(0.025, 0.025, 1.0, 5).rotateX(Math.PI / 2).translate(-0.2, 4.4, -0.32 - 0.46), // (la barre de l'étendard, vers l'arrière)
   ];
   // le cavalier : le buste un peu penché en avant, la tête, les bras tendus vers les rênes, les jambes de part et d'autre
-  const rider = [
+  const face = [new THREE.IcosahedronGeometry(0.17, 1).translate(0, 2.74, 0.04)]; // (étape 615 : seul le visage reste couleur de peau)
+  const armor = [ // (étape 615 : le bronze — buste, épaulières, bras, jambes, casque, pointe de la hampe et embout de la barre)
     tilt(new THREE.BoxGeometry(0.44, 0.62, 0.28), [1, 0, 0], 0.15).translate(0, 2.25, -0.02),
-    new THREE.IcosahedronGeometry(0.17, 1).translate(0, 2.74, 0.04),
+    ...[-1, 1].map((sx) => new THREE.IcosahedronGeometry(0.12, 0).scale(1.1, 0.7, 1).translate(sx * 0.24, 2.52, -0.01)),
     ...[-1, 1].map((sx) => tilt(new THREE.BoxGeometry(0.1, 0.1, 0.5), [1, 0, 0], 0.5).translate(sx * 0.25, 2.25, 0.25)),
     ...[-1, 1].map((sx) => new THREE.BoxGeometry(0.15, 0.15, 0.5).translate(sx * 0.3, 1.95, 0.12)),
     ...[-1, 1].map((sx) => new THREE.BoxGeometry(0.13, 0.5, 0.13).translate(sx * 0.36, 1.66, 0.3)),
-  ];
-  // la bannière, accrochée à la hampe, qui flotte derrière lui (visible des deux côtés), avec une pointe en bas
-  const flag = new THREE.BoxGeometry(0.05, 0.9, 1.2).translate(-0.2, 3.95, -0.32 - 0.62);
-  const tip = new THREE.BoxGeometry(0.05, 0.36, 0.36).applyQuaternion(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 4)).translate(-0.2, 3.5, -0.32 - 0.62);
+    new THREE.SphereGeometry(0.195, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 2.77, 0.03), // le casque (une calotte)
+    new THREE.CylinderGeometry(0.215, 0.215, 0.045, 8).translate(0, 2.78, 0.03), // (son bord)
+    new THREE.BoxGeometry(0.05, 0.13, 0.05).translate(0, 2.7, 0.21), // (le nasal)
+    new THREE.ConeGeometry(0.06, 0.2, 4).translate(-0.2, 4.67, -0.32), // (la pointe de la hampe)
+    new THREE.SphereGeometry(0.045, 5, 4).translate(-0.2, 4.4, -0.32 - 0.97), // (l'embout de la barre)
+  ].map((g) => boxUv(g, MSG_ARMOR_TILE));
+  // (étape 615) l'étendard : un tissu suspendu à la barre, derrière la hampe (visible des deux côtés), en queue d'aronde ; le cimier du casque
+  const BW = 0.82, BH = 1.05, NOTCH = 0.3, TAIL = 0.22;
+  const cloth = new THREE.Shape().moveTo(0, 0).lineTo(BW, 0).lineTo(BW, -BH - TAIL).lineTo(BW / 2, -BH - TAIL + NOTCH).lineTo(0, -BH - TAIL).closePath();
+  const flag = new THREE.ExtrudeGeometry(cloth, { depth: 0.04, bevelEnabled: false, curveSegments: 1 })
+    .translate(0, 0, -0.02).rotateY(Math.PI / 2).translate(-0.2, 4.36, -0.32 - 0.1); // (x de la forme -> -z : il pend vers l'arrière)
+  const tip = new THREE.BoxGeometry(0.045, 0.1, 0.34).translate(0, 3.0, -0.02); // le cimier, d'avant en arrière
   // les jambes (pivot à l'épaule et à la hanche), et leurs sabots
   const legs = [[-1, 1, 0], [1, 1, Math.PI], [-1, -1, Math.PI * 0.6], [1, -1, Math.PI * 1.6]].map(([sx, sz, phase]) => ({
     hip: [sx * 0.24, MSG_HIP_Y, sz * 0.74],
@@ -309,7 +336,7 @@ function messengerGeometries() {
     men: merge([new THREE.BoxGeometry(0.17, 0.12, 0.19).translate(0, -1.09, 0.02)]),
     phase,
   }));
-  return { gear: merge(horse), pole: merge(tack), skin: merge(rider), flag: merge([flag, tip]), legs };
+  return { gear: merge(horse), pole: merge(tack), skin: merge(face), armor: merge(armor), flag: merge([flag, tip]), legs };
 }
 
 /**
@@ -469,7 +496,7 @@ function tones(hex, kind = 'infantry', dark = false) {
   if (kind === 'turret') return { men: new THREE.Color('#b0843f'), flag: base.clone() }; // (étape 245 : bronze, et la couleur du joueur)
   if (kind === 'ancient') return { men: new THREE.Color('#b8743c'), flag: base.clone() }; // (étape 462 : le bronze des bâtiments, la couleur du joueur)
   if (kind === 'workers') return { men: new THREE.Color('#ffffff'), flag: base.clone(), pole: new THREE.Color('#141414'), gear: new THREE.Color('#8f979f'), skin: new THREE.Color('#ffffff'), helm: new THREE.Color('#ffffff') }; // (étape 611 : peau et armure texturées, pioche d'acier, yeux noirs ; étape 613 : le casque, texturé comme l'armure)
-  if (kind === 'messenger') return { men: new THREE.Color('#2e2219'), flag: base.clone(), pole: new THREE.Color('#4a3422'), gear: new THREE.Color('#7a4a26'), skin: new THREE.Color('#dcaa82') }; // (étape 285 : cheval marron, cavalier couleur des soldats, bannière du joueur)
+  if (kind === 'messenger') return { men: new THREE.Color('#2e2219'), flag: base.clone(), pole: new THREE.Color('#4a3422'), gear: new THREE.Color('#7a4a26'), skin: new THREE.Color('#dcaa82'), armor: new THREE.Color('#ffffff') }; // (étape 285 : cheval marron, bannière du joueur ; étape 615 : armure de bronze texturée, visage couleur de peau)
   return { men: new THREE.Color('#b0843f'), flag: base.clone(), pole: new THREE.Color('#4a3422'), gear: new THREE.Color('#b9c1cb'), skin: new THREE.Color('#dcaa82') }; // (étape 243-244 : skin = le corps des soldats, faces « default.color » — beige couleur de peau)
 }
 
@@ -693,6 +720,10 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       materials.gear = new THREE.MeshPhongMaterial({ color: t.gear, specular: '#dfe6ee', shininess: 70 });
       materials.helm.map = materials.men.map; // (étape 613 : le casque, du même cuir que l'armure)
     }
+    if (army.kind === 'messenger') { // (étape 615 : l'armure de bronze du cavalier, texturée et un peu brillante)
+      materials.armor.dispose();
+      materials.armor = new THREE.MeshPhongMaterial({ color: t.armor, map: loadTexture('armees/messager-bronze.jpg', { srgb: true, repeat: true, anisotropy: 4 }), specular: '#ffcf8a', shininess: 45 });
+    }
     if (walkers(army.kind ?? 'infantry')) for (const k of walkParts(army.kind)) if (materials[k]) addWalk(materials[k]); // (étape 255 : ils marchent — étape 268 : les ouvriers aussi)
     if (army.kind === 'troll') { materials.pole.emissive.set(army.dark ? '#7a3cf0' : '#4fbf1a'); materials.pole.emissiveIntensity = 0.9; } // (lueurs vertes ; obscur : violettes)
     if (army.dark) for (const k of ['men', 'gear']) if (materials[k]) { materials[k].emissive.set('#2a0f55'); materials[k].emissiveIntensity = 0.6; } // (étape 272 : une lueur violette sourde)
@@ -714,7 +745,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
     } else {
       // (étape 225 : les soldats dans un groupe qui se tourne vers là où l'armée va ; la bannière reste face à la caméra)
       const troop = walkers(army.kind ?? 'infantry') ? new THREE.Group() : node;
-      for (const k of ['men', 'flag', 'pole', 'gear', 'skin', 'helm']) if (geo[k] && materials[k]) troop.add(meshes[k] = new THREE.Mesh(geo[k], materials[k]));
+      for (const k of ['men', 'flag', 'pole', 'gear', 'skin', 'helm', 'armor']) if (geo[k] && materials[k]) troop.add(meshes[k] = new THREE.Mesh(geo[k], materials[k]));
       if (geo.bannerFlag) node.add(meshes.bannerFlag = new THREE.Mesh(geo.bannerFlag, materials.banner ?? materials.flag), meshes.bannerPole = new THREE.Mesh(geo.bannerPole, materials.pole));
       if (troop !== node) node.add(troop);
       node.userData.troop = troop;
