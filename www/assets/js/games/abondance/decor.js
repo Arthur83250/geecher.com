@@ -1,7 +1,7 @@
 // Décors fixes (étape 167), low poly, inspirés d'un jardin antique envahi par la nature :
 //   - Guerrion, la statue du guerrier (STATUE) et les ruines antiques (RUINS) : assets importés, pierre moussue (étapes 314, 316) ;
 //   - les arcs de triomphe (ARCHES) et les temples (TEMPLES) : assets importés (étapes 307, 312) ;
-//   - des touffes de fleurs colorées, la moitié d'une ressource (FLOWERS) — elles se traversent, contrairement aux deux autres.
+//   - des bouquets de champignons colorés (étape 612, asset champs.glb ; FLOWERS) — ils se traversent, contrairement aux autres.
 // Tout est fusionné en trois maillages (couleurs par sommet, facettes nettes).
 
 import * as THREE from 'three';
@@ -150,42 +150,39 @@ function archMesh(x, z, yaw) {
 import { GROUND_Y } from './island.js';
 import { mergeColored } from './rivers.js';
 
-const C = (hex) => new THREE.Color(hex);
-const STEM = C('#3c8a36'), LEAF = C('#2f6e2b');
-const PETALS = ['#ff5fa2', '#ff8a3d', '#ffd23f', '#4f9bff', '#b46cff', '#ff4d5e', '#ffffff', '#ff9ad5'].map(C);
-const HEART = [C('#ffd23f'), C('#5a3a1e'), C('#fff1a8')];
+import { MUSHROOMS } from './mushroom-model.js';
 
-/** Une pièce : géométrie non indexée, d'une couleur (légère nuance par facette), déjà placée. */
-function piece(g, color, rng = null, shade = 0.12) {
-  g = g.index ? g.toNonIndexed() : g;
-  if (g.attributes.uv) g.deleteAttribute('uv');
-  const n = g.attributes.position.count, c = new Float32Array(n * 3);
-  for (let f = 0; f < n; f += 3) {
-    const s = rng ? 1 - shade / 2 + rng() * shade : 1;
-    for (let v = 0; v < 3 && f + v < n; v++) c.set([color.r * s, color.g * s, color.b * s], (f + v) * 3);
+/**
+ * Étape 612 : un bouquet de CHAMPIGNONS (asset champs.glb : 5 champignons, ombres cuites) à la place des touffes de fleurs.
+ * 4 déclinaisons (seed % 4), chacune sa taille et ses couleurs : tige verte, chapeau d'une couleur principale (2 des 5 champignons
+ * d'une seconde couleur), dessous du chapeau plus clair, points clairs sur le chapeau ; un léger écart de teinte par champignon.
+ */
+const C = (hex) => new THREE.Color(hex);
+const CREAM = C('#f1e6c8');
+const MUSH_KINDS = [
+  { scale: 0.75, stem: C('#5aa640'), cap: C('#d8322b'), alt: C('#f0a030'), dot: C('#f6f1e4') }, // petits : rouges (et orangés)
+  { scale: 0.9, stem: C('#62ad3c'), cap: C('#e9792a'), alt: C('#f2c23a'), dot: C('#fff3cf') }, // orange (et jaunes)
+  { scale: 1.05, stem: C('#4f9e44'), cap: C('#8a4fd0'), alt: C('#d0509a'), dot: C('#efe4ff') }, // violets (et roses)
+  { scale: 1.25, stem: C('#56a84a'), cap: C('#2f8fd6'), alt: C('#36b6a8'), dot: C('#ffffff') }, // grands : bleus (et turquoise)
+];
+function mushroomParts(x, z, seed) {
+  const rng = mulberry32(seed * 131 + 7), kind = MUSH_KINDS[seed % 4];
+  const alt = new Set(); while (alt.size < 2) alt.add(Math.floor(rng() * 5)); // (les 2 champignons de la seconde couleur)
+  const shade = Array.from({ length: 5 }, () => 0.92 + rng() * 0.16);
+  const yaw = rng() * Math.PI * 2, s = kind.scale * (0.92 + rng() * 0.16);
+  const { pos, part, mush, ao } = MUSHROOMS, n = pos.length / 3, col = new Float32Array(n * 3), c = new THREE.Color();
+  for (let v = 0; v < n; v++) {
+    const t = Math.floor(v / 3), m = mush[t], cap = alt.has(m) ? kind.alt : kind.cap;
+    const p = part[t];
+    if (p === 0) c.copy(kind.stem); else if (p === 1) c.copy(cap); else if (p === 2) c.copy(cap).lerp(CREAM, 0.55); else c.copy(kind.dot);
+    const k = (0.4 + 0.6 * ao[v] / 255) * (p === 3 ? 1 : shade[m]);
+    col[v * 3] = c.r * k; col[v * 3 + 1] = c.g * k; col[v * 3 + 2] = c.b * k;
   }
-  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  return g;
-}
-/** Une touffe de fleurs (≈ 2 m de rayon, la moitié d'une ressource) : feuilles, tiges, corolles à 5 pétales. */
-function flowerParts(x, z, seed) {
-  const rng = mulberry32(seed * 131 + 7);
-  const P = [];
-  const c1 = PETALS[Math.floor(rng() * PETALS.length)], c2 = PETALS[Math.floor(rng() * PETALS.length)];
-  for (let k = 0; k < 3; k++) { // feuilles au pied
-    const a = rng() * Math.PI * 2;
-    P.push(piece(new THREE.ConeGeometry(0.35, 1.2, 3).rotateZ(Math.PI / 2 - 0.35).rotateY(a).translate(Math.cos(a) * 0.5, 0.2, Math.sin(a) * 0.5), LEAF, rng));
-  }
-  const n = 6 + Math.floor(rng() * 5);
-  for (let k = 0; k < n; k++) {
-    const a = rng() * Math.PI * 2, r = rng() * 1.8, fx = Math.cos(a) * r, fz = Math.sin(a) * r, h = 0.7 + rng() * 1.2;
-    P.push(piece(new THREE.CylinderGeometry(0.05, 0.07, h, 3, 1, true).translate(fx, h / 2, fz), STEM));
-    const s = 1.0 + rng() * 0.5, col = rng() < 0.6 ? c1 : c2;
-    P.push(piece(new THREE.CylinderGeometry(0.48 * s, 0.12 * s, 0.22 * s, 5).rotateX((rng() - 0.5) * 0.5).translate(fx, h + 0.08, fz), col, rng, 0.2)); // corolle
-    P.push(piece(new THREE.TetrahedronGeometry(0.13 * s).translate(fx, h + 0.22, fz), HEART[Math.floor(rng() * HEART.length)]));
-  }
-  for (const g of P) g.translate(x, GROUND_Y, z);
-  return P;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos.slice(), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.scale(s, s, s).rotateY(yaw).translate(x, GROUND_Y, z);
+  return [g];
 }
 
 /**
@@ -320,9 +317,9 @@ export function createDecor() {
     });
     flameRing.instanceMatrix.needsUpdate = flameBase.instanceMatrix.needsUpdate = true;
   };
-  // Étape 344 : les touffes de fleurs se traversent ; un bâtiment posé dessus les fait disparaître (clearFlowers)
-  const FLOWER_R = 2.3; // m : le rayon d'une touffe (fleurs et feuilles)
-  const flowerList = (FLOWERS ?? []).map(([x, z, seed]) => ({ x, z, parts: flowerParts(x, z, seed) }));
+  // Étape 344 : les touffes (étape 612 : bouquets de champignons) se traversent ; un bâtiment posé dessus les fait disparaître (clearFlowers)
+  const FLOWER_R = 2.3; // m : le rayon d'un bouquet (le plus grand : 1,7 m × 1,3)
+  const flowerList = (FLOWERS ?? []).map(([x, z, seed]) => ({ x, z, parts: mushroomParts(x, z, seed) }));
   let flowerMesh = null, flowersHidden = new Set();
   const buildFlowers = () => {
     if (flowerMesh) { group.remove(flowerMesh); flowerMesh.geometry.dispose(); flowerMesh = null; }
@@ -408,7 +405,7 @@ export function createDecor() {
     topOf: (index) => info[index]?.top ?? GROUND_Y + 4,
     /**
      * Étape 344 : les bâtiments posés sur la carte — [{ x, z, r }] (disques) ou [{ x, z, hx, hz, yaw }] (rectangles) : les touffes
-     * de fleurs qu'ils touchent disparaissent (le maillage n'est refait que si la liste change).
+     * de champignons qu'ils touchent disparaissent (le maillage n'est refait que si la liste change).
      */
     clearFlowers(blockers) {
       const next = new Set();
