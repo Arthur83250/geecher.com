@@ -2483,7 +2483,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
     }
     const list = [];
     // Étape 580 : le rayon de l'arc sous une cible attaquée — une armée : comme sa sélection ; un bâtiment : son emprise
-    const targetRingR = (t) => (t.kind === 'army' ? armySelR(t.id) : ({ center: 6.2, tower: 4.4, exploit: 5, boulder: 5, mine: 2, rock: 4, decor: 5, relic: 2.5 }[t.kind] ?? 4.6) * 0.85);
+    const targetRingR = (t) => (t.kind === 'army' ? armySelR(t.id) : (t.kind === 'rock' || t.kind === 'decor') && t.index !== undefined ? selRadius(t) : ({ center: 6.2, tower: 4.4, exploit: 5, boulder: 5, mine: 2, rock: 4, decor: 5, relic: 2.5 }[t.kind] ?? 4.6) * 0.85); // (étape 625 : un rocher, un monument — à leur taille, comme leur sélection : l'arc n'est plus caché dessous)
     for (const a of armyList) { // (étape 580 : une armée arrivée qui attaque sa cible : l'arc reste sous la cible)
       if (a.owner !== myId || !a.target || isConvoy(a)) continue;
       const p = armies.positionOf(a.id, nowMs);
