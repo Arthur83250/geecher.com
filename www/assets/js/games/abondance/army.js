@@ -410,7 +410,7 @@ const TROLL_K = 1.25;
 const BALL_R = TURRET_BALL_R;
 const TURRET_SCALE = 1.3; // (étape 249 : ~7,6 m de haut — 0,75 × l'étape 248)
 let turretShared = null;
-const geoOf = (arr) => { const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(arr, 3)); g.computeVertexNormals(); return g; };
+const geoOf = (arr) => { const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(arr.slice(), 3)); g.computeVertexNormals(); return g; }; // (étape 637 : une COPIE — une mise à l'échelle ne touche plus le modèle partagé : la mine enterrée était agrandie deux fois)
 function turretGeometries() {
   turretShared ??= Object.fromEntries(Object.entries(TURRET).filter(([part]) => part !== 'uv' && part !== 'ao').map(([part, o]) => [part, Object.fromEntries(Object.entries(o).map(([k, arr]) => {
     const g = geoOf(arr);
