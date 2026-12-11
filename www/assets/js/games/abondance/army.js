@@ -269,25 +269,11 @@ function mineGeometries() {
  * des soldats (« skin »), la selle, la crinière, la queue et la hampe sont en cuir sombre (« pole »), la bannière à la couleur
  * du joueur (« flag ») flotte derrière lui. Les quatre jambes du cheval sont à part (pivot à l'épaule et à la hanche) : il galope
  * quand il avance (sabots : « men »).
- * Étape 615 : le cavalier porte une ARMURE DE BRONZE texturée (« armor » : buste, bras, jambes, casque, pointe de la hampe —
- * écailles, messager-bronze.jpg, UV en projection cubique en mètres), un casque à cimier (à la couleur du joueur) ; « skin » n'est
+ * Étape 615 : le cavalier porte une ARMURE DE BRONZE (« armor » : buste, bras, jambes, casque, pointe de la hampe — étape 619 :
+ * le bronze lisse commun, bronzeMaterial), un casque à cimier (à la couleur du joueur) ; « skin » n'est
  * plus que son visage. La bannière devient un étendard classique : une barre au sommet de la hampe, le tissu suspendu dessous,
  * terminé en queue d'aronde.
  */
-const MSG_ARMOR_TILE = 0.45; // m par répétition de la texture d'écailles
-/** Étape 615 : des UV en projection cubique (en mètres), d'après les positions finales — la texture suit la taille réelle. */
-function boxUv(g, tile) {
-  g = g.index ? g.toNonIndexed() : g;
-  const p = g.attributes.position.array, uv = new Float32Array((p.length / 3) * 2), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3();
-  for (let t = 0; t < p.length; t += 9) {
-    e1.set(p[t + 3] - p[t], p[t + 4] - p[t + 1], p[t + 5] - p[t + 2]); e2.set(p[t + 6] - p[t], p[t + 7] - p[t + 1], p[t + 8] - p[t + 2]);
-    n.crossVectors(e1, e2); const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
-    const [i, j] = ax >= ay && ax >= az ? [2, 1] : az >= ay ? [0, 1] : [0, 2]; // (sur les deux autres axes)
-    for (let v = 0; v < 3; v++) { uv[(t / 3 + v) * 2] = p[t + v * 3 + i] / tile; uv[(t / 3 + v) * 2 + 1] = -p[t + v * 3 + j] / tile; } // (− : les écailles pointent vers le bas)
-  }
-  if (g.attributes.uv) g.deleteAttribute('uv');
-  return g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-}
 const MSG_HIP_Y = 1.15;
 function messengerGeometries() {
   const tilt = (g, ax, ang) => g.applyQuaternion(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...ax), ang));
@@ -322,7 +308,7 @@ function messengerGeometries() {
     new THREE.BoxGeometry(0.05, 0.13, 0.05).translate(0, 2.7, 0.21), // (le nasal)
     new THREE.ConeGeometry(0.06, 0.2, 4).translate(-0.2, 4.67, -0.32), // (la pointe de la hampe)
     new THREE.SphereGeometry(0.045, 5, 4).translate(-0.2, 4.4, -0.32 - 0.97), // (l'embout de la barre)
-  ].map((g) => boxUv(g, MSG_ARMOR_TILE));
+  ];
   // (étape 615) l'étendard : un tissu suspendu à la barre, derrière la hampe (visible des deux côtés), en queue d'aronde ; le cimier du casque
   const BW = 0.82, BH = 1.05, NOTCH = 0.3, TAIL = 0.22;
   const cloth = new THREE.Shape().moveTo(0, 0).lineTo(BW, 0).lineTo(BW, -BH - TAIL).lineTo(BW / 2, -BH - TAIL + NOTCH).lineTo(0, -BH - TAIL).closePath();
@@ -475,6 +461,16 @@ function makeCloud(dark = false) { // (étape 272 : le géant obscur, un nuage v
 }
 
 /**
+ * Étape 619 : le BRONZE des armées, en un seul endroit — lisse (sans texture), un peu brillant ; teinté de violet pour l'armée obscure.
+ * Il habille l'armure et le casque des guerriers (étapes 616-617), l'armure légère et le sac à dos des pilleurs (618), l'armure du
+ * messager (615).
+ */
+const BRONZE = '#b8843f', BRONZE_DARK = '#5e4592';
+const BRONZE_PARTS = { infantry: ['armor', 'helm'], saboteur: ['armor', 'pack'], messenger: ['armor'] };
+function bronzeMaterial(dark = false) {
+  return new THREE.MeshPhongMaterial({ color: dark ? BRONZE_DARK : BRONZE, specular: dark ? '#6a4fa0' : '#ffcf8a', shininess: 60 });
+}
+/**
  * Étape 220 : couleurs naturelles (bronze, acier, cuir, peau) et des touches à la couleur du joueur (le tissu rouge des
  * illustrations, la bannière). Chaque sorte d'armée a ses tons : soldats (men : bronze, flag : joueur, pole : cuir, gear : acier,
  * skin : peau) ; géant (men : peau, flag : pagne du joueur, pole : lueurs vertes, gear : bronze) ; tourelle (men : bronze sombre,
@@ -486,7 +482,7 @@ function darkTones(hex, kind) {
   if (kind === 'troll') return { men: new THREE.Color('#4a3a5c'), flag: base.clone(), pole: new THREE.Color('#b47cff'), gear: new THREE.Color('#5b3f8a') };
   if (kind === 'mine') return { men: new THREE.Color('#3b2d4d'), flag: base.clone(), pole: new THREE.Color('#b47cff'), gear: new THREE.Color('#2a2036') };
   if (kind === 'turret') return { men: new THREE.Color('#3b2d4d'), flag: base.clone() };
-  return { men: new THREE.Color('#3b2d4d'), flag: base.clone(), pole: new THREE.Color('#1b1424'), gear: new THREE.Color('#7a5cc0'), skin: new THREE.Color('#4e3d63'), ...(kind === 'infantry' && { armor: new THREE.Color('#5e4592'), helm: new THREE.Color('#5e4592') }), ...(kind === 'saboteur' && { armor: new THREE.Color('#8a74b4'), pack: new THREE.Color('#8a74b4') }) }; // (étape 618 : la texture teintée de violet) // (étape 616 : le bronze teinté de violet)
+  return { men: new THREE.Color('#3b2d4d'), flag: base.clone(), pole: new THREE.Color('#1b1424'), gear: new THREE.Color('#7a5cc0'), skin: new THREE.Color('#4e3d63'), ...Object.fromEntries((BRONZE_PARTS[kind] ?? []).map((k) => [k, new THREE.Color(BRONZE_DARK)])) }; // (étape 619 : le bronze, teinté de violet) // (étape 616 : le bronze teinté de violet)
 }
 function tones(hex, kind = 'infantry', dark = false) {
   if (dark) return darkTones(hex, kind);
@@ -496,8 +492,8 @@ function tones(hex, kind = 'infantry', dark = false) {
   if (kind === 'turret') return { men: new THREE.Color('#b0843f'), flag: base.clone() }; // (étape 245 : bronze, et la couleur du joueur)
   if (kind === 'ancient') return { men: new THREE.Color('#b8743c'), flag: base.clone() }; // (étape 462 : le bronze des bâtiments, la couleur du joueur)
   if (kind === 'workers') return { men: new THREE.Color('#ffffff'), flag: base.clone(), pole: new THREE.Color('#141414'), gear: new THREE.Color('#8f979f'), skin: new THREE.Color('#ffffff'), helm: new THREE.Color('#ffffff') }; // (étape 611 : peau et armure texturées, pioche d'acier, yeux noirs ; étape 613 : le casque, texturé comme l'armure)
-  if (kind === 'messenger') return { men: new THREE.Color('#2e2219'), flag: base.clone(), pole: new THREE.Color('#4a3422'), gear: new THREE.Color('#7a4a26'), skin: new THREE.Color('#dcaa82'), armor: new THREE.Color('#ffffff') }; // (étape 285 : cheval marron, bannière du joueur ; étape 615 : armure de bronze texturée, visage couleur de peau)
-  return { men: new THREE.Color('#b0843f'), flag: base.clone(), pole: new THREE.Color('#4a3422'), gear: new THREE.Color('#b9c1cb'), skin: new THREE.Color('#dcaa82'), ...(kind === 'infantry' && { skin: new THREE.Color('#ffffff'), armor: new THREE.Color('#b8843f'), helm: new THREE.Color('#b8843f') }), ...(kind === 'saboteur' && { skin: new THREE.Color('#ffffff'), armor: new THREE.Color('#ffffff'), pack: new THREE.Color('#ffffff') }) }; // (étape 618 : le pilleur — tête, armure légère et sac texturés) // (étape 616 : l'armure et le casque du guerrier ; étape 617 : bronze lisse, la tête texturée — peau) (étape 243-244 : skin = le corps des soldats, faces « default.color » — beige couleur de peau)
+  if (kind === 'messenger') return { men: new THREE.Color('#2e2219'), flag: base.clone(), pole: new THREE.Color('#4a3422'), gear: new THREE.Color('#7a4a26'), skin: new THREE.Color('#dcaa82'), armor: new THREE.Color(BRONZE) }; // (étape 285 : cheval marron, bannière du joueur ; étape 615 : armure de bronze — étape 619 : lisse —, visage couleur de peau)
+  return { men: new THREE.Color('#b0843f'), flag: base.clone(), pole: new THREE.Color('#4a3422'), gear: new THREE.Color('#b9c1cb'), skin: new THREE.Color('#dcaa82'), ...((kind === 'infantry' || kind === 'saboteur') && { skin: new THREE.Color('#ffffff') }), ...Object.fromEntries((BRONZE_PARTS[kind] ?? []).map((k) => [k, new THREE.Color(BRONZE)])) }; // (étapes 617-618 : la tête texturée ; étape 619 : le bronze) // (étape 616 : l'armure et le casque du guerrier ; étape 617 : bronze lisse, la tête texturée — peau) (étape 243-244 : skin = le corps des soldats, faces « default.color » — beige couleur de peau)
 }
 
 export function createArmies({ scene, groundY = 0, container = null, camera = null, clock = Date.now }) { // clock : heure de la partie (figée en pause)
@@ -720,19 +716,9 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       materials.gear = new THREE.MeshPhongMaterial({ color: t.gear, specular: '#dfe6ee', shininess: 70 });
       materials.helm.map = materials.men.map; // (étape 613 : le casque, du même cuir que l'armure)
     }
-    if ((army.kind ?? 'infantry') === 'infantry') { // (étape 616 : le guerrier — armure et casque de bronze, un peu brillants ; étape 617 : lisses, sans texture ; la tête : texture de peau)
-      for (const k of ['armor', 'helm']) { materials[k].dispose(); materials[k] = new THREE.MeshPhongMaterial({ color: t[k], specular: army.dark ? '#6a4fa0' : '#ffcf8a', shininess: 60 }); }
-      if (!army.dark) materials.skin.map = loadTexture('armees/ouvrier-peau.jpg', { srgb: true, repeat: true });
-    }
-    if (army.kind === 'saboteur') { // (étape 618 : le pilleur — armure légère et sac à dos de bronze, texturés, un peu brillants ; la tête : texture de peau)
-      const bronze = loadTexture('armees/pilleur-bronze.jpg', { srgb: true, repeat: true, anisotropy: 4 });
-      for (const k of ['armor', 'pack']) { materials[k].dispose(); materials[k] = new THREE.MeshPhongMaterial({ color: t[k], map: bronze, specular: army.dark ? '#6a4fa0' : '#ffcf8a', shininess: 45 }); }
-      if (!army.dark) materials.skin.map = loadTexture('armees/ouvrier-peau.jpg', { srgb: true, repeat: true });
-    }
-    if (army.kind === 'messenger') { // (étape 615 : l'armure de bronze du cavalier, texturée et un peu brillante)
-      materials.armor.dispose();
-      materials.armor = new THREE.MeshPhongMaterial({ color: t.armor, map: loadTexture('armees/messager-bronze.jpg', { srgb: true, repeat: true, anisotropy: 4 }), specular: '#ffcf8a', shininess: 45 });
-    }
+    const bronze = BRONZE_PARTS[army.kind ?? 'infantry']; // (étape 619 : le bronze des armées, centralisé — toujours lisse)
+    if (bronze) for (const k of bronze) { materials[k].dispose(); materials[k] = bronzeMaterial(!!army.dark); }
+    if (!army.dark && ((army.kind ?? 'infantry') === 'infantry' || army.kind === 'saboteur')) materials.skin.map = loadTexture('armees/ouvrier-peau.jpg', { srgb: true, repeat: true }); // (étapes 617-618 : la tête texturée — peau)
     if (walkers(army.kind ?? 'infantry')) for (const k of walkParts(army.kind)) if (materials[k]) addWalk(materials[k]); // (étape 255 : ils marchent — étape 268 : les ouvriers aussi)
     if (army.kind === 'troll') { materials.pole.emissive.set(army.dark ? '#7a3cf0' : '#4fbf1a'); materials.pole.emissiveIntensity = 0.9; } // (lueurs vertes ; obscur : violettes)
     if (army.dark) for (const k of ['men', 'gear']) if (materials[k]) { materials[k].emissive.set('#2a0f55'); materials[k].emissiveIntensity = 0.6; } // (étape 272 : une lueur violette sourde)
