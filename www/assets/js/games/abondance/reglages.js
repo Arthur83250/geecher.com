@@ -437,7 +437,7 @@ export const ARCHER_VOLLEY_S = ARMY_TYPES.archer.cadence; // une salve toutes le
 // ---------- Tourelle mécanique ----------
 export const TURRET_SHOT_S = 3;                              // une salve toutes les 3 s (équilibrage étape 100), à l'arrêt seulement
 // Étape 154 : les dégâts des tirs arrivent À L'IMPACT (pas au départ) — même timing que le dessin des navigateurs
-export const ARCHER_FLIGHT_S = 1.1;     // vol d'une salve de canonniers (boulets en cloche)
+export const ARCHER_FLIGHT_S = 0;       // vol d'une salve de canonniers (étape 622 : tir direct — elle touche aussitôt ; avant : 1,1 s de boulets en cloche)
 export const TURRET_SALVO = 4;          // obus par salve de la tourelle mécanique (les dégâts sont partagés entre eux)
 export const TURRET_SALVO_GAP_S = 0.13; // écart entre deux obus d'une salve
 export const TURRET_SHELL_SPEED = 40;   // m/s (vol d'un obus : au moins 0,22 s)

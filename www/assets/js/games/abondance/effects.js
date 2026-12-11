@@ -186,6 +186,33 @@ export function createEffects({ scene, groundY = 0 }) {
       });
     },
 
+    /**
+     * Étape 622 : la salve des canonniers — comme la tourelle ancienne, sans projectile : un petit feu jaillit de chaque bouche
+     * (`muzzles` : [[x, y, z], …]) vers la cible, un peu de fumée reste sur les tireurs, et une légère explosion frappe la cible
+     * (x1, z1) au même instant (les dégâts sont immédiats).
+     */
+    volley(muzzles, x1, z1) {
+      for (const [x, y, z] of muzzles) {
+        const dx = x1 - x, dz = z1 - z, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
+        spawn(x + ux * 0.15, y, z + uz * 0.15, 0, 0, 0, 0.08, 0.5, '#fff6d0', 0); // (l'éclat)
+        for (let k = 0; k < 5; k++) {
+          const sp = 3 + Math.random() * 4, side = (Math.random() - 0.5) * 1.2;
+          spawn(x + ux * 0.2, y, z + uz * 0.2, ux * sp - uz * side, (Math.random() - 0.4) * 1.2, uz * sp + ux * side,
+            0.08 + Math.random() * 0.08, 0.14 + Math.random() * 0.14, FIRE[(Math.random() * 3) | 0], 0);
+        }
+        for (let k = 0; k < 2; k++) { // (la fumée : elle monte doucement et grossit au-dessus des tireurs)
+          spawn(x + ux * (0.2 + Math.random() * 0.4), y + Math.random() * 0.2, z + uz * (0.2 + Math.random() * 0.4), ux * 0.5 + (Math.random() - 0.5) * 0.4, 0.5 + Math.random() * 0.5, uz * 0.5 + (Math.random() - 0.5) * 0.4,
+            1.0 + Math.random() * 0.7, 0.2 + Math.random() * 0.15, SMOKE[(Math.random() * SMOKE.length) | 0], -0.15, 0.45);
+        }
+      }
+      impact(x1, z1, 0.5); // (la légère explosion sur la cible)
+      for (let k = 0; k < 6; k++) {
+        const a = Math.random() * Math.PI * 2, d = Math.random() * 1.2;
+        spawn(x1 + Math.cos(a) * d, groundY + 0.4, z1 + Math.sin(a) * d, Math.cos(a) * 0.4, 0.7 + Math.random() * 0.5, Math.sin(a) * 0.4,
+          0.9 + Math.random() * 0.5, 0.3 + Math.random() * 0.2, SMOKE[(Math.random() * SMOKE.length) | 0], -0.1, 0.5);
+      }
+    },
+
     /** Étape 465 : l'éclat brillant à la bouche d'un canon, au moment du tir (`dx, dz` : la direction du tir). */
     muzzleFlash(x, y, z, dx = 0, dz = 0) {
       const l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;

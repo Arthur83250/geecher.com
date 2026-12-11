@@ -225,14 +225,14 @@ function near(x, z, d) {
     assert.equal(archer.path, null, 'à 10 m : déjà à portée (12 m), pas besoin de marcher');
     run(0.4);
     assert.ok(archer.volleyAt, 'première salve tout de suite (dessinée par les navigateurs)');
-    assert.equal(foe.hp, 500, 'étape 154 : en vol, pas encore de dégâts');
+    assert.equal(foe.hp, 475, 'étape 622 : tir direct — la salve touche aussitôt : 5 tireurs × 5 dégâts');
     run(1.0);
-    assert.equal(foe.hp, 475, 'à l\'impact (1,1 s) : 5 tireurs × 5 dégâts');
+    assert.equal(foe.hp, 475, 'rien entre deux salves');
     assert.equal(archer.hp, 250, 'l\'infanterie à 10 m ne peut pas répliquer');
     run(1.4);
-    assert.equal(foe.hp, 475, 'rien entre deux salves');
+    assert.equal(foe.hp, 450, 'deuxième salve 2 s plus tard');
     run(0.6);
-    assert.equal(foe.hp, 450, 'deuxième salve 2 s plus tard (à son impact)');
+    assert.equal(foe.hp, 450, 'puis rien jusqu\'à la suivante');
     // Portée × 2 (24 m)
     Object.assign(ea, { at: t, stock: { ...ea.stock, coal: 1e4, oil: 1e4 } });
     assert.ok(manager.upgrade(room, pa, { id: 'archerRange' }, t).ok);
@@ -252,7 +252,7 @@ function near(x, z, d) {
     game.armies = game.armies.filter((x) => x !== archer && x !== foe);
   });
 
-  await step('étape 154 : tir en vol perdu si la cible a été détruite par une autre unité avant l\'impact', () => {
+  await step('étape 622 : tir direct — la salve touche aussitôt, aucun tir ne reste en vol', () => {
     const saved = game.armies;
     const sp = game.zones[pa.id];
     const base = near(sp[0], sp[1], 45), pf = near(base[0], base[1], 10);
@@ -261,11 +261,8 @@ function near(x, z, d) {
     game.armies = [archer, foe];
     run(0.4);
     assert.ok(archer.volleyAt && archer.volleyTo, 'salve partie (et l\'endroit visé, pour le dessin)');
-    assert.equal(game.shots.length, 1, 'un tir en vol');
-    game.armies = [archer]; // (détruite par quelqu'un d'autre pendant le vol)
-    run(1.2);
-    assert.equal(game.shots.length, 0, 'tir perdu, sans dégâts ailleurs');
-    assert.equal(archer.hp, 500);
+    assert.equal(game.shots.length, 0, 'aucun tir en vol');
+    assert.ok(foe.hp < 100, 'les dégâts sont déjà tombés');
     game.armies = saved;
   });
 
@@ -327,7 +324,7 @@ function near(x, z, d) {
     const archer = { id: 7001, owner: pa.id, kind: 'archer', x: base[0], z: base[1], men: 4, hp: 100, maxHp: 100, path: null, at: t, speed: zones.ARMY_SPEED };
     const pA = near(base[0], base[1], 12), pB = near(base[0], base[1], 14);
     const A = { id: 7002, owner: pb.id, kind: 'infantry', x: pA[0], z: pA[1], men: 40, hp: 2000, maxHp: 2000, path: null, at: t, speed: 1 };
-    const B = { id: 7003, owner: pb.id, kind: 'infantry', x: pB[0], z: pB[1], men: 40, hp: 2000, maxHp: 2000, path: null, at: t, speed: 1 };
+    const B = { id: 7003, owner: pb.id, kind: 'infantry', x: pB[0], z: pB[1], men: 40, hp: 2000, maxHp: 2000, path: null, at: t, speed: 0.01 }; // (étape 622 : elle reste en place — les dégâts immédiats lui laissent sinon le temps de venir au corps à corps)
     game.armies = [archer, A, B];
     run(0.4);
     assert.equal(archer.engaged, 'army:7002', 'la plus proche d\'abord');
@@ -450,7 +447,11 @@ function near(x, z, d) {
     eb.zone = { radius: 20, at: t, from: 20, target: null, index: null };
     { // (étape 382 : la zone de Bob ne bloque plus la construction — la tour posée est retirée aussitôt, pour la suite)
       const tw0 = game.towers.slice();
+      // (étape 622 : les combats plus haut laissent parfois une ressource tombée à côté de l'endroit — écartée le temps de la pose)
+      const aside = game.resources.filter((q) => q && Math.hypot(q[1] - t1.x - 15, q[2] - t1.z) < 12).map((q) => [q, q[1], q[2]]);
+      for (const [q] of aside) { q[1] += 1000; q[2] += 1000; }
       const r = manager.buildTower(room, pa, { x: t1.x + 15, z: t1.z }, t);
+      for (const [q, x, z] of aside) { q[1] = x; q[2] = z; }
       assert.ok(r.ok, `poser chez Bob : accepté (${JSON.stringify(r)})`);
       const gone = new Set(game.towers.filter((x) => !tw0.includes(x)).map((x) => x.id));
       game.towers = tw0;

@@ -3432,7 +3432,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
       antinukes = nextAnti ?? {};
       detectAttacks(prevHp, prevArmies, next, threat); // étape 121 : suis-je attaqué ? (étape 197 : la base toujours ; une armée : si elle ne se battait pas déjà, ou si l'adversaire a commencé)
       if (selectedOther?.kind === 'tower' && !towerList.some((t) => t.id === selectedOther.id)) selectedOther = null;
-      // Salves des canonniers : des boulets lancés en cloche vers la cible, à chaque nouvelle salve annoncée par le serveur
+      // Salves des canonniers (étape 622 : un tir direct, qui touche aussitôt — comme la tourelle ancienne), à chaque nouvelle salve annoncée par le serveur
       for (const a of newVolleys(armyList, volleySeen, offset, Date.now())) { // (une ancienne salve — reconnexion — n'est pas dessinée)
         // (étape 154 : l'endroit visé est annoncé avec la salve — dessinée même si la cible disparaît ; les dégâts arrivent à l'impact)
         const p = armies.positionOf(a.id, clock()), q = a.volleyTo ?? targetPosition(a.engaged, clock());
@@ -3455,7 +3455,9 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
             effects.shell(m[0], m[1], m[2], q[0] + (Math.random() - 0.5) * 1.6, q[1] + (Math.random() - 0.5) * 1.6, Math.max(0, k * TURRET_SALVO_GAP_S - late), 0.5);
           }
         }
-        else if (p && q) effects.lob(p.x, p.z, q[0], q[1], Math.max(3, Math.min(14, a.men ?? 1)));
+        else if (p && q && !document.hidden) { // (étape 622 : les canonniers — un feu à la bouche de chaque fusil, de la fumée sur eux, une légère explosion sur la cible, aussitôt)
+          effects.volley(armies.gunnerShot(a.id, q[0], q[1]) ?? [[p.x, p.y ?? 1.5, p.z]], q[0], q[1]);
+        }
       }
       if (selectedArmy !== null && !armyList.some((a) => a.id === selectedArmy)) selectedArmy = null;
       if (groupArmies.length && groupArmies.some((id) => !armyList.some((a) => a.id === id))) { // armées détruites : retirées du groupe

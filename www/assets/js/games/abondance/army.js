@@ -163,6 +163,12 @@ export function armyFootprint(kind = 'infantry', men = 0) {
  * Étape 240 : places des soldats d'un palier — un carré de n × n (n pair : la bannière passe au milieu, entre deux colonnes et
  * deux rangs), centré sur l'armée, le premier rang devant (+z).
  */
+/** Étape 622 : la bouche du fusil d'un canonnier (repère du modèle GUNNER) — le sommet de l'équipement le plus en avant. */
+const GUNNER_MUZZLE = (() => {
+  const f = GUNNER.flag; let m = [0, 1.5, 0.8];
+  for (let i = 0; i < f.length; i += 3) if (f[i + 2] > m[2] || i === 0) m = [f[i], f[i + 1], f[i + 2]];
+  return m;
+})();
 function formationSlots(tier, k = 1) {
   return armySlots(tier, k); // (étape 414 : une grille colonnes × rangs, zones.js)
 }
@@ -895,6 +901,26 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       if (!it) return; // (étape 225 : toutes les armées se tournent vers leur cible — la tourelle, sa tête)
       it.aimHeading = Math.atan2(x - it.node.position.x, z - it.node.position.z);
       it.aimUntil = performance.now() + 400; // (relâchée peu après la fin du combat)
+    },
+
+    /**
+     * Étape 622 : une salve de canonniers vers (x, z) — l'armée se tourne vers la cible ; renvoie la bouche du fusil de chaque tireur
+     * (au plus `max`, répartis dans la formation) [[x, y, z], …] dans le monde, ou null.
+     */
+    gunnerShot(id, x, z, max = 16) {
+      const it = items.get(id);
+      const troop = it?.node.userData.troop;
+      if (!it || it.kind !== 'archer' || !troop) return null;
+      it.aimHeading = Math.atan2(x - it.node.position.x, z - it.node.position.z);
+      it.aimUntil = performance.now() + 1500;
+      troop.updateWorldMatrix(true, false);
+      const tier = it.tier ?? 0, sc = TIER_SCALE[tier], slots = formationSlots(tier), step = Math.max(1, slots.length / max), out = [];
+      for (let k = 0; k < slots.length && out.length < max; k += step) {
+        const [sx, sz] = slots[Math.floor(k)];
+        _v.set(sx + GUNNER_MUZZLE[0] * sc, GUNNER_MUZZLE[1] * sc, sz + GUNNER_MUZZLE[2] * sc).applyMatrix4(troop.matrixWorld);
+        out.push([_v.x, _v.y, _v.z]);
+      }
+      return out;
     },
 
     /**
