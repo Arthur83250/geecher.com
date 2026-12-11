@@ -2533,16 +2533,11 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
       }
       list.push({ id: a.id, points: [[p.x, p.z], ...a.path.slice(p.leg), ...(at ? [at] : [])], color: colorFor(spawnOf[myId]), ...(at && { target: at, r }) }); // (le pointillé va jusque sous la cible)
     }
-    // Étape 361 : mes bâtiments commandés — ouvriers en route, puis chantier : le sceau de marche posé à leur emplacement, à leur taille
-    for (const t of towerList) {
-      if (t.owner !== myId || !(t.awaiting || buildingOf('tower', t.id) || buildingOf('barracks', t.id))) continue;
-      list.push({ id: `site-t${t.id}`, points: [[t.x, t.z]], color: colorFor(spawnOf[myId]), site: true, r: buildingRadius(t, eco) });
-    }
-    for (const [index, owner] of Object.entries(exploited)) {
-      const res = resList[index];
-      if (owner !== myId || !res || !(hpState.exploits?.[index] === undefined || buildingOf('exploit', Number(index)))) continue;
-      list.push({ id: `site-e${index}`, points: [[res[1], res[2]]], color: colorFor(spawnOf[myId]), site: true, r: exploitSolid(res[0]).r ?? 3.5 });
-    }
+    // Étape 642 : mes bâtiments commandés — plus de cercle à leur emplacement : leur hologramme vert y reste, posé, tant que les
+    // ouvriers sont en route (jusqu'au début du chantier)
+    towers.setSites(towerList.filter((t) => t.owner === myId && t.awaiting).map((t) => ({ key: t.id, x: t.x, z: t.z, type: isBarracks(t) ? 'barracks' : null, level: isBarracks(t) ? barracksLevel(eco) : 0 })), GHOST_OK);
+    resources.setSites(Object.entries(exploited).filter(([index, owner]) => owner === myId && resList[index] && hpState.exploits?.[index] === undefined && !buildingOf('exploit', Number(index)))
+      .map(([index]) => ({ index: Number(index), type: resList[index][0], x: resList[index][1], z: resList[index][2] })), GHOST_OK);
     for (const t of towerList) { // (étape 162 : mes casernes en marche : leur chemin et leur point d'arrivée)
       if (t.owner !== myId || !t.path?.length || t.ax === undefined) continue;
       const p = armyPosAt({ x: t.ax, z: t.az, path: t.path, at: t.at, speed: t.speed ?? BARRACKS_SPEED }, nowMs);

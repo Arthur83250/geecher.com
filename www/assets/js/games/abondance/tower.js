@@ -375,6 +375,8 @@ export function createTowers({ scene, groundY = 0 }) {
   ghost.visible = false;
   ghost.rotation.y = BUILDING_YAW;
   scene.add(ghost);
+  const siteMat = new THREE.MeshLambertMaterial({ color: '#3ddc6a', transparent: true, opacity: 0.5, depthWrite: false }); // (étape 642 : les hologrammes des bâtiments commandés)
+  const sites = new Map(); // clé -> groupe
 
   /** Les pattes d'araignée d'une caserne (niveaux 3 et 4) : un groupe par patte, pivot à la hanche (pour la marche). */
   function makeLegs(geo, materials) {
@@ -537,6 +539,30 @@ export function createTowers({ scene, groundY = 0 }) {
       ghost.visible = true;
     },
     hideGhost() { ghost.visible = false; },
+    /**
+     * Étape 642 : les hologrammes des bâtiments COMMANDÉS (ouvriers en route : la construction n'a pas commencé) — restés là où
+     * ils ont été posés : list = [{ key, x, z, type, level }] ; ceux qui n'y sont plus disparaissent.
+     */
+    setSites(list, hex) {
+      siteMat.color.set(hex);
+      const keep = new Set();
+      for (const s of list) {
+        keep.add(s.key);
+        let g = sites.get(s.key);
+        if (g && (g.userData.type !== s.type || g.userData.level !== s.level)) { scene.remove(g); sites.delete(s.key); g = null; }
+        if (!g) {
+          g = new THREE.Group();
+          g.rotation.y = BUILDING_YAW;
+          g.userData = { type: s.type, level: s.level };
+          const geo = sharedGeometries(s.type, s.level), all = Object.fromEntries(KEYS.map((k) => [k, siteMat]));
+          g.add(makeShell(geo, all)); const lg = makeLegs(geo, all); if (lg) g.add(lg);
+          g.traverse((o) => { o.userData.noPick = true; });
+          scene.add(g); sites.set(s.key, g);
+        }
+        g.position.set(s.x, groundY, s.z);
+      }
+      for (const [k, g] of sites) if (!keep.has(k)) { scene.remove(g); sites.delete(k); }
+    },
 
     update(dt) {
       clock += dt;
@@ -552,6 +578,8 @@ export function createTowers({ scene, groundY = 0 }) {
     dispose() {
       for (const id of [...items.keys()]) remove(id);
       scene.remove(group, ghost);
+      for (const g of sites.values()) scene.remove(g);
+      sites.clear(); siteMat.dispose();
       ghostMat.dispose();
       const free = (g) => { for (const k of KEYS) g[k].dispose(); if (g.model) for (const k of Object.keys(g.model)) g.model[k].dispose(); g.spins.forEach((sp) => sp.geo.dispose()); if (g.legs) { g.legs.stone.dispose(); g.legs.dark.dispose(); g.legs.glow.dispose(); } };
       if (shared) { free(shared); shared = null; }

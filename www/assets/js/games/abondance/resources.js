@@ -984,6 +984,8 @@ export function createResources({ scene, groundY = 0 }) {
   let hlIndex = null, hlColor = null, hlMesh = null;
   const hlMaterial = new THREE.MeshLambertMaterial({ transparent: true, opacity: HIGHLIGHT_OPACITY }); // tout à la couleur du joueur
   /** Matrice d'une ressource (dans _m) : sa position et sa rotation (déterminée par son indice). */
+  const siteMat = new THREE.MeshLambertMaterial({ color: '#3ddc6a', transparent: true, opacity: 0.5, depthWrite: false }); // (étape 642)
+  const siteMeshes = new Map(); // indice de la ressource -> hologramme
   function placeMatrix(key, x, z, index) {
     const angle = key === 'forestCut' ? SAWMILL_YAW : key === 'coalMine' ? MINE_YAW : key === 'oilPump' ? PUMP_YAW : key === 'nuclearPlant' ? NUCLEAR_YAW : key === 'crystalDrill' ? CRYSTAL_YAW : key in EXPLOITED_HEIGHT ? 0 : mulberry32(index * 7919 + 13)() * Math.PI * 2; // la mine montre son entrée à la caméra
     return _m.compose(_p.set(x, groundY, z), _q.setFromEuler(_e.set(0, angle, 0)), _s.set(1, 1, 1));
@@ -1230,6 +1232,23 @@ export function createResources({ scene, groundY = 0 }) {
     },
 
     /** Exploitation sélectionnée (indice de ressource et couleur du joueur), ou null. */
+    /** Étape 642 : les hologrammes des exploitations COMMANDÉES (ouvriers en route) : list = [{ index, type, x, z }]. */
+    setSites(list, hex) {
+      siteMat.color.set(hex);
+      const keep = new Set();
+      for (const s of list) {
+        const key = EXPLOITED[s.type];
+        if (!key) continue;
+        keep.add(s.index);
+        if (siteMeshes.has(s.index)) continue;
+        const m = new THREE.Mesh(geometryOf(key).geometry, siteMat);
+        m.matrixAutoUpdate = false;
+        m.matrix.copy(placeMatrix(key, s.x, s.z, s.index));
+        m.userData.noPick = true;
+        scene.add(m); siteMeshes.set(s.index, m);
+      }
+      for (const [i, m] of siteMeshes) if (!keep.has(i)) { scene.remove(m); siteMeshes.delete(i); }
+    },
     highlight(index, color = null) {
       if (index === hlIndex && color === hlColor) return;
       // L'instance cachée auparavant revient : on reconstruit simplement les matrices via un nouveau set() au besoin
