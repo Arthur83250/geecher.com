@@ -278,6 +278,16 @@ function sharedGeometries(kind = 'infantry', tier = TIER_RINGS.length - 1) {
  * trépieds qui alternent.
  */
 const MINE_SCALE = 2; // (étape 633 : deux fois plus grande)
+let mineBodyShared = null;
+/** Étape 635 : la mine ENTERRÉE (mines.js) — le corps de l'araignée sans ses pattes, posé au sol : { body, eyes } (partagées). */
+export function mineBodyGeometries() {
+  if (mineBodyShared) return mineBodyShared;
+  const k = MINE_SCALE, body = geoOf(MINE_MODEL.body).scale(k, k, k), eyes = geoOf(MINE_MODEL.eyes).scale(k, k, k);
+  body.computeBoundingBox();
+  const dy = -body.boundingBox.min.y - 0.05; // (collée au sol, à peine enfoncée)
+  body.translate(0, dy, 0); eyes.translate(0, dy, 0);
+  return (mineBodyShared = { body, eyes });
+}
 function mineGeometries() { // (étape 632 : d'après mine.glb — le corps de bronze lisse, les yeux à la couleur du joueur, six pattes)
   const k = MINE_SCALE, sc = (g) => g.scale(k, k, k);
   const legs = MINE_MODEL.legs.map((l) => ({ hip: l.hip.map((v) => v * k), yaw: l.yaw, phase: l.phase, men: sc(geoOf(l.pos)) }));
@@ -508,7 +518,7 @@ function makeCloud(dark = false) { // (étape 272 : le géant obscur, un nuage v
  */
 const BRONZE = '#b8843f', BRONZE_DARK = '#5e4592';
 const BRONZE_PARTS = { infantry: ['armor', 'helm'], archer: ['armor', 'helm'], saboteur: ['armor', 'pack'], messenger: ['armor'] };
-function bronzeMaterial(dark = false) {
+export function bronzeMaterial(dark = false) { // (étape 635 : aussi pour les mines enterrées — mines.js)
   return new THREE.MeshPhongMaterial({ color: dark ? BRONZE_DARK : BRONZE, specular: dark ? '#6a4fa0' : '#ffcf8a', shininess: 60 });
 }
 /**
