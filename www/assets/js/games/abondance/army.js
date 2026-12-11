@@ -25,7 +25,7 @@ const GHOST_COLOR = new THREE.Color('#8a5cff'), GHOST_EMI = new THREE.Color('#2c
 // Étape 595 : les éclats d'une tourelle détruite et les corps des soldats tombés — calculés une fois pour toutes (partagés entre
 // toutes les parties de la page), et à l'avance pendant le chargement (warmDeaths) : la première mort ne les calcule plus en partie
 const chunkCache = new WeakMap(); // géométrie -> ses éclats
-const corpseGeo = new Map(); // modèle -> { skin, flag } (géométries partagées)
+const corpseGeo = new Map(); // modèle -> { skin, flag (, armor, helm) } (géométries partagées)
 function ghostify(m) {
   if (m.userData.ghost0) return;
   const g = m.userData.ghost0 = { color: m.color?.clone(), emissive: m.emissive?.clone(), opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite,
@@ -127,7 +127,7 @@ function addWalk(material) {
 
 let shared = null; // « type:palier » -> { men, flag, pole, gear }
 /** Les parties qui marchent (aWalk) : la peau et la couleur du joueur ; étape 611 : tout l'ouvrier (armure, pioche, yeux aussi). */
-const walkParts = (kind) => (kind === 'workers' ? ['skin', 'flag', 'men', 'gear', 'pole', 'helm'] : ['skin', 'flag']); // (étape 613 : + le casque)
+const walkParts = (kind = 'infantry') => (kind === 'workers' ? ['skin', 'flag', 'men', 'gear', 'pole', 'helm'] : kind === 'infantry' ? ['skin', 'flag', 'armor', 'helm'] : ['skin', 'flag']); // (étape 613 : + le casque ; étape 616 : le guerrier — tête, armure, casque)
 
 // (Étape 268 : les ouvriers d'avant, faits à la main, sont remplacés par ouvrier.glb — WORKER, army-models.js)
 // Étape 133 : l'asset grandit avec l'armée, un palier tous les 20 soldats (infanterie, tireurs, saboteurs). Bonshommes
@@ -183,7 +183,7 @@ function sharedGeometries(kind = 'infantry', tier = TIER_RINGS.length - 1) {
   // couleur du joueur (« flag » : jupe, cimier, écharpe), cuir sombre (« pole »), acier (« gear »), peau (« skin »).
   //   Guerrier : casque à cimier, cuirasse, jupe, bouclier rond et hache. Canonnier : même carrure, casque rond sans cimier, le
   //   bras-fusil tendu devant lui. Saboteur : petit et fin, écharpe rouge, sac à dos et bouteille de vapeur de bronze.
-  const men = [], wear = [], bows = [], gear = [], skin = [], helm = [];
+  const men = [], wear = [], bows = [], gear = [], skin = [], helm = [], armor = [];
   // Étape 225 : en rangs alignés (4 de front, de l'avant vers l'arrière), tous tournés vers l'avant (+z) : l'armée entière se
   // tourne ensuite vers là où elle marche ou vers ce qu'elle attaque. La bannière reste au centre, entre deux colonnes.
   const tierNow = walkers(kind) ? tier : TIER_RINGS.length - 1;
@@ -192,7 +192,7 @@ function sharedGeometries(kind = 'infantry', tier = TIER_RINGS.length - 1) {
   const ring = () => {
     for (const [x, z] of formationSlots(tierNow, sab ? ARMY_FORMATION.sabK : 1)) {
       { // étape 241 : les modèles 3D fournis (army-models.js), un par soldat — ~350 triangles chacun, même dans les carrés de 100
-        const into = { men, flag: wear, pole: bows, gear, skin, helm };
+        const into = { men, flag: wear, pole: bows, gear, skin, helm, armor };
         const model = workers ? WORKER : infantry ? WARRIOR : archer ? GUNNER : SABOTEUR, sc = TIER_SCALE[tierNow];
         const phase = (slot++ * 2.39996) % (Math.PI * 2) * 0.35; // (étape 255 : chacun son pas, à peu près au même rythme)
         for (const key of walkParts(kind)) { // (étape 611 : l'ouvrier — ses cinq parties ; étape 613 : six, avec le casque)
@@ -230,7 +230,7 @@ function sharedGeometries(kind = 'infantry', tier = TIER_RINGS.length - 1) {
   ];
   const bannerFlag = merge(flag);
   bannerFlag.setAttribute('aWalk', new THREE.Float32BufferAttribute(new Float32Array(bannerFlag.attributes.position.count * 4), 4)); // (la bannière ne marche pas : même matériau que les soldats)
-  shared[key] = { men: merge(men), flag: merge(wear), pole: merge(bows), gear: merge(gear), skin: merge(skin), bannerFlag, bannerPole: merge(pole) }; // (étape 225 : la bannière à part — elle ne tourne pas avec l'armée)
+  shared[key] = { men: merge(men), flag: merge(wear), pole: merge(bows), gear: merge(gear), skin: merge(skin), ...(armor.length && { armor: merge(armor), helm: merge(helm) }), bannerFlag, bannerPole: merge(pole) }; // (étape 616 : l'armure et le casque du guerrier) // (étape 225 : la bannière à part — elle ne tourne pas avec l'armée)
   return shared[key];
 }
 
@@ -486,7 +486,7 @@ function darkTones(hex, kind) {
   if (kind === 'troll') return { men: new THREE.Color('#4a3a5c'), flag: base.clone(), pole: new THREE.Color('#b47cff'), gear: new THREE.Color('#5b3f8a') };
   if (kind === 'mine') return { men: new THREE.Color('#3b2d4d'), flag: base.clone(), pole: new THREE.Color('#b47cff'), gear: new THREE.Color('#2a2036') };
   if (kind === 'turret') return { men: new THREE.Color('#3b2d4d'), flag: base.clone() };
-  return { men: new THREE.Color('#3b2d4d'), flag: base.clone(), pole: new THREE.Color('#1b1424'), gear: new THREE.Color('#7a5cc0'), skin: new THREE.Color('#4e3d63') };
+  return { men: new THREE.Color('#3b2d4d'), flag: base.clone(), pole: new THREE.Color('#1b1424'), gear: new THREE.Color('#7a5cc0'), skin: new THREE.Color('#4e3d63'), ...(kind === 'infantry' && { armor: new THREE.Color('#8a74b4'), helm: new THREE.Color('#8a74b4') }) }; // (étape 616 : le bronze teinté de violet)
 }
 function tones(hex, kind = 'infantry', dark = false) {
   if (dark) return darkTones(hex, kind);
@@ -497,7 +497,7 @@ function tones(hex, kind = 'infantry', dark = false) {
   if (kind === 'ancient') return { men: new THREE.Color('#b8743c'), flag: base.clone() }; // (étape 462 : le bronze des bâtiments, la couleur du joueur)
   if (kind === 'workers') return { men: new THREE.Color('#ffffff'), flag: base.clone(), pole: new THREE.Color('#141414'), gear: new THREE.Color('#8f979f'), skin: new THREE.Color('#ffffff'), helm: new THREE.Color('#ffffff') }; // (étape 611 : peau et armure texturées, pioche d'acier, yeux noirs ; étape 613 : le casque, texturé comme l'armure)
   if (kind === 'messenger') return { men: new THREE.Color('#2e2219'), flag: base.clone(), pole: new THREE.Color('#4a3422'), gear: new THREE.Color('#7a4a26'), skin: new THREE.Color('#dcaa82'), armor: new THREE.Color('#ffffff') }; // (étape 285 : cheval marron, bannière du joueur ; étape 615 : armure de bronze texturée, visage couleur de peau)
-  return { men: new THREE.Color('#b0843f'), flag: base.clone(), pole: new THREE.Color('#4a3422'), gear: new THREE.Color('#b9c1cb'), skin: new THREE.Color('#dcaa82') }; // (étape 243-244 : skin = le corps des soldats, faces « default.color » — beige couleur de peau)
+  return { men: new THREE.Color('#b0843f'), flag: base.clone(), pole: new THREE.Color('#4a3422'), gear: new THREE.Color('#b9c1cb'), skin: new THREE.Color('#dcaa82'), ...(kind === 'infantry' && { armor: new THREE.Color('#ffffff'), helm: new THREE.Color('#ffffff') }) }; // (étape 616 : l'armure et le casque du guerrier, texturés) (étape 243-244 : skin = le corps des soldats, faces « default.color » — beige couleur de peau)
 }
 
 export function createArmies({ scene, groundY = 0, container = null, camera = null, clock = Date.now }) { // clock : heure de la partie (figée en pause)
@@ -546,7 +546,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
   function corpseGeometries(model) {
     if (!corpseGeo.has(model)) {
       const mk = (arr) => { const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(arr, 3)); g.computeVertexNormals(); return g; };
-      corpseGeo.set(model, { skin: mk(model.skin), flag: mk(model.flag) });
+      corpseGeo.set(model, { skin: mk(model.skin), flag: mk(model.flag), ...(model.armor && { armor: mk(model.armor), helm: mk(model.helm) }) }); // (étape 616 : le guerrier — son armure et son casque)
     }
     return corpseGeo.get(model);
   }
@@ -563,9 +563,9 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       const a = Math.random() * Math.PI * 2, b = a + (Math.random() - 0.5) * 2.2; // (l'arme tombe à peu près du même côté)
       const body = new THREE.Group(), weap = new THREE.Group();
       body.position.set(x, 0, z); weap.position.set(x, 0, z);
-      const bm = new THREE.Mesh(geo.skin, it.materials.skin), wm = new THREE.Mesh(geo.flag, it.materials.flag);
-      bm.scale.setScalar(sc); wm.scale.setScalar(sc);
-      body.add(bm); weap.add(wm);
+      const wm = new THREE.Mesh(geo.flag, it.materials.flag);
+      wm.scale.setScalar(sc); weap.add(wm);
+      for (const k of ['skin', 'armor', 'helm']) if (geo[k] && it.materials[k]) { const bm = new THREE.Mesh(geo[k], it.materials[k]); bm.scale.setScalar(sc); body.add(bm); } // (étape 616 : avec l'armure et le casque)
       root.add(body, weap);
       const axis = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), waxis = new THREE.Vector3(Math.cos(b), 0, Math.sin(b));
       const delay = Math.random() * 0.6;
@@ -719,6 +719,10 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       materials.gear.dispose();
       materials.gear = new THREE.MeshPhongMaterial({ color: t.gear, specular: '#dfe6ee', shininess: 70 });
       materials.helm.map = materials.men.map; // (étape 613 : le casque, du même cuir que l'armure)
+    }
+    if ((army.kind ?? 'infantry') === 'infantry') for (const k of ['armor', 'helm']) { // (étape 616 : le guerrier — armure et casque de bronze, texturés, un peu brillants)
+      materials[k].dispose();
+      materials[k] = new THREE.MeshPhongMaterial({ color: t[k], map: loadTexture('armees/messager-bronze.jpg', { srgb: true, repeat: true, anisotropy: 4 }), specular: army.dark ? '#6a4fa0' : '#ffcf8a', shininess: 45 });
     }
     if (army.kind === 'messenger') { // (étape 615 : l'armure de bronze du cavalier, texturée et un peu brillante)
       materials.armor.dispose();
