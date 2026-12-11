@@ -52,7 +52,7 @@ export function createEffects({ scene, groundY = 0 }) {
     vertexShader: `uniform float uT; varying float vF;
       void main() {
         float n = sin(position.x * 5.0 + uT * 9.0) * sin(position.y * 4.0 - uT * 7.0) * sin(position.z * 5.0 + uT * 8.0);
-        vec3 p = position * (1.0 + 0.14 * n);
+        vec3 p = position * (1.0 - 0.07 * (n + 1.0)); // (elle bouillonne VERS L'INTÉRIEUR : jamais plus grande que son rayon)
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         vec3 nv = normalize(normalMatrix * normal);
         vF = 1.0 - abs(nv.z);                       // (le bord de la boule, vu de la caméra orthographique)
@@ -324,11 +324,12 @@ export function createEffects({ scene, groundY = 0 }) {
     /** Explosion d'une mine : plus grosse qu'une destruction, avec une fumée qui reste environ 2 s. */
     /**
      * Étape 638 : l'explosion d'une mine — une boule de feu qui grossit autour d'elle, des flammèches orange et rouges qui s'en
-     * échappent, un flash blanc très bref et un peu de fumée qui monte du point d'impact.
+     * échappent, un flash blanc très bref et un peu de fumée qui monte du point d'impact. Étape 639 : la boule, centrée au sol,
+     * couvre pile la zone d'influence de la mine (R : MINE_RANGE).
      */
-    mineBlast(x, z, scale = 2) {
+    mineBlast(x, z, R = 10) {
       if (document.hidden) return;
-      const R = 2.3 * scale;
+      const scale = R / 4.6;
       let b = balls.find((q) => q.t >= q.life);
       if (!b) { const m = new THREE.Mesh(ballGeo, ballMat.clone()); m.frustumCulled = false; m.renderOrder = 5; scene.add(m); b = { mesh: m }; balls.push(b); }
       Object.assign(b, { x, z, r: R, t: 0, life: 0.8 });
@@ -365,8 +366,8 @@ export function createEffects({ scene, groundY = 0 }) {
         if (b.t >= b.life) continue;
         b.t += dt;
         const t = Math.min(1, b.t / b.life), g = 1 - Math.pow(1 - Math.min(1, t / 0.4), 3);
-        b.mesh.position.set(b.x, groundY + 0.4 + b.r * 0.35 * g + t * 0.8, b.z);
-        b.mesh.scale.setScalar(Math.max(0.01, b.r * (0.25 + 0.75 * g)));
+        b.mesh.position.set(b.x, groundY, b.z); // (centrée au sol : un dôme dont le bord, au sol, est la zone d'influence)
+        b.mesh.scale.setScalar(Math.max(0.01, b.r * (0.15 + 0.85 * g)));
         const u = b.mesh.material.uniforms;
         u.uT.value = clockS; u.uHeat.value = 1 - t; u.uFade.value = t < 0.45 ? 1 : Math.max(0, 1 - (t - 0.45) / 0.55);
         if (b.t >= b.life) b.mesh.visible = false;

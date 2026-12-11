@@ -3070,9 +3070,12 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
       }
     }
     for (const a of armyList) { // étape 236 : une mine qui s'enterre — de la terre jaillit autour d'elle (elle creuse)
-      if (!a.buryUntil || nowMs >= a.buryUntil || !armies.isShown(a.id)) continue;
+      // (étape 639 : et qui se déterre — la même terre, une demi-seconde, plus dense)
+      const out = a.unburied && nowMs - a.unburied >= 0 && nowMs - a.unburied < 500;
+      if (!out && (!a.buryUntil || nowMs >= a.buryUntil)) continue;
+      if (!armies.isShown(a.id)) continue;
       const p = armies.positionOf(a.id, nowMs);
-      if (p) effects.emitQuake(`bury${a.id}`, p.x, p.z, 2.4, dt, 70);
+      if (p) effects.emitQuake(`bury${a.id}`, p.x, p.z, 2.4, dt, out ? 160 : 70);
     }
     for (const a of armyList) { // saboteurs en marche : une légère fumée s'échappe de l'armée
       if (kindOf(a) !== 'saboteur' || !a.path?.length) continue;
@@ -3666,7 +3669,7 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
           if (ev.kind === 'army' && ev.armyKind === 'troll') playAt(ev.dark ? SFX_GIANT_DEATH_DARK : SFX_GIANT_DEATH, ev.x, ev.z, 1); // (étape 278 : le géant obscur, le sien) // (étape 258 : le géant, son propre son)
           else if (ev.kind === 'army' && ['infantry', 'archer', 'saboteur'].includes(ev.armyKind ?? 'infantry')) playAt(SFX_ARMY_DEATH, ev.x, ev.z, 0.4); // (étape 252 : guerriers, canonniers, saboteurs, géant ; étape 255 : -8 dB)
           if ((ev.kind === 'army' && ev.armyKind === 'mine') || ev.kind === 'mine_destroyed') playAt(SFX_MINE_DOWN, ev.x, ev.z, 1); // (étape 237 : une mine détruite)
-          if (ev.kind === 'mine') { effects.mineBlast(ev.x, ev.z); playAt(SFX_MINE_BOOM, ev.x, ev.z, 1); } // plus grosse, avec de la fumée (~2 s) ; étape 236 : son explosion, localisé
+          if (ev.kind === 'mine') { effects.mineBlast(ev.x, ev.z, MINE_RANGE); playAt(SFX_MINE_BOOM, ev.x, ev.z, 1); } // plus grosse, avec de la fumée (~2 s) ; étape 236 : son explosion, localisé
           if (ev.kind === 'nuke') effects.nukeBlast(ev.x, ev.z); // champignon atomique
           if (ev.kind === 'nuke_intercepted') { // (étape 442 : un éclair frappe le bâtiment protégé — sans dégâts — et se disperse en éclats)
             const s = ev.by ? shieldSpot(ev.by) : null, bx = s?.x ?? ev.x, bz = s?.z ?? ev.z, top = s ? s.h / 0.8 : 8;
