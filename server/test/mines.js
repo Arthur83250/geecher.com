@@ -62,6 +62,16 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     const back = game.armies.find((q) => q.id === u.id);
     assert.ok(back && back.kind === 'mine' && back.hp === 40 && back.x === m.x, 'de nouveau une mine d\'exploration, au même endroit');
     mine = back;
+    // (étape 634 : une mine OBSCURE enterrée puis déterrée reste obscure — PV max et vitesse d'armée obscure)
+    const dm = { id: game.nextMineId++, owner: pa.id, x: m.x + 8, z: m.z, charge: zones.MINE_DAMAGE, dark: true };
+    game.mines.push(dm); game.hp.mines[dm.id] = 60;
+    const ud = manager.unburyMine(room, pa, { id: dm.id }, t);
+    assert.ok(ud.ok);
+    const dback = game.armies.find((q) => q.id === ud.id);
+    assert.ok(dback.dark, 'obscure en ressortant');
+    assert.equal(dback.maxHp, Math.round(zones.MINE_HP * zones.DARK_ARMY.hp));
+    assert.ok(Math.abs(dback.speed - back.speed * zones.DARK_ARMY.speed) < 1e-6, 'sa vitesse d\'armée obscure');
+    game.armies = game.armies.filter((q) => q !== dback);
   });
 
   await step('un ordre de marche interrompt le creusement ; enterrée, elle explose au passage d\'une armée ennemie, 500 dégâts', () => {
