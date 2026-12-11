@@ -232,12 +232,17 @@ export function createEffects({ scene, groundY = 0 }) {
             1.0 + Math.random() * 0.7, 0.2 + Math.random() * 0.15, SMOKE[(Math.random() * SMOKE.length) | 0], -0.15, 0.45);
         }
       }
-      impact(x1, z1, 0.5); // (la légère explosion sur la cible)
-      for (let k = 0; k < 6; k++) {
-        const a = Math.random() * Math.PI * 2, d = Math.random() * 1.2;
-        spawn(x1 + Math.cos(a) * d, groundY + 0.4, z1 + Math.sin(a) * d, Math.cos(a) * 0.4, 0.7 + Math.random() * 0.5, Math.sin(a) * 0.4,
-          0.9 + Math.random() * 0.5, 0.3 + Math.random() * 0.2, SMOKE[(Math.random() * SMOKE.length) | 0], -0.1, 0.5);
-      }
+      // (étape 643 : l'impact suit le tir de ~0,1 s — un éclat brillant aussitôt lisible, puis la légère explosion et sa fumée)
+      later(0.1, () => {
+        spawn(x1, groundY + 0.8, z1, 0, 0, 0, 0.09, 1.1, '#fff6d0', 0);
+        for (let k = 0; k < 8; k++) { const a = Math.random() * Math.PI * 2, sp = 4 + Math.random() * 5; spawn(x1, groundY + 0.7, z1, Math.cos(a) * sp, 2 + Math.random() * 4, Math.sin(a) * sp, 0.12 + Math.random() * 0.1, 0.3 + Math.random() * 0.2, FIRE[(Math.random() * 3) | 0], 0); }
+        impact(x1, z1, 0.5);
+        for (let k = 0; k < 6; k++) {
+          const a = Math.random() * Math.PI * 2, d = Math.random() * 1.2;
+          spawn(x1 + Math.cos(a) * d, groundY + 0.4, z1 + Math.sin(a) * d, Math.cos(a) * 0.4, 0.7 + Math.random() * 0.5, Math.sin(a) * 0.4,
+            0.9 + Math.random() * 0.5, 0.3 + Math.random() * 0.2, SMOKE[(Math.random() * SMOKE.length) | 0], -0.1, 0.5);
+        }
+      });
     },
 
     /** Étape 465 : l'éclat brillant à la bouche d'un canon, au moment du tir (`dx, dz` : la direction du tir). */
