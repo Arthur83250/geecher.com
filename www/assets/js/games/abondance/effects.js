@@ -44,6 +44,33 @@ export function createEffects({ scene, groundY = 0 }) {
   const timers = []; // { t, fn } : tirs et impacts programmés (tourelle mécanique)
   let clockS = 0;
   const later = (delay, fn) => { if (!document.hidden) timers.push({ t: clockS + delay, fn }); };
+  // Étape 638 : l'explosion d'une MINE — une boule de feu qui grossit (blanche au cœur, orange puis rouge au bord, sa surface
+  // bouillonne), un flash de lumière blanche très bref (UNE lumière, toujours là : en ajouter recompilerait tous les shaders)
+  const ballGeo = new THREE.IcosahedronGeometry(1, 3);
+  const ballMat = new THREE.ShaderMaterial({
+    uniforms: { uT: { value: 0 }, uFade: { value: 1 }, uHeat: { value: 1 } },
+    vertexShader: `uniform float uT; varying float vF;
+      void main() {
+        float n = sin(position.x * 5.0 + uT * 9.0) * sin(position.y * 4.0 - uT * 7.0) * sin(position.z * 5.0 + uT * 8.0);
+        vec3 p = position * (1.0 + 0.14 * n);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        vec3 nv = normalize(normalMatrix * normal);
+        vF = 1.0 - abs(nv.z);                       // (le bord de la boule, vu de la caméra orthographique)
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `uniform float uFade, uHeat; varying float vF;
+      void main() {
+        float f = clamp(vF + (1.0 - uHeat) * 0.45, 0.0, 1.0);
+        vec3 c = mix(vec3(1.0, 0.96, 0.75), vec3(1.0, 0.56, 0.12), smoothstep(0.0, 0.55, f));
+        c = mix(c, vec3(0.82, 0.12, 0.04), smoothstep(0.5, 1.0, f));
+        gl_FragColor = vec4(c, uFade * (1.0 - 0.5 * vF * vF));
+      }`,
+    transparent: true, depthWrite: false,
+  });
+  const balls = []; // { mesh, x, z, r, t, life }
+  const flash = new THREE.PointLight('#ffffff', 0, 34, 1.6);
+  scene.add(flash);
+  let flashT = 1, flashMax = 0;
   /** Impact d'un obus : petite explosion (éclats de feu et de terre). */
   function impact(x, z, scale = 0.7) {
     for (let k = 0; k < 46; k++) {
@@ -295,13 +322,29 @@ export function createEffects({ scene, groundY = 0 }) {
     },
 
     /** Explosion d'une mine : plus grosse qu'une destruction, avec une fumée qui reste environ 2 s. */
+    /**
+     * Étape 638 : l'explosion d'une mine — une boule de feu qui grossit autour d'elle, des flammèches orange et rouges qui s'en
+     * échappent, un flash blanc très bref et un peu de fumée qui monte du point d'impact.
+     */
     mineBlast(x, z, scale = 2) {
-      this.explode(x, z, scale);
-      for (let k = 0; k < 70; k++) {
-        const a = Math.random() * Math.PI * 2, d = Math.random() * 4;
-        spawn(x + Math.cos(a) * d, groundY + 0.3 + Math.random() * 1.5, z + Math.sin(a) * d, Math.cos(a) * (0.5 + Math.random()), 0.8 + Math.random() * 1.6, Math.sin(a) * (0.5 + Math.random()),
-          1.6 + Math.random() * 0.8, 0.45 + Math.random() * 0.35, ['#5a5a5a', '#7a7a7a', '#3e3e3e', '#9a9a9a'][(Math.random() * 4) | 0], -0.1, 0.55);
+      if (document.hidden) return;
+      const R = 2.3 * scale;
+      let b = balls.find((q) => q.t >= q.life);
+      if (!b) { const m = new THREE.Mesh(ballGeo, ballMat.clone()); m.frustumCulled = false; m.renderOrder = 5; scene.add(m); b = { mesh: m }; balls.push(b); }
+      Object.assign(b, { x, z, r: R, t: 0, life: 0.8 });
+      b.mesh.visible = true;
+      flash.position.set(x, groundY + 2.5, z); flashT = 0; flashMax = 90;
+      for (let k = 0; k < 56; k++) { // les flammèches : de la surface de la boule, vers l'extérieur
+        const a = Math.random() * Math.PI * 2, el = Math.random() * 1.2, ca = Math.cos(el), sp = (5 + Math.random() * 9) * scale * 0.5;
+        const dx = Math.cos(a) * ca, dy = Math.sin(el), dz = Math.sin(a) * ca;
+        spawn(x + dx * R * 0.3, groundY + 0.8 + dy * R * 0.3, z + dz * R * 0.3, dx * sp, dy * sp + 2, dz * sp,
+          0.5 + Math.random() * 0.6, 0.16 + Math.random() * 0.26, ['#ff9a1f', '#ff5a1a', '#e2301a', '#ffb43a', '#c81e12'][(Math.random() * 5) | 0], 5);
       }
+      later(0.25, () => { for (let k = 0; k < 24; k++) { // la fumée, du point d'impact : elle monte doucement et s'étale
+        const a = Math.random() * Math.PI * 2, d = Math.random() * 1.2;
+        spawn(x + Math.cos(a) * d, groundY + 0.4 + Math.random() * 0.8, z + Math.sin(a) * d, Math.cos(a) * 0.5, 1.2 + Math.random() * 1.4, Math.sin(a) * 0.5,
+          1.8 + Math.random() * 1.0, 0.35 + Math.random() * 0.3, ['#4a4a4a', '#5e5e5e', '#3a3a3a', '#6e6e6e'][(Math.random() * 4) | 0], -0.15, 0.6);
+      } });
     },
 
     /** Explosion d'un bâtiment (ou d'une armée) détruit en (x, z). */
@@ -318,6 +361,17 @@ export function createEffects({ scene, groundY = 0 }) {
 
     update(dt) {
       clockS += dt;
+      for (const b of balls) { // (étape 638 : les boules de feu des mines)
+        if (b.t >= b.life) continue;
+        b.t += dt;
+        const t = Math.min(1, b.t / b.life), g = 1 - Math.pow(1 - Math.min(1, t / 0.4), 3);
+        b.mesh.position.set(b.x, groundY + 0.4 + b.r * 0.35 * g + t * 0.8, b.z);
+        b.mesh.scale.setScalar(Math.max(0.01, b.r * (0.25 + 0.75 * g)));
+        const u = b.mesh.material.uniforms;
+        u.uT.value = clockS; u.uHeat.value = 1 - t; u.uFade.value = t < 0.45 ? 1 : Math.max(0, 1 - (t - 0.45) / 0.55);
+        if (b.t >= b.life) b.mesh.visible = false;
+      }
+      if (flashT < 1) { flashT += dt / 0.14; flash.intensity = flashMax * Math.max(0, 1 - flashT) ** 2; } else flash.intensity = 0; // (le flash : ~0,14 s)
       for (let i = timers.length - 1; i >= 0; i--) if (timers[i].t <= clockS) { const { fn } = timers[i]; timers.splice(i, 1); fn(); }
       let w = 0;
       for (let i = 0; i < parts.length; i++) {
@@ -347,6 +401,8 @@ export function createEffects({ scene, groundY = 0 }) {
     },
 
     dispose() {
+      for (const b of balls) { scene.remove(b.mesh); b.mesh.material.dispose(); }
+      ballGeo.dispose(); ballMat.dispose(); scene.remove(flash);
       scene.remove(mesh);
       geometry.dispose();
       material.dispose();
