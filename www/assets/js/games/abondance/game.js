@@ -3659,8 +3659,7 @@ const TURRET_SALVO_N = TURRET_SALVO; // obus par salve de la tourelle mécanique
           if (ev.kind === 'boulder') { // (étape 196 : le rocher vole en éclats ; la ressource dessous est libérée)
             effects.rockBurst(ev.x, ev.z, 1.2); // (étape 201 : une petite explosion)
             playAt(SFX_ROCK, ev.x, ev.z, 0.95); // (étape 231 ; étape 235 : localisé)
-            floatTexts.text(ev.x, ev.z, 4, [{ text: 'Rocher détruit', color: '#e8e4da' }, { text: `${RESOURCE_INFO[ev.type]?.name ?? 'Ressource'} libéré${ev.type === 'forest' ? 'e' : ''}`, color: '#8ff08a' }]);
-            continue;
+            continue; // (étape 624 : plus de texte « Rocher détruit » / « … libéré »)
           }
           if (ev.kind === 'center' || ev.kind === 'tower' || ev.kind === 'exploit') destroySound(ev.x, ev.z); // (étape 223 : un des deux sons, au hasard ; étape 235 : localisé)
           if (ev.kind === 'army' && ['turret', 'ancient', 'troll', 'infantry', 'archer', 'saboteur'].includes(ev.armyKind ?? 'infantry')) { // étape 256 : la tourelle se disloque, le géant tombe à terre ; étape 257 : les soldats tombent
