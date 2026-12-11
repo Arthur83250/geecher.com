@@ -8,6 +8,7 @@ import { glowMaterial, restoreGlow } from './player-glow.js';
 import { meshHitDistance } from './pick-mesh.js';
 import { WARRIOR, GUNNER, SABOTEUR, WORKER, TURRET, TURRET_BALL_R, TURRET_HEAD_Y, TURRET_MUZZLES } from './army-models.js';
 import { setHighlighted } from './highlight.js';
+import { loadTexture } from './shader-kit.js'; // (étape 611 : les textures de l'ouvrier)
 import { ZONE_RADIUS, armyPosAt, ARMY_FORMATION, armySlots } from './zones.js';
 import { makeBlob, blobParts } from './building-blobs.js';
 let ghostBlobMat = null; // (étape 484 : l'ombre au sol, plus légère, d'une unité invisible)
@@ -74,14 +75,15 @@ const _m4 = new THREE.Matrix4(), _m4b = new THREE.Matrix4(), _q = new THREE.Quat
 const easeOutBack = (t) => 1 + 2.70158 * Math.pow(t - 1, 3) + 1.70158 * Math.pow(t - 1, 2);
 
 function merge(parts) {
-  const pos = [], nor = [], walk = [];
-  const withWalk = parts.some((g) => g.attributes.aWalk);
+  const pos = [], nor = [], walk = [], uv = [];
+  const withWalk = parts.some((g) => g.attributes.aWalk), withUv = parts.some((g) => g.attributes.uv); // (étape 611 : les UV — l'ouvrier texturé)
   for (const g of parts) {
     const flat = g.index ? g.toNonIndexed() : g;
     flat.computeVertexNormals(); // faces plates : aspect facetté
     for (const v of flat.attributes.position.array) pos.push(v);
     for (const v of flat.attributes.normal.array) nor.push(v);
     if (withWalk) { const w = flat.attributes.aWalk?.array; const n = flat.attributes.position.count * 4; for (let i = 0; i < n; i++) walk.push(w ? w[i] : 0); }
+    if (withUv) { const t = flat.attributes.uv?.array; const n = flat.attributes.position.count * 2; for (let i = 0; i < n; i++) uv.push(t ? t[i] : 0); }
     if (flat !== g) flat.dispose();
     g.dispose();
   }
@@ -89,6 +91,7 @@ function merge(parts) {
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   if (withWalk) out.setAttribute('aWalk', new THREE.Float32BufferAttribute(walk, 4)); // (étape 255 : la marche des soldats)
+  if (withUv) out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   return out;
 }
 
@@ -123,6 +126,8 @@ function addWalk(material) {
 }
 
 let shared = null; // « type:palier » -> { men, flag, pole, gear }
+/** Les parties qui marchent (aWalk) : la peau et la couleur du joueur ; étape 611 : tout l'ouvrier (armure, pioche, yeux aussi). */
+const walkParts = (kind) => (kind === 'workers' ? ['skin', 'flag', 'men', 'gear', 'pole'] : ['skin', 'flag']);
 
 // (Étape 268 : les ouvriers d'avant, faits à la main, sont remplacés par ouvrier.glb — WORKER, army-models.js)
 // Étape 133 : l'asset grandit avec l'armée, un palier tous les 20 soldats (infanterie, tireurs, saboteurs). Bonshommes
@@ -190,10 +195,12 @@ function sharedGeometries(kind = 'infantry', tier = TIER_RINGS.length - 1) {
         const into = { men, flag: wear, pole: bows, gear, skin };
         const model = workers ? WORKER : infantry ? WARRIOR : archer ? GUNNER : SABOTEUR, sc = TIER_SCALE[tierNow];
         const phase = (slot++ * 2.39996) % (Math.PI * 2) * 0.35; // (étape 255 : chacun son pas, à peu près au même rythme)
-        for (const key of ['skin', 'flag']) {
+        for (const key of walkParts(kind)) { // (étape 611 : l'ouvrier — ses cinq parties)
           const arr = model[key], side = model.walk[key], n = arr.length / 3, w = new Float32Array(n * 4);
           for (let i = 0; i < n; i++) { w[i * 4] = model.hip * sc; w[i * 4 + 1] = z; w[i * 4 + 2] = side[i] || 2; w[i * 4 + 3] = phase; }
-          into[key].push(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(arr.slice(), 3)).setAttribute('aWalk', new THREE.BufferAttribute(w, 4)).scale(sc, sc, sc).translate(x, 0, z)); // (ils regardent déjà vers +z)
+          const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(arr.slice(), 3)).setAttribute('aWalk', new THREE.BufferAttribute(w, 4));
+          if (model.uv?.[key]) g.setAttribute('uv', new THREE.BufferAttribute(model.uv[key], 2)); // (étape 611 : en mètres, pas mis à l'échelle — la texture suit le modèle)
+          into[key].push(g.scale(sc, sc, sc).translate(x, 0, z)); // (ils regardent déjà vers +z)
         }
       }
     }
@@ -201,7 +208,7 @@ function sharedGeometries(kind = 'infantry', tier = TIER_RINGS.length - 1) {
   if (kind !== 'turret') { // (la tourelle mécanique : 4 obusiers autour de la bannière, à part)
     ring();
   }
-  if (workers) return (shared[key] = { flag: merge(wear), skin: merge(skin) }); // (étape 268 : pas de bannière)
+  if (workers) return (shared[key] = { flag: merge(wear), skin: merge(skin), men: merge(men), gear: merge(gear), pole: merge(bows) }); // (étape 268 : pas de bannière ; étape 611 : peau, couleur du joueur, armure, pioche, yeux)
   // Bannière (forme de l'étendard de référence) : une longue pièce de tissu suspendue à une barre horizontale, terminée
   // en pointe vers le bas, face à la caméra (plan XY). Mât vertical au centre de l'armée.
   const W = 3.0, H = 3.9, TIP = 1.4, TOP = ARMY_HEIGHT - 0.55;
@@ -461,6 +468,7 @@ function tones(hex, kind = 'infantry', dark = false) {
   if (kind === 'mine') return { men: new THREE.Color('#b0843f'), flag: base.clone(), pole: new THREE.Color('#d9a64a'), gear: new THREE.Color('#7a5a2c') }; // (étape 246 : corps à la couleur du joueur, yeux de bronze clair)
   if (kind === 'turret') return { men: new THREE.Color('#b0843f'), flag: base.clone() }; // (étape 245 : bronze, et la couleur du joueur)
   if (kind === 'ancient') return { men: new THREE.Color('#b8743c'), flag: base.clone() }; // (étape 462 : le bronze des bâtiments, la couleur du joueur)
+  if (kind === 'workers') return { men: new THREE.Color('#ffffff'), flag: base.clone(), pole: new THREE.Color('#141414'), gear: new THREE.Color('#8f979f'), skin: new THREE.Color('#ffffff') }; // (étape 611 : peau et armure texturées, pioche d'acier, yeux noirs)
   if (kind === 'messenger') return { men: new THREE.Color('#2e2219'), flag: base.clone(), pole: new THREE.Color('#4a3422'), gear: new THREE.Color('#7a4a26'), skin: new THREE.Color('#dcaa82') }; // (étape 285 : cheval marron, cavalier couleur des soldats, bannière du joueur)
   return { men: new THREE.Color('#b0843f'), flag: base.clone(), pole: new THREE.Color('#4a3422'), gear: new THREE.Color('#b9c1cb'), skin: new THREE.Color('#dcaa82') }; // (étape 243-244 : skin = le corps des soldats, faces « default.color » — beige couleur de peau)
 }
@@ -538,7 +546,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
         delay, dur: 0.42 + Math.random() * 0.3, wdelay: Math.max(0, delay - 0.15 - Math.random() * 0.15), wdur: 0.35 + Math.random() * 0.2 });
     }
     if (troop && troop !== it.node) troop.visible = false; // (les soldats « vivants » laissent la place)
-    for (const k of ['skin', 'flag']) { const u = it.materials[k]?.userData.walk; if (u) u.uWalk.value = 0; } // (plus de marche)
+    for (const k of walkParts(it.kind)) { const u = it.materials[k]?.userData.walk; if (u) u.uWalk.value = 0; } // (plus de marche)
     group.add(root);
     const c = Math.random() * Math.PI * 2;
     return { root, men, bannerAxis: new THREE.Vector3(Math.cos(c), 0, Math.sin(c)), banner: [it.meshes.bannerFlag, it.meshes.bannerPole].filter(Boolean) };
@@ -678,7 +686,13 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
     // armes, sacs) prend la couleur de l'armée : bronze (classique) ou violet sombre (obscure)
     if (tiered(army.kind ?? 'infantry')) { t.banner = t.flag.clone(); t.flag = new THREE.Color(army.dark ? '#5e4592' : '#a8783a'); }
     const materials = Object.fromEntries(Object.entries(t).map(([k, c]) => [k, new THREE.MeshLambertMaterial({ color: c })]));
-    if (walkers(army.kind ?? 'infantry')) for (const k of ['skin', 'flag']) if (materials[k]) addWalk(materials[k]); // (étape 255 : ils marchent — étape 268 : les ouvriers aussi)
+    if (army.kind === 'workers') { // (étape 611 : l'ouvrier texturé — la peau, l'armure légère ; la pioche en métal gris, brillante)
+      materials.skin.map = loadTexture('armees/ouvrier-peau.jpg', { srgb: true, repeat: true });
+      materials.men.map = loadTexture('armees/ouvrier-armure.jpg', { srgb: true, repeat: true, anisotropy: 4 });
+      materials.gear.dispose();
+      materials.gear = new THREE.MeshPhongMaterial({ color: t.gear, specular: '#dfe6ee', shininess: 70 });
+    }
+    if (walkers(army.kind ?? 'infantry')) for (const k of walkParts(army.kind)) if (materials[k]) addWalk(materials[k]); // (étape 255 : ils marchent — étape 268 : les ouvriers aussi)
     if (army.kind === 'troll') { materials.pole.emissive.set(army.dark ? '#7a3cf0' : '#4fbf1a'); materials.pole.emissiveIntensity = 0.9; } // (lueurs vertes ; obscur : violettes)
     if (army.dark) for (const k of ['men', 'gear']) if (materials[k]) { materials[k].emissive.set('#2a0f55'); materials[k].emissiveIntensity = 0.6; } // (étape 272 : une lueur violette sourde)
     if (army.kind === 'mine') { materials.pole.emissive.set('#6a4a12'); materials.pole.emissiveIntensity = 0.6; } // (les yeux de bronze, un peu luisants)
@@ -1032,7 +1046,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
           const moving = !!it.data.path?.length && !armyPosAt(it.data, nowMs).arrived;
           it.walk += ((moving ? 1 : 0) - it.walk) * Math.min(1, dt * 6);
           if (it.walk > 0.01) it.gait += dt * Math.min(14, (2 * Math.PI * (it.data.speed ?? 1.7)) / 1.7);
-          for (const k of ['skin', 'flag']) { const u = it.materials[k]?.userData.walk; if (u) { u.uGait.value = it.gait; u.uWalk.value = it.walk; } }
+          for (const k of walkParts(it.kind)) { const u = it.materials[k]?.userData.walk; if (u) { u.uGait.value = it.gait; u.uWalk.value = it.walk; } }
         }
         if (it.legs && it.kind === 'mine') { // étape 234 : l'araignée court — ses huit pattes s'agitent vite, en alternance
           const moving = !!it.data.path?.length && !armyPosAt(it.data, nowMs).arrived;
