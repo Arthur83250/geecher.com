@@ -606,7 +606,7 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
   const sabotageRing = createZoneRing({ scene, groundY: GROUND_Y, solid: true }); // zone de sabotage des saboteurs (trait continu)
   // Sélection (clic gauche sur un de MES éléments ; clic ailleurs : désélection). On n'interagit qu'avec l'élément sélectionné.
   let selectedArmy = null;  // id de mon armée sélectionnée
-  let selectedOther = null; // { kind: 'center' } | { kind: 'exploit', index } | { kind: 'tower', id } : un de mes bâtiments ; { kind: 'node', index } : une ressource libre (étape 160)
+  let selectedOther = null; // (étape 640 : { kind: 'mine', id, ids } — plusieurs de mes mines enterrées) { kind: 'center' } | { kind: 'exploit', index } | { kind: 'tower', id } : un de mes bâtiments ; { kind: 'node', index } : une ressource libre (étape 160)
   let groupArmies = [];     // plusieurs de mes armées sélectionnées ensemble (2 ou plus) : seulement déplacement et attaque
   const select = (sel) => {
     selectedArmy = sel?.kind === 'army' ? sel.id : null;
@@ -634,6 +634,12 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
     groupArmies = list;
     armyTutorial(list[0]);
     sayArmies(list);
+  };
+  /** Étape 640 : sélectionne plusieurs de mes mines enterrées (une seule : comme un clic) — « Déterrer » les déterre toutes. */
+  const selectMines = (ids) => {
+    const list = [...new Set(ids)];
+    if (!list.length) return;
+    select({ kind: 'mine', id: list[0], ...(list.length > 1 && { ids: list }) });
   };
   /** Mes armées sélectionnées (une seule, ou le groupe). */
   const selectedArmyIds = () => (selectedArmy !== null ? [selectedArmy] : groupArmies).filter((id) => !isConvoy(armyList.find((q) => q.id === id))); // (étape 575 : un convoi sélectionné ne reçoit pas d'ordre)
@@ -2043,7 +2049,8 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
   }
   const isSelected = (m) => !!m && (m.kind === 'army' ? selectedArmy === m.id || groupArmies.includes(m.id)
     : m.kind === 'center' ? selectedOther?.kind === 'center'
-      : m.kind === 'tower' || m.kind === 'mine' ? selectedOther?.kind === m.kind && selectedOther.id === m.id
+      : m.kind === 'mine' ? selectedOther?.kind === 'mine' && (selectedOther.id === m.id || !!selectedOther.ids?.includes(m.id)) // (étape 640 : un groupe de mines)
+      : m.kind === 'tower' ? selectedOther?.kind === m.kind && selectedOther.id === m.id
         : selectedOther?.kind === 'exploit' && selectedOther.index === m.index);
 
   // Clic droit : uniquement des actions de l'élément SÉLECTIONNÉ (le survol ne montre que le nom et la vie)
@@ -2164,6 +2171,8 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
       return;
     }
     if (!army.length && !inside.length) return; // (étape 505 : un cadre vide ne désélectionne plus rien)
+    const minesIn = inside.filter((b) => b.sel.kind === 'mine').map((b) => b.sel.id); // (étape 640 : plusieurs mines enterrées — toutes)
+    if (minesIn.length > 1 && minesIn.length > army.length) { selectMines(minesIn); return; }
     if (army.length >= inside.length) { selectArmies(army); return; } // à égalité : les armées
     inside.sort((p, q) => Math.hypot(p.p[0] - d.x, p.p[1] - d.y) - Math.hypot(q.p[0] - d.x, q.p[1] - d.y));
     select(inside[0].sel); // un seul bâtiment : le plus proche du point de départ du cadre
@@ -2303,6 +2312,16 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
   const onDblClick = (e) => {
     if (!canAct() || repairMode || towerMode || mineMode || nukeMode || shieldMode || stormMode || invisMode || blazeMode || pillageMode) return;
     const m = mineAt(labels.targetAt(e.clientX, e.clientY));
+    if (m?.kind === 'mine') { // (étape 640 : double-clic sur une de mes mines enterrées — toutes celles à l'écran, obscures à part)
+      const m0 = mineList.find((q) => q.id === m.id);
+      if (!m0) return;
+      const ids = mineList.filter((q) => q.owner === myId && !!q.dark === !!m0.dark).filter((q) => {
+        _dbl.set(q.x, GROUND_Y + 0.5, q.z).project(camera);
+        return Math.abs(_dbl.x) <= 1 && Math.abs(_dbl.y) <= 1 && _dbl.z <= 1;
+      }).map((q) => q.id);
+      selectMines([m0.id, ...ids]);
+      return;
+    }
     if (m?.kind !== 'army') return;
     const a0 = armyList.find((q) => q.id === m.id);
     if (!a0) return;
@@ -2400,7 +2419,11 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
       if (!sel) selectedOther = null; // tour détruite
     }
     if (selectedOther?.kind === 'mine') {
-      sel = mines.positionOf(selectedOther.id);
+      if (selectedOther.ids) { // (étape 640 : un groupe — celles qui ont explosé ou ont été déterrées en sortent)
+        const left = selectedOther.ids.filter((id) => mines.positionOf(id));
+        if (left.length !== selectedOther.ids.length) selectedOther = left.length ? { kind: 'mine', id: left[0], ...(left.length > 1 && { ids: left }) } : null;
+      }
+      sel = selectedOther && mines.positionOf(selectedOther.id);
       if (!sel) selectedOther = null; // mine explosée
     }
     // Élément sélectionné : couleurs vives, légèrement transparent, et son étiquette reste affichée
@@ -2413,6 +2436,10 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
     armies.setSelected(new Set([...group.map((q) => q.id), ...(selectedArmy !== null ? [selectedArmy] : [])]), myColor);
     const discs = group.filter((q) => !invisible(q.id)).map((q) => ({ x: q.p.x, z: q.p.z, r: armySelR(q.id) })); // (étape 213 : à la taille de l'armée ; étape 308 : juste autour)
     if (sel && !(selectedArmy !== null && invisible(selectedArmy))) discs.push({ x: sel.x, z: sel.z, r: selectedArmy !== null ? armySelR(selectedArmy) : selRadius(selectedOther, myId) }); // (étape 308 : juste autour de l'asset)
+    for (const id of selectedOther?.kind === 'mine' ? selectedOther.ids ?? [] : []) { // (étape 640 : chaque mine du groupe a son disque)
+      const p = id !== selectedOther.id && mines.positionOf(id);
+      if (p) discs.push({ x: p.x, z: p.z, r: selRadius({ kind: 'mine' }, myId) });
+    }
     selDisc.show(discs, myColor);
     if (inspected && !inspectedAlive()) inspected = null; // (détruit, ou plus à un adversaire)
     { // Étape 571 : un élément qui repasse sous le brouillard de guerre n'est plus inspecté ni sélectionné (ni PV, ni miniature)
@@ -2765,7 +2792,10 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
       void m;
       return { title: '', items: [ // (étape 438 : seulement « Déterrer » — couleur du séisme ; étape 517 : une capacité active)
         { key: 'h-active', heading: true, label: 'Capacités actives' },
-        { key: 'unbury', button: true, tone: 'quake', label: 'Déterrer', hint: 'Elle réapparaît (visible) et peut de nouveau se déplacer.', onSelect: () => { onUnburyMine?.(id); select(null); } }, // (étape 234)
+        (() => { // (étape 234 ; étape 640 : toutes les mines sélectionnées)
+          const ids = selectedOther?.kind === 'mine' && selectedOther.ids ? selectedOther.ids : [id];
+          return { key: 'unbury', button: true, tone: 'quake', label: ids.length > 1 ? `Déterrer ×${ids.length}` : 'Déterrer', hint: ids.length > 1 ? 'Elles réapparaissent (visibles) et peuvent de nouveau se déplacer.' : 'Elle réapparaît (visible) et peut de nouveau se déplacer.', onSelect: () => { for (const mid of ids) onUnburyMine?.(mid); select(null); } };
+        })(),
       ] };
     };
     panelBuild = main; // (étape 386 : dans le panneau « Unité / bâtiment », plus au clic droit)
