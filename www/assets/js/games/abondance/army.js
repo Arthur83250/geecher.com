@@ -180,7 +180,7 @@ const walkers = (kind) => tiered(kind) || kind === 'workers';
  */
 export function armyFootprint(kind = 'infantry', men = 0) {
   if (kind === 'troll') return 5.25; // (étape 249 : géant ×1,25)
-  if (kind === 'mine') return 1.1; // (étape 245 : deux fois plus petite)
+  if (kind === 'mine') return 2.2; // (étape 245 : deux fois plus petite ; étape 633 : deux fois plus grande)
   if (kind === 'messenger') return 1.6; // (étape 285 : le cavalier)
   if (kind === 'turret') return 2.6; // (étape 249)
   if (kind === 'ancient') return 3.6; // (étape 462 : la tourelle ancienne)
@@ -277,9 +277,11 @@ function sharedGeometries(kind = 'infantry', tier = TIER_RINGS.length - 1) {
  * six pattes de bronze lisse (« men » : bronzeMaterial), les yeux à la couleur du joueur (« flag ») ; les pattes courent en deux
  * trépieds qui alternent.
  */
+const MINE_SCALE = 2; // (étape 633 : deux fois plus grande)
 function mineGeometries() { // (étape 632 : d'après mine.glb — le corps de bronze lisse, les yeux à la couleur du joueur, six pattes)
-  const legs = MINE_MODEL.legs.map((l) => ({ hip: l.hip, yaw: l.yaw, phase: l.phase, men: geoOf(l.pos) }));
-  return { men: geoOf(MINE_MODEL.body), flag: geoOf(MINE_MODEL.eyes), legs };
+  const k = MINE_SCALE, sc = (g) => g.scale(k, k, k);
+  const legs = MINE_MODEL.legs.map((l) => ({ hip: l.hip.map((v) => v * k), yaw: l.yaw, phase: l.phase, men: sc(geoOf(l.pos)) }));
+  return { men: sc(geoOf(MINE_MODEL.body)), flag: sc(geoOf(MINE_MODEL.eyes)), legs };
 }
 
 /**
@@ -1049,8 +1051,8 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
         } else if (it.kind === 'mine') {
           // Étape 257 : la mine d'exploration est toute petite — une boîte un peu plus large qu'elle suffit (avant : il fallait
           // toucher l'araignée elle-même, presque impossible à cibler), prioritaire sur ce qui l'entoure
-          _box.min.set(x - 1.3, groundY, z - 1.3);
-          _box.max.set(x + 1.3, groundY + 1.7, z + 1.3);
+          _box.min.set(x - 2.4, groundY, z - 2.4); // (étape 633 : à la taille de la mine, deux fois plus grande)
+          _box.max.set(x + 2.4, groundY + 2.4, z + 2.4);
           if (raycaster.ray.intersectBox(_box, _hit)) distance = raycaster.ray.origin.distanceTo(_hit) - 0.5;
         } else {
           // Le géant, la tourelle, les ouvriers : le rayon doit toucher l'asset lui-même (pas le nuage du géant)
@@ -1159,7 +1161,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
           it.walk += ((moving ? 1 : 0) - it.walk) * Math.min(1, dt * 8);
           if (moving) it.gait += dt * 16;
           it.legs.forEach((leg) => { const ph = it.gait + leg.userData.phase; leg.rotation.y = leg.userData.yaw + Math.sin(ph) * 0.32 * it.walk; leg.rotation.z = Math.max(0, Math.cos(ph)) * 0.38 * it.walk; }); // (en avant / en arrière ; levée pendant l'aller)
-          for (const m of Object.values(it.meshes)) m.position.y = Math.abs(Math.sin(it.gait * 2)) * 0.06 * it.walk;
+          for (const m of Object.values(it.meshes)) m.position.y = Math.abs(Math.sin(it.gait * 2)) * 0.06 * MINE_SCALE * it.walk;
         } else if (it.legs && it.kind === 'messenger') { // étape 285 : le cheval galope — ses jambes battent, son corps monte et descend
           const moving = !!it.data.path?.length && !armyPosAt(it.data, nowMs).arrived;
           it.walk += ((moving ? 1 : 0) - it.walk) * Math.min(1, dt * 6);
