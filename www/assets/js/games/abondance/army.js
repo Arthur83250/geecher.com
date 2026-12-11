@@ -582,6 +582,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
     for (const m of Object.values(it.materials)) { m.transparent = true; if (it.turret) m.side = THREE.DoubleSide; if (it.turret) m.vertexColors = false; /* (étape 462 : les éclats n'ont pas l'ombre cuite — étape 628 : la tourelle mobile non plus) */ m.needsUpdate = true; } // (éclats : on voit aussi l'intérieur)
     const d = { it, t: 0, opts, impact: false };
     if (it.turret) d.debris = shatter(it);
+    else if (it.kind === 'mine') d.debris = shatterMine(it); // (étape 641 : la mine — son corps et ses pattes s'éparpillent)
     if (tiered(it.kind)) d.corpses = fallSoldiers(it);
     dying.push(d);
   }
@@ -648,6 +649,35 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       }
     }
     group.remove(it.node); // (l'asset entier disparaît : place aux morceaux)
+    group.add(root);
+    return { root, parts };
+  }
+  /**
+   * Étape 641 : la mine d'exploration détruite se disloque comme la tourelle, mais en ses pièces : le corps (avec ses yeux) saute,
+   * chaque patte part de son côté en tournoyant ; tout retombe, rebondit, puis s'efface (mêmes temps que la tourelle).
+   */
+  function shatterMine(it) {
+    const root = new THREE.Group(), parts = [];
+    const center = it.node.position.clone();
+    const groups = [it.node.children.filter((o) => o.isMesh && o !== it.blob), ...(it.legs ?? []).map((g) => g.children.filter((o) => o.isMesh))];
+    groups.forEach((meshes, gi) => {
+      if (!meshes.length) return;
+      const g0 = meshes[0].geometry; if (!g0.boundingSphere) g0.computeBoundingSphere();
+      const c = g0.boundingSphere.center, holder = new THREE.Group();
+      meshes[0].updateWorldMatrix(true, false);
+      _m4.copy(meshes[0].matrixWorld).multiply(_m4b.makeTranslation(c.x, c.y, c.z));
+      _m4.decompose(holder.position, holder.quaternion, holder.scale);
+      for (const m of meshes) { const piece = new THREE.Mesh(m.geometry, m.material); piece.position.set(-c.x, -c.y, -c.z); holder.add(piece); }
+      const out = new THREE.Vector3(holder.position.x - center.x, 0, holder.position.z - center.z);
+      if (out.lengthSq() < 1e-4) out.set(Math.random() - 0.5, 0, Math.random() - 0.5);
+      const body = gi === 0;
+      out.normalize().multiplyScalar(body ? 0.6 + Math.random() : 2.5 + Math.random() * 3);
+      const v = new THREE.Vector3(out.x, (body ? 5 : 3.5) + Math.random() * 3, out.z);
+      const w = new THREE.Vector3((Math.random() - 0.5) * (body ? 5 : 12), (Math.random() - 0.5) * 8, (Math.random() - 0.5) * (body ? 5 : 12));
+      root.add(holder);
+      parts.push({ piece: holder, v, w, r: g0.boundingSphere.radius * holder.scale.x * (body ? 0.8 : 0.25), rest: false });
+    });
+    group.remove(it.node);
     group.add(root);
     return { root, parts };
   }
@@ -933,7 +963,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
         it.badge?.remove();
         items.delete(id);
         if (it.doomed) startDeath(it); // (étape 256 : détruite — sa mort animée)
-        else if (it.kind === 'turret' || it.kind === 'ancient' || it.kind === 'troll' || tiered(it.kind)) ghosts.set(id, { it, until: performance.now() + 2500 }); // (l'événement « détruite » peut arriver juste après)
+        else if (it.kind === 'turret' || it.kind === 'ancient' || it.kind === 'troll' || it.kind === 'mine' || tiered(it.kind)) ghosts.set(id, { it, until: performance.now() + 2500 }); // (l'événement « détruite » peut arriver juste après)
         else disposeItem(it);
       }
     },
@@ -942,6 +972,16 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
      * Étape 256 : une tourelle ou un géant détruit en (x, z) (événement du serveur) : sa mort animée (dislocation, chute).
      * opts.onImpact(x, z) : le géant touche le sol (secousse, poussière).
      */
+    /** Étape 641 : une mine ENTERRÉE détruite en (x, z) — son corps (sans pattes) se disloque, comme la mine qui marche. */
+    burstMine(x, z, hex, dark = false) {
+      const g = mineBodyGeometries();
+      const materials = { men: bronzeMaterial(dark), flag: glowMaterial(new THREE.MeshLambertMaterial({ color: hex })) };
+      const node = new THREE.Group();
+      node.position.set(x, groundY, z);
+      node.rotation.y = BUILDING_YAW;
+      node.add(new THREE.Mesh(g.body, materials.men), new THREE.Mesh(g.eyes, materials.flag));
+      startDeath({ node, materials, kind: 'mine', legs: [], doomed: {} });
+    },
     die(kind, x, z, opts = {}) {
       let best = null, bd = 8;
       for (const it of items.values()) {

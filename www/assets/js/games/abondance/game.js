@@ -608,6 +608,7 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
   let selectedArmy = null;  // id de mon armée sélectionnée
   let selectedOther = null; // (étape 640 : { kind: 'mine', id, ids } — plusieurs de mes mines enterrées) { kind: 'center' } | { kind: 'exploit', index } | { kind: 'tower', id } : un de mes bâtiments ; { kind: 'node', index } : une ressource libre (étape 160)
   let groupArmies = [];     // plusieurs de mes armées sélectionnées ensemble (2 ou plus) : seulement déplacement et attaque
+  let unburyCarry = [];     // (étape 641 : les armées déjà sorties de terre d'un groupe de mines sélectionné, en attendant les autres)
   const select = (sel) => {
     selectedArmy = sel?.kind === 'army' ? sel.id : null;
     selectedOther = sel && sel.kind !== 'army' ? sel : null;
@@ -2794,7 +2795,7 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
         { key: 'h-active', heading: true, label: 'Capacités actives' },
         (() => { // (étape 234 ; étape 640 : toutes les mines sélectionnées)
           const ids = selectedOther?.kind === 'mine' && selectedOther.ids ? selectedOther.ids : [id];
-          return { key: 'unbury', button: true, tone: 'quake', label: ids.length > 1 ? `Déterrer ×${ids.length}` : 'Déterrer', hint: ids.length > 1 ? 'Elles réapparaissent (visibles) et peuvent de nouveau se déplacer.' : 'Elle réapparaît (visible) et peut de nouveau se déplacer.', onSelect: () => { for (const mid of ids) onUnburyMine?.(mid); select(null); } };
+          return { key: 'unbury', button: true, tone: 'quake', label: ids.length > 1 ? `Déterrer ×${ids.length}` : 'Déterrer', hint: ids.length > 1 ? 'Elles réapparaissent (visibles) et peuvent de nouveau se déplacer.' : 'Elle réapparaît (visible) et peut de nouveau se déplacer.', onSelect: () => { for (const mid of ids) onUnburyMine?.(mid); } }; // (étape 641 : la sélection reste — elle passe aux mines déterrées)
         })(),
       ] };
     };
@@ -3483,11 +3484,30 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
           effects.volley(armies.gunnerShot(a.id, q[0], q[1]) ?? [[p.x, p.y ?? 1.5, p.z]], q[0], q[1]);
         }
       }
-      if (selectedArmy !== null && !armyList.some((a) => a.id === selectedArmy)) selectedArmy = null;
+      // Étape 641 : une mine qui s'enterre ou se déterre change d'entité (armée <-> mine enterrée) — la sélection la suit
+      const buriedAs = (id) => mineList.find((m) => m.owner === myId && m.fromArmy === id)?.id;
+      const setMines = (ids) => { selectedOther = { kind: 'mine', id: ids[0], ...(ids.length > 1 && { ids }) }; };
+      if (selectedArmy !== null && !armyList.some((a) => a.id === selectedArmy)) {
+        const mid = buriedAs(selectedArmy);
+        selectedArmy = null;
+        if (mid !== undefined) setMines([mid]);
+      }
       if (groupArmies.length && groupArmies.some((id) => !armyList.some((a) => a.id === id))) { // armées détruites : retirées du groupe
         const left = groupArmies.filter((id) => armyList.some((a) => a.id === id));
-        if (left.length > 1) groupArmies = left; else selectArmies(left);
+        const buried = groupArmies.filter((id) => !left.includes(id)).map(buriedAs).filter((id) => id !== undefined);
+        if (!left.length && buried.length) { groupArmies = []; setMines(buried); } // (toutes enterrées : les mines enterrées restent sélectionnées)
+        else if (left.length > 1) groupArmies = left; else selectArmies(left);
       }
+      if (selectedOther?.kind === 'mine') { // (et l'inverse : les mines sélectionnées déterrées — leurs armées)
+        const ids = selectedOther.ids ?? [selectedOther.id];
+        const gone = ids.filter((id) => !mineList.some((m) => m.id === id));
+        if (gone.length) {
+          unburyCarry.push(...armyList.filter((a) => a.owner === myId && gone.includes(a.fromMine)).map((a) => a.id));
+          const left = ids.filter((id) => !gone.includes(id));
+          if (left.length) setMines(left);
+          else if (unburyCarry.length) { const back = unburyCarry; unburyCarry = []; selectedOther = null; if (back.length > 1) groupArmies = back; else selectedArmy = back[0]; }
+        }
+      } else unburyCarry = [];
       const changed = JSON.stringify(next) !== JSON.stringify(exploited);
       exploited = next;
       if (me) myId = me;
@@ -3686,13 +3706,14 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
             continue; // (étape 624 : plus de texte « Rocher détruit » / « … libéré »)
           }
           if (ev.kind === 'center' || ev.kind === 'tower' || ev.kind === 'exploit') destroySound(ev.x, ev.z); // (étape 223 : un des deux sons, au hasard ; étape 235 : localisé)
-          if (ev.kind === 'army' && ['turret', 'ancient', 'troll', 'infantry', 'archer', 'saboteur'].includes(ev.armyKind ?? 'infantry')) { // étape 256 : la tourelle se disloque, le géant tombe à terre ; étape 257 : les soldats tombent
+          if (ev.kind === 'army' && ['turret', 'ancient', 'troll', 'infantry', 'archer', 'saboteur', 'mine'].includes(ev.armyKind ?? 'infantry')) { // (étape 641 : la mine se disloque aussi) // étape 256 : la tourelle se disloque, le géant tombe à terre ; étape 257 : les soldats tombent
             armies.die(ev.armyKind ?? 'infantry', ev.x, ev.z, { onImpact: (ix, iz) => { // (le géant s'écrase : secousse et poussière)
               const cam = controls.goal ?? null, far = cam ? Math.hypot(cam.x - ix, cam.z - iz) : 0;
               if (far < 140) shake = Math.max(shake, 0.32 * (1 - far / 140) + 0.06);
               effects.rockBurst(ix, iz, 1.6);
             } });
           }
+          if (ev.kind === 'mine_destroyed' && (isAlly(ev.owner) || fow.visibleAt(ev.x, ev.z))) armies.burstMine(ev.x, ev.z, ownerColor(ev.owner), !!ev.dark); // (étape 641 : la mine enterrée se disloque)
           if (ev.kind !== 'mine' && ev.kind !== 'nuke_intercepted' && !(ev.kind === 'army' && ev.armyKind === 'troll')) effects.explode(ev.x, ev.z, ev.kind === 'center' ? 1.8 : ev.kind === 'army' ? 0.8 : ev.kind === 'tower' ? 1.3 : ev.kind === 'mine_destroyed' ? 0.4 : 1);
           if (ev.kind === 'army' && ev.armyKind === 'turret') playAt(SFX_TURRET_DOWN, ev.x, ev.z, 1);
           if (ev.kind === 'army' && ev.armyKind === 'ancient') playAt(SFX_ANCIENT_DOWN, ev.x, ev.z, 1); // (étape 466 : sa propre destruction) // (étape 237 : une tourelle détruite)

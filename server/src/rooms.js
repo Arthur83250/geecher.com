@@ -1889,7 +1889,7 @@ class RoomManager {
 
   /** Étape 236 : fin du creusement — la mine d'exploration devient une mine enterrée (armée aussitôt), avec ses PV. */
   #finishBury(game, a, now) {
-    const mine = { id: game.nextMineId++, owner: a.owner, x: a.x, z: a.z, charge: zones.MINE_DAMAGE, ...(a.dark && { dark: true }) }; // (étape 276 : une mine obscure reste comptée à part)
+    const mine = { id: game.nextMineId++, owner: a.owner, x: a.x, z: a.z, charge: zones.MINE_DAMAGE, ...(a.dark && { dark: true }), fromArmy: a.id }; // (étape 641 : fromArmy — la sélection la suit) // (étape 276 : une mine obscure reste comptée à part)
     game.mines.push(mine);
     (game.hp.mines ??= {})[mine.id] = Math.min(zones.MINE_HP * (a.dark ? zones.DARK_ARMY.hp : 1), a.hp);
     game.armies = game.armies.filter((q) => q !== a);
@@ -1914,7 +1914,7 @@ class RoomManager {
     // (étape 634 : une mine OBSCURE le reste en ressortant — PV max, vitesse et couleur d'armée obscure)
     const dk = m.dark ? zones.DARK_ARMY : null;
     const army = { id: game.nextArmyId++, owner: player.id, x: m.x, z: m.z, kind: 'mine', men: 1, hp, maxHp: Math.round(zones.MINE_HP * (dk?.hp ?? 1)), path: null, at: now,
-      speed: zones.armySpeedOf('mine', eco.armySpeedMult ?? 1) * (dk?.speed ?? 1), ...(m.dark && { dark: true }), unburied: now }; // (étape 636 : sortie de terre — dessinée sans animation d'apparition ; étape 639 : quand — la terre jaillit 0,5 s)
+      speed: zones.armySpeedOf('mine', eco.armySpeedMult ?? 1) * (dk?.speed ?? 1), ...(m.dark && { dark: true }), unburied: now, fromMine: m.id }; // (étape 641 : fromMine — la sélection la suit) // (étape 636 : sortie de terre — dessinée sans animation d'apparition ; étape 639 : quand — la terre jaillit 0,5 s)
     game.armies.push(army);
     RoomManager.#moveShield(game, `mine:${m.id}`, `army:${army.id}`); // (étape 455 : son bouclier réapparaît, dans le même état)
     this.#announceEconomy(room, now);
@@ -2954,7 +2954,7 @@ class RoomManager {
           game.mines = game.mines.filter((q) => q.id !== id);
           delete game.hp.mines[id];
           for (const a of game.armies) if (a.target?.kind === 'mine' && a.target.id === id) a.target = null;
-          if (m) events.push({ kind: 'mine_destroyed', x: m.x, z: m.z, owner: m.owner });
+          if (m) events.push({ kind: 'mine_destroyed', x: m.x, z: m.z, owner: m.owner, ...(m.dark && { dark: true }) }); // (étape 641 : obscure — ses éclats violets)
         }
       } else if (kind === 'tower') {
         const id = Number(ref);
