@@ -59,7 +59,7 @@ export function rockAO(parts, groundY = GROUND_Y) {
 
 /**
  * Étape 201 : les rochers se détruisent. Chaque rocher garde ses blocs (géométries), et le maillage fusionné est refait sans les
- * rochers détruits (setGone) ; pick() : le rocher sous un rayon (boîte grossière autour de lui).
+ * rochers détruits (setGone) ; pick() : le rocher sous un rayon (étape 621 : ses blocs eux-mêmes — une boîte ajustée, puis leurs triangles).
  */
 export function createRocks(list = ROCKS) {
   const perRock = list.map((k) => {
@@ -107,7 +107,23 @@ export function createRocks(list = ROCKS) {
   // Étape 437 : une ombre diffuse au sol sous chaque rocher (comme sous les bâtiments) — cachée quand il est détruit
   const blobs = list.map((k) => { const b = makeBlob(k.r * 1.3); b.position.set(k.x, GROUND_Y, k.z); group.add(b); return b; });
   const syncBlobs = () => blobs.forEach((b, i) => { b.visible = !gone.has(i); });
-  const _box = new THREE.Box3(), _hit = new THREE.Vector3();
+  const _hit = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
+  // Étape 621 : pour viser un rocher, sa boîte ajustée à ses blocs (un premier tri rapide), puis les triangles de ses blocs
+  const bounds = perRock.map((r) => { const box = new THREE.Box3(); for (const g of r.parts) { g.computeBoundingBox(); box.union(g.boundingBox); } return box; });
+  const hitRock = (ray, index) => {
+    if (!ray.intersectsBox(bounds[index])) return null;
+    let best = null;
+    for (const g of perRock[index].parts) {
+      const p = g.attributes.position;
+      for (let v = 0; v + 2 < p.count; v += 3) {
+        _a.fromBufferAttribute(p, v); _b.fromBufferAttribute(p, v + 1); _c.fromBufferAttribute(p, v + 2);
+        if (!ray.intersectTriangle(_a, _b, _c, false, _hit)) continue;
+        const d = ray.origin.distanceTo(_hit);
+        if (best === null || d < best) best = d;
+      }
+    }
+    return best;
+  };
   return {
     group,
     get mesh() { return mesh; },
@@ -143,10 +159,8 @@ export function createRocks(list = ROCKS) {
       let best = null;
       list.forEach((k, index) => {
         if (gone.has(index)) return;
-        _box.min.set(k.x - k.r, GROUND_Y, k.z - k.r);
-        _box.max.set(k.x + k.r, perRock[index].top, k.z + k.r);
-        if (!raycaster.ray.intersectBox(_box, _hit)) return;
-        const distance = raycaster.ray.origin.distanceTo(_hit);
+        const distance = hitRock(raycaster.ray, index); // (étape 621 : strictement le rocher)
+        if (distance === null) return;
         if (!best || distance < best.distance) best = { index, x: k.x, z: k.z, r: k.r, distance };
       });
       return best;
