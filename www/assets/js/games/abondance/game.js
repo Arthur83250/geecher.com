@@ -1524,7 +1524,7 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
     for (const a of armyList) {
       if (a.owner !== myId || !a.buryUntil || nowMs >= a.buryUntil) continue;
       const p = armies.positionOf(a.id, nowMs);
-      if (p) timer(`bury:${a.id}`, p.x, 3.2, p.z, a.buryUntil - nowMs, Math.max(1, a.buryUntil - (a.buryFrom ?? a.buryUntil - 5000)), false, colorFor(spawnOf[myId]), '🕳️');
+      if (p) timer(`bury:${a.id}`, p.x, 3.2, p.z, a.buryUntil - nowMs, Math.max(1, a.buryUntil - (a.buryFrom ?? a.buryUntil - 5000)), false, colorFor(spawnOf[myId])); // (étape 644 : sans icône)
     }
     // Constructions (étape 106) : chantiers (exploitations, tours), amélioration du centre et armées (au-dessus du centre)
     for (const bd of buildList) {
