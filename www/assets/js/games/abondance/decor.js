@@ -12,7 +12,7 @@ import { guerrionArrays } from './guerrion-model.js';
 import { ruinsArrays } from './ruins-model.js';
 import { PATTERN_HEAD } from './command-center.js';
 import { loadTexture, patchShader } from './shader-kit.js'; // (étape 598 : textures et shaders, outils communs)
-import { makeBlob } from './building-blobs.js'; // (étape 437 : ombres diffuses)
+import { makeBlob, blobParts } from './building-blobs.js'; // (étape 437 : ombres diffuses)
 
 /**
  * Étape 307 : l'ARC DE TRIOMPHE — l'asset importé (arch-model.js) : les bas-reliefs (texture et carte de normales) et la pierre
@@ -165,6 +165,15 @@ const MUSH_KINDS = [
   { scale: 1.05, stem: C('#4f9e44'), cap: C('#8a4fd0'), alt: C('#d0509a'), dot: C('#efe4ff') }, // violets (et roses)
   { scale: 1.25, stem: C('#56a84a'), cap: C('#2f8fd6'), alt: C('#36b6a8'), dot: C('#ffffff') }, // grands : bleus (et turquoise)
 ];
+// Étape 614 : sous chaque champignon, une légère ombre diffuse (le disque des bâtiments) — son pied (x, z) et le rayon de son chapeau
+const MUSH_FOOT = (() => {
+  const { pos, part, mush } = MUSHROOMS, acc = Array.from({ length: 5 }, () => ({ x: 0, z: 0, n: 0, r: 0 }));
+  for (let t = 0; t < part.length; t++) if (part[t] === 0) for (let v = 0; v < 3; v++) { const a = acc[mush[t]], o = (t * 3 + v) * 3; a.x += pos[o]; a.z += pos[o + 2]; a.n++; }
+  for (const a of acc) { a.x /= a.n; a.z /= a.n; }
+  for (let t = 0; t < part.length; t++) if (part[t] === 1) for (let v = 0; v < 3; v++) { const a = acc[mush[t]], o = (t * 3 + v) * 3; a.r = Math.max(a.r, Math.hypot(pos[o] - a.x, pos[o + 2] - a.z)); }
+  return acc;
+})();
+const MUSH_SHADOW_K = 1.15; // (le rayon de l'ombre : un peu plus large que le chapeau)
 function mushroomParts(x, z, seed) {
   const rng = mulberry32(seed * 131 + 7), kind = MUSH_KINDS[seed % 4];
   const alt = new Set(); while (alt.size < 2) alt.add(Math.floor(rng() * 5)); // (les 2 champignons de la seconde couleur)
@@ -182,7 +191,9 @@ function mushroomParts(x, z, seed) {
   g.setAttribute('position', new THREE.BufferAttribute(pos.slice(), 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.scale(s, s, s).rotateY(yaw).translate(x, GROUND_Y, z);
-  return [g];
+  const cy = Math.cos(yaw), sy = Math.sin(yaw); // (comme rotateY)
+  const shadows = MUSH_FOOT.map((f) => [x + (f.x * cy + f.z * sy) * s, z + (-f.x * sy + f.z * cy) * s, f.r * s * MUSH_SHADOW_K]);
+  return { parts: [g], shadows };
 }
 
 /**
@@ -319,11 +330,19 @@ export function createDecor() {
   };
   // Étape 344 : les touffes (étape 612 : bouquets de champignons) se traversent ; un bâtiment posé dessus les fait disparaître (clearFlowers)
   const FLOWER_R = 2.3; // m : le rayon d'un bouquet (le plus grand : 1,7 m × 1,3)
-  const flowerList = (FLOWERS ?? []).map(([x, z, seed]) => ({ x, z, parts: mushroomParts(x, z, seed) }));
+  const flowerList = (FLOWERS ?? []).map(([x, z, seed]) => ({ x, z, ...mushroomParts(x, z, seed) }));
+  const blob = blobParts(), shadowMesh = new THREE.InstancedMesh(blob.geometry, blob.material, Math.max(1, flowerList.length * 5)); // (étape 614 : leurs ombres, en un seul maillage)
+  Object.assign(shadowMesh, { name: 'mushroom-shadows', renderOrder: 1, castShadow: false, frustumCulled: false });
+  shadowMesh.userData.noPick = true; shadowMesh.userData.blob = true;
+  group.add(shadowMesh);
+  const _sm = new THREE.Matrix4();
   let flowerMesh = null, flowersHidden = new Set();
   const buildFlowers = () => {
     if (flowerMesh) { group.remove(flowerMesh); flowerMesh.geometry.dispose(); flowerMesh = null; }
     const parts = flowerList.flatMap((f, i) => (flowersHidden.has(i) ? [] : f.parts));
+    let n = 0; // (étape 614 : les ombres des bouquets visibles)
+    flowerList.forEach((f, i) => { if (!flowersHidden.has(i)) for (const [sx, sz, r] of f.shadows) shadowMesh.setMatrixAt(n++, _sm.makeScale(r, 1, r).setPosition(sx, GROUND_Y, sz)); });
+    shadowMesh.count = n; shadowMesh.instanceMatrix.needsUpdate = true;
     if (!parts.length) return;
     flowerMesh = new THREE.Mesh(mergeColored(parts), mat);
     flowerMesh.name = 'flowers';
@@ -423,6 +442,6 @@ export function createDecor() {
       flowersHidden = next;
       buildFlowers();
     },
-    dispose() { flameGeo.dispose(); flameDisc.dispose(); flameMat.dispose(); flameGlow.dispose(); for (const geo of meshes) geo.dispose(); flowerMesh?.geometry.dispose(); for (const f of flowerList) for (const g of f.parts) g.dispose(); mat.dispose(); },
+    dispose() { flameGeo.dispose(); flameDisc.dispose(); flameMat.dispose(); flameGlow.dispose(); for (const geo of meshes) geo.dispose(); flowerMesh?.geometry.dispose(); shadowMesh.dispose(); for (const f of flowerList) for (const g of f.parts) g.dispose(); mat.dispose(); },
   };
 }
