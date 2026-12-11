@@ -25,6 +25,11 @@ export function createInfoPanel({ parent }) {
   badge.className = 'dn-info-badge';
   badge.hidden = true;
   view.append(badge);
+  // Étape 628 : les niveaux en attente d'une tourelle — une pastille en haut à gauche de la miniature (comme les armées : « N en cours »)
+  const queue = document.createElement('b');
+  queue.className = 'dn-info-queue';
+  queue.hidden = true;
+  view.append(queue);
   // Étape 589 : un élément ENNEMI — le portrait de son Dieu-roi par-dessus la miniature, en haut à gauche (1/5 de l'image)
   const foe = document.createElement('span');
   foe.className = 'dn-info-foe';
@@ -141,6 +146,8 @@ export function createInfoPanel({ parent }) {
       stars.hidden = !info.stars;
       setText(stars, info.stars ?? '');
       lvBar.hidden = !info.level?.up; // (étape 519 : seulement mes tourelles — le bouton « +1 niveau »)
+      setText(queue, info.level?.queued ?? '');
+      queue.hidden = !info.level?.queued;
       if (info.level?.up) {
         const up = info.level.up;
         {

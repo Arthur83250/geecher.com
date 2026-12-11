@@ -40,9 +40,11 @@ export function createPanelInfo({ world, labels, relics, resources, armies, cloc
     const inZone = !!p && inMyZone(p.x, p.z);
     const pr = priceInfo(TURRET_LEVEL_COST);
     const progress = order && order.per > 0 ? Math.max(0, Math.min(1, (clock() - order.from) / order.per)) : null;
-    // (étape 538 : le bouton — le niveau actuel et, s'il y en a, les niveaux en attente : « Niveau 3 - (15 en attente) »)
-    const lvLabel = `Niveau ${level}${queued ? ` - (${queued} en attente)` : ''}`;
-    if (next >= TURRET_MAX_LEVEL) out.up = { label: queued ? lvLabel : 'Niveau max', disabled: true, title: `Niveau ${TURRET_MAX_LEVEL} au plus`, progress };
+    // (étape 628 : le bouton garde toujours son texte « Niveau N » — seul N change ; les niveaux en attente sont dans une pastille
+    // en haut à gauche de la miniature, comme les armées : « N en cours »)
+    const lvLabel = `Niveau ${level}`;
+    out.queued = queued ? `${queued} en cours` : '';
+    if (next >= TURRET_MAX_LEVEL) out.up = { label: lvLabel, disabled: true, title: `Niveau ${TURRET_MAX_LEVEL} au plus`, progress };
     else out.up = { label: lvLabel, disabled: pr.missing.length > 0 || !inZone, progress,
       title: !inZone ? 'La tourelle doit être dans ta zone d\'influence (centre, tour ou caserne)' : pr.missing.length ? pr.reason : `+1 niveau : ${pr.text} (+${turretDamage(next + 1) - turretDamage(next)} dégâts par salve)`,
       onClick: () => onTurretLevel?.(a.id) };

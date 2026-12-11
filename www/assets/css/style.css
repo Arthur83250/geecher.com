@@ -7095,6 +7095,26 @@ button.confirm-danger:hover:not(:disabled) {
    une fine barre qui se remplit (plus de niveau affiché : il est déjà en jeu) */
 .dn-info-level { flex-direction: column; align-items: stretch; gap: .25rem; padding: .35rem; }
 .dn-info-level-up { width: 100%; padding: .3rem .5rem; text-align: center; }
+/* Étape 628 : le bouton « Niveau N » à la largeur de son texte (centré, la barre de progression garde sa place dessous) ; les niveaux
+   en attente dans une pastille en haut à gauche de la miniature — la même que celle des armées (« N en cours ») */
+.dn-info-level { align-items: center; }
+.dn-info-level-up { width: auto; padding: .3rem .8rem; }
+.dn-info-level-track { align-self: stretch; }
+.dn-info-view .dn-info-queue {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+  padding: .05rem .35rem;
+  border-radius: 999px;
+  font-size: .72rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  background: rgba(0, 0, 0, .62);
+  color: #fff;
+  pointer-events: none;
+}
+.dn-info-view .dn-info-queue[hidden] { display: none; }
 .dn-info-level-track { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .2); overflow: hidden; }
 .dn-info-level-track[hidden] { display: block; visibility: hidden; } /* (étape 520 : sa place est toujours gardée — le bouton ne bouge pas) */
 .dn-info-level-track .dn-info-level-fill { position: static; display: block; height: 100%; background: #7fe08c; border-radius: 2px; }
