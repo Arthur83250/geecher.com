@@ -1091,6 +1091,38 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
     }
     return null;
   }
+  /**
+   * Étape 651 : la taille du BOUCLIER de Valérion — mesurée sur l'asset réel de la cible (biomes/abondance/model-bounds.js) : un
+   * dôme plus large et plus haut que lui, qui l'enveloppe entièrement. Mesuré quand l'asset change (niveau, nombre de soldats,
+   * type…), et au plus toutes les 3 s. { r, h } ou null (asset pas encore là : la taille estimée de shieldSpotOf sert).
+   */
+  const domeCache = new Map(); // clé -> { sig, dome }
+  function shieldDomeOf(key) {
+    const i = key.indexOf(':'), kind = key.slice(0, i), ref = key.slice(i + 1);
+    let sig, measure;
+    if (kind === 'army') {
+      const a = armyList.find((q) => q.id === Number(ref));
+      if (!a) return null;
+      sig = `${a.kind}|${a.men}|${a.dark ? 1 : 0}|${a.level ?? ''}|${a.buryUntil ?? ''}`;
+      measure = () => armies.domeOf(a.id);
+    } else if (kind === 'center') {
+      sig = `${ecoAll[ref]?.ccLevel ?? 1}|${antinukes[`center:${ref}`] > 0 ? 1 : 0}`;
+      measure = () => placement.centerDomeOf(ref);
+    } else if (kind === 'tower') {
+      const t = towerList.find((q) => q.id === Number(ref));
+      if (!t) return null;
+      sig = `${t.type ?? ''}|${t.level ?? ''}|${barracksLevel(ecoAll[t.owner])}|${antinukes[`tower:${ref}`] > 0 ? 1 : 0}|${t.reinforced ? 1 : 0}`;
+      measure = () => towers.domeOf(t.id);
+    } else if (kind === 'exploit') {
+      sig = `${exploited[Number(ref)] ?? ''}`;
+      measure = () => resources.domeOf(Number(ref));
+    } else return null;
+    const c = domeCache.get(key), now = performance.now();
+    if (c && c.sig === sig && now - c.at < 3000) return c.dome; // (re-mesuré toutes les 3 s : l'asset a pu se reconstruire après coup)
+    const dome = measure() ?? (c?.sig === sig ? c.dome : null);
+    if (dome) domeCache.set(key, { sig, dome, at: now });
+    return dome;
+  }
   const seenBy = (s) => s && (s.owner === myId || isAlly(s.owner) || fow.visibleAt(s.x, s.z));
   const hpSeen = new Map(), hpDropAt = new Map(); // (étape 450 : clé -> derniers PV vus / heure de la dernière perte de PV)
   function noteHp(key, hp) { const p = hpSeen.get(key); if (p !== undefined && hp < p - 0.01) hpDropAt.set(key, clock()); hpSeen.set(key, hp); }
@@ -1105,7 +1137,7 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
     const darkNow = isDark(), list = [];
     if (!darkNow) for (const [key, s] of Object.entries(shieldState)) {
       const spot = shieldSpotOf(key);
-      if (seenBy(spot)) list.push({ key, ...spot, color: colorFor(spawnOf[s.owner]) });
+      if (seenBy(spot)) list.push({ key, ...spot, ...(shieldDomeOf(key) ?? {}), color: colorFor(spawnOf[s.owner]) }); // (étape 651 : à la taille réelle de l'asset)
     }
     livionShields.update(shieldState, list, darkNow, tSec, dt);
     // La régénération : des « + » verts au-dessus des bâtiments de Valérion qui ne sont pas à leurs PV max, pendant l'Abondance
@@ -1789,7 +1821,7 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
           progress: order ? clamp01((nowMs - order.from) / Math.max(1, order.until - order.from)) : undefined,
           detailHtml: costHtml(unit),
           hint: `Ajoute 1 ${ONE[kind] ?? 'soldat'} : une armée de ce type le récupère près de cette caserne (${ARMY_MAX_MEN} soldats au plus).`, // (étape 409 : court)
-          disabled: pr.missing.length > 0, reason: pr.reason, onSelect: () => onTrain?.(id, kind, 1),
+          disabled: pr.missing.length > 0, reason: pr.reason, onSelect: () => onTrain?.(id, kind, 1), repeat: true, // (étape 651 : rester appuyé — de plus en plus vite)
         });
       }
       const levels = [...new Set(Object.values(ARMY_TYPES).filter(buildable).map((q) => q.minLevel ?? 1))].sort((p, q) => p - q);

@@ -22,6 +22,7 @@ import { FOW, FOW_PARS, fowGlsl } from './fog-of-war.js';
 import { loadTexture, patchShader, bakedAoPick, samplers } from './shader-kit.js'; // (étape 598 : textures et shaders, outils communs)
 import { glowMaterial } from './player-glow.js';
 import { CENTER_L1, CENTER_L1_HEIGHT, CENTER_L2, CENTER_L2_HEIGHT, CENTER_L3, CENTER_L3_HEIGHT, CENTER_L3_GEARS, CENTER_L4, CENTER_L4_HEIGHT, CENTER_L4_GEARS, CENTER_L5, CENTER_L5_HEIGHT, CENTER_L5_GEARS } from './center-models.js';
+import { domeOfNode } from './model-bounds.js'; // (étape 651 : la taille réelle de l'asset, pour le bouclier de Valérion)
 
 const BEVEL = 0.07;
 const POP_S = 0.7;
@@ -624,6 +625,8 @@ export function createCommandCenters({ scene, groundY = 0 }) {
 
   return {
     has: (id) => items.has(id),
+    /** Étape 651 : le dôme qui enveloppe ce centre (son asset au niveau actuel) : { r, h } ou null. */
+    domeOf: (id) => domeOfNode(items.get(id)?.node),
 
     /** Retire le centre de commandement d'un joueur (détruit). */
     remove(id) {

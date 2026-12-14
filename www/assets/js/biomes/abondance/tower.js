@@ -15,6 +15,7 @@ import { meshHitDistance } from './pick-mesh.js';
 import { makeRadar, disposeRadar } from './cannon.js';
 import { TOWER_RADIUS, barracksFootprint, BUILDING_YAW } from './zones.js';
 import { makeBlob } from './building-blobs.js';
+import { domeOfNode } from './model-bounds.js'; // (étape 651 : la taille réelle de l'asset, pour le bouclier de Valérion)
 import { glowMaterial } from './player-glow.js';
 import { BARRACKS0, BARRACKS1, BARRACKS1_WHEELS, BARRACKS1_CHIMNEYS, BARRACKS2, BARRACKS2_CHIMNEYS, BARRACKS2_HEIGHT, BARRACKS3, BARRACKS3_GEAR, BARRACKS3_HEIGHT, BARRACKS4, BARRACKS4_GEAR, BARRACKS4_HEIGHT, BARRACKS4_LEG, BARRACKS4_CHIMNEYS } from './barracks-model.js';
 import { PATTERN_HEAD, STEEL_SPEC, STEEL_SHINE, STEEL_DIFFUSE, STEEL_ENV } from './command-center.js';
@@ -492,6 +493,8 @@ export function createTowers({ scene, groundY = 0 }) {
       if (it.radar) it.radar.rotation.y = t * 0.9;
     },
     positionOf(id) { const it = items.get(id); return it ? { x: it.x, z: it.z } : null; },
+    /** Étape 651 : le dôme qui enveloppe cette tour ou cette caserne (pattes, plinthe, radar compris) : { r, h } ou null. */
+    domeOf(id) { return domeOfNode(items.get(id)?.node); },
     /** Étape 162 : une caserne qui marche — sa position à cette image, et l'animation de ses pattes (`walking`, vers `dir` rad). */
     setPosition(id, x, z) { const it = items.get(id); if (!it) return; it.x = x; it.z = z; it.node.position.set(x, groundY, z); },
     setWalking(id, walking, dt) {

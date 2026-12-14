@@ -50,7 +50,6 @@ const els = {
   gameView: byId('game-view'),
   gameStage: byId('game-stage'),
   gameEnd: byId('game-end'),
-  gameLeave: byId('game-leave'),
   gameExit: byId('game-exit'),
   gameExitMenu: byId('game-exit-menu'),
   gameExitCancel: byId('game-exit-cancel'),
@@ -166,7 +165,6 @@ function render() {
   }
   els.waiting.hidden = isHost;
   els.endGame.hidden = !isHost;
-  els.gameEnd.hidden = !isHost;
 
   const me =state.players.find((p) => p.id === state.me);
   if (me && document.activeElement !== els.renameInput) els.renameInput.value = me.name;
@@ -996,12 +994,12 @@ const confirmEnd = async () => {
   if (state.over || await confirmDialog({ title: 'Terminer la partie ?', text: 'Es-tu sûr de vouloir terminer la partie ? Elle s\'arrête pour tout le monde et chacun revient au salon.', ok: 'Terminer la partie' })) net.send('end_game');
 };
 els.endGame.addEventListener('click', confirmEnd);
-// Étape 530 : la porte de sortie — un menu au centre avec « Terminer la partie » (l'hôte) et « Quitter le salon » ;
-// Échap, « Annuler » ou un clic à côté le referment ; un choix le referme puis demande la confirmation habituelle
+// Étape 530 : la porte de sortie — un menu au centre avec UN seul choix, « Terminer la partie » ;
+// Échap, « Annuler » ou un clic à côté le referment ; le choix le referme puis demande la confirmation
 const setExitMenu = (open) => {
   els.gameExitMenu.hidden = !open;
   els.gameExit.setAttribute('aria-expanded', String(open));
-  if (open) (els.gameEnd.hidden ? els.gameLeave : els.gameEnd).focus();
+  if (open) els.gameEnd.focus();
 };
 els.gameExit.addEventListener('click', (e) => { e.stopPropagation(); setExitMenu(els.gameExitMenu.hidden); });
 els.gameExitCancel.addEventListener('click', () => setExitMenu(false));
@@ -1009,15 +1007,13 @@ els.gameExitMenu.addEventListener('click', (e) => { if (e.target === els.gameExi
 for (const ev of ['pointerdown', 'pointerup', 'contextmenu', 'wheel']) els.gameExitMenu.addEventListener(ev, (e) => e.stopPropagation());
 els.gameExitMenu.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { setExitMenu(false); els.gameExit.focus(); } });
 els.gameEnd.addEventListener('click', () => setExitMenu(false));
-els.gameLeave.addEventListener('click', () => setExitMenu(false));
-els.gameEnd.addEventListener('click', confirmEnd);
 
 function leaveRoom() {
   net.send('leave');
   store.clearToken();
   leaveGame();
   net.close();
-  location.assign(SOLO ? BASE : '/'); // (étape 650 : en solo, retour à la page du jeu)
+  location.assign(BASE); // (étape 650 : retour à la page du jeu)
 }
 
 const LEAVE_ROOM = SOLO
@@ -1026,11 +1022,11 @@ const LEAVE_ROOM = SOLO
 els.leave.addEventListener('click', async () => {
   if (await confirmDialog(LEAVE_ROOM)) leaveRoom();
 });
-els.gameLeave.addEventListener('click', async () => {
-  const inGame = view3d && !state.over;
-  if (await confirmDialog(inGame
-    ? { title: 'Quitter la partie ?', text: SOLO ? 'Es-tu sûr de vouloir quitter la partie ?' : 'Es-tu sûr de vouloir quitter la partie ? Tu quitteras aussi le salon.', ok: 'Quitter la partie' }
-    : LEAVE_ROOM)) leaveRoom();
+// « Terminer la partie » : l'hôte (et le joueur solo) l'arrête pour tout le monde — retour au salon ; un autre joueur, lui,
+// la termine pour lui seul : il abandonne (ses biens sont détruits) et revient à la page du jeu
+els.gameEnd.addEventListener('click', async () => {
+  if (state.hostId === state.me) { confirmEnd(); return; }
+  if (state.over || await confirmDialog({ title: 'Terminer la partie ?', text: 'Es-tu sûr de vouloir terminer la partie ? Tu abandonnes : tes bâtiments et tes armées disparaissent, et la partie continue sans toi.', ok: 'Terminer la partie' })) leaveRoom();
 });
 
 /**

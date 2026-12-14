@@ -21,6 +21,7 @@ import { EXPLOIT_ARMOR } from './armor-models.js';
 import { CRYSTAL_NODE, CRYSTAL_NODE_HEIGHT, CRYSTAL_DRILL, CRYSTAL_DRILL_HEIGHT, CRYSTAL_DRILL_GEAR, CRYSTAL_DRILL_GLOW, CRYSTAL_DRILL_CRYSTAL, CRYSTAL_DRILL_CHIMNEYS } from './crystal-model.js'; // (étape 379 : les cristaux luminescents importés) // (étape 366 : le blindage des exploitations, d'après blindage-exploitation.glb)
 import { OIL, OIL_PUDDLE, OIL_PUDDLE_R, OIL_HEIGHT } from './oil-model.js'; // (étape 349 : la node pétrole, d'après petrole.glb)
 import { PLAYER_GLOW } from './player-glow.js';
+import { samplePoints, fitDome } from './model-bounds.js'; // (étape 651 : la taille réelle de l'asset, pour le bouclier de Valérion)
 import { SAWMILL, SAWMILL_PIVOT } from './sawmill-model.js'; // (étape 305 : la scierie, d'après exploitation-foret.glb)
 import { PATTERN_HEAD, STEEL_SPEC, STEEL_SHINE, STEEL_DIFFUSE, STEEL_ENV } from './command-center.js';
 import { BUILDING_YAW } from './zones.js';
@@ -1369,6 +1370,22 @@ export function createResources({ scene, groundY = 0 }) {
 
     /** Étape 572 : fn(x, z) -> vu (hors du brouillard de guerre) ; sinon ni flammes, ni particules, ni animation. */
     setSeen(fn) { seenFn = fn; seenAt = -Infinity; seenSig = null; },
+    /**
+     * Étape 651 : le dôme qui enveloppe la ressource (ou l'exploitation) d'indice `index` — son asset réel (corps, touches de
+     * couleur, parties lumineuses), au moins jusqu'à sa hauteur déclarée : { r, h } ou null.
+     */
+    domeOf(index) {
+      for (const p of pickable) {
+        const i = p.items.findIndex((it) => it.index === index);
+        if (i < 0) continue;
+        const it = p.items[i], g = geometryOf(p.key), pts = [];
+        const m = placeMatrix(p.key, 0, 0, index).clone().setPosition(0, 0, 0);
+        for (const geo of [g.geometry, g.accent, g.lit]) if (geo) samplePoints(geo, m, pts);
+        pts.push(0, it.height ?? 0, 0);
+        return fitDome(pts);
+      }
+      return null;
+    },
     /** Ressource sous un rayon (THREE.Raycaster) : { type, index, x, z, distance } ou null. */
     pick(raycaster) {
       // Ressource libre : une boîte qui recouvre son emprise. Étape 214 : exploitation — il faut toucher l'asset lui-même

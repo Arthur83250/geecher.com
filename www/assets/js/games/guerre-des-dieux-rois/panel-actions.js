@@ -10,6 +10,36 @@
 import { unitImageOf } from './unit-images.js';
 const TILE_MAX_PX = 120; // (étape 607 : la taille maximale d'une miniature — carrée)
 
+// Rester appuyé : l'action se répète, de plus en plus vite (ex. « +1 soldat », les boutons − / + d'une quantité).
+// Un 1er coup tout de suite, une pause, puis des répétitions qui accélèrent jusqu'à HOLD_MIN_MS (sous la limite de messages
+// du serveur : 30 par seconde).
+const HOLD_FIRST_MS = 400, HOLD_START_MS = 200, HOLD_MIN_MS = 70, HOLD_ACCEL = 0.82;
+/**
+ * `fire(e)` agit une fois et renvoie false pour arrêter (bouton grisé, limite atteinte) ; `active()` : la répétition est-elle
+ * voulue pour ce bouton (sinon, rien ne change : son `click` habituel s'en charge). Le clavier (Entrée, Espace) agit une fois.
+ */
+function holdRepeat(el, fire, active = () => true) {
+  let timer = null, delay = HOLD_START_MS, held = false, first = null;
+  const stop = () => { clearTimeout(timer); timer = null; held = false; };
+  const tick = () => { if (!fire(first)) { stop(); return; } delay = Math.max(HOLD_MIN_MS, delay * HOLD_ACCEL); timer = setTimeout(tick, delay); };
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !active() || el.disabled) return;
+    e.preventDefault();
+    stop();
+    held = true;
+    first = { shiftKey: e.shiftKey };
+    try { el.setPointerCapture(e.pointerId); } catch { /* rien */ }
+    if (!fire(first)) { stop(); return; }
+    delay = HOLD_START_MS;
+    timer = setTimeout(tick, HOLD_FIRST_MS);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, stop);
+  window.addEventListener('blur', stop);
+  // (le clic qui suit l'appui est ignoré : l'appui a déjà agi ; un clic au clavier — detail 0 — agit une fois)
+  el.addEventListener('click', (e) => { if (!active()) return; e.stopImmediatePropagation(); if (e.detail === 0 && !held) fire(e); }, true);
+  return stop;
+}
+
 // Étape 388 : layout 'tiles' — une grille de MINIATURES (image de ce qu'on construit, sans texte) avec, en dessous, son coût ;
 // le libellé et la description s'affichent au survol. Champs : image (sorte d'élément, unit-images.js) ou icon (SVG), count
 // (« 0/2 », en surimpression), progress (la miniature se remplit pendant la production).
@@ -227,8 +257,10 @@ export function createPanelActions({ parent }) {
     row.append(main, ctl);
     let cur = it;
     const step = (d, e) => { e?.preventDefault(); const s = cur.stepper; const v = Math.max(s.min, Math.min(s.max, s.value + d)); if (v !== s.value) s.onChange(v); };
-    minus.addEventListener('click', (e) => step(e.shiftKey ? -10 : -1, e));
-    plus.addEventListener('click', (e) => step(e.shiftKey ? 10 : 1, e));
+    // (étape 651 : rester appuyé sur − ou + fait défiler la quantité, de plus en plus vite)
+    const stepFire = (d) => (e) => { const s = cur.stepper, before = s.value; step((e?.shiftKey ? 10 : 1) * d); return cur.stepper.value !== before && !(d > 0 ? cur.stepper.value >= cur.stepper.max : cur.stepper.value <= cur.stepper.min); };
+    holdRepeat(minus, stepFire(-1));
+    holdRepeat(plus, stepFire(1));
     row.addEventListener('wheel', (e) => step((e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 10 : 1), e), { passive: false });
     main.addEventListener('mouseenter', () => showTip(main, cur));
     main.addEventListener('mouseleave', hideTip);
@@ -269,6 +301,7 @@ export function createPanelActions({ parent }) {
     b.addEventListener('mouseenter', () => showTip(b, { ...cur, tileTip: true })); // (étape 544)
     b.addEventListener('mouseleave', hideTip);
     b.addEventListener('click', () => { if (!cur.disabled) cur.onSelect?.(); });
+    holdRepeat(b, () => { if (cur.disabled) return false; cur.onSelect?.(); return true; }, () => !!cur.repeat); // (étape 651 : « +1 » — rester appuyé)
     const patch = (x) => {
       cur = x;
       const src = x.image ? unitImageOf(x.image) : '';
@@ -338,6 +371,7 @@ export function createPanelActions({ parent }) {
     one.addEventListener('mouseenter', () => cur.one && showTip(one, { ...cur.one, tile: true }));
     one.addEventListener('mouseleave', hideTip);
     one.addEventListener('click', () => { if (cur.one && !cur.one.disabled) cur.one.onSelect?.(); });
+    holdRepeat(one, () => { if (!cur.one || cur.one.disabled) return false; cur.one.onSelect?.(); return true; }); // (étape 651 : rester appuyé sur « +1 »)
     const setFill = (f, p, vertical) => { const on = Number.isFinite(p); f.hidden = !on; if (on) f.style[vertical ? 'height' : 'width'] = `${(Math.max(0, Math.min(1, p)) * 100).toFixed(1)}%`; return on; };
     const setText = (n, v) => { v = v ?? ''; if (n.textContent !== v) n.textContent = v; n.hidden = !v; };
     const patch = (x) => {

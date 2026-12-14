@@ -27,6 +27,6 @@ return [
         'kind'    => '3d',
         'solo'    => true,
         'image'   => '/assets/img/abondance.jpg?v=113',
-        'cover'   => '/assets/img/abondance-cover.jpg?v=2',
+        'cover'   => '/assets/img/guerre-des-dieux-rois-cover.jpg?v=1', // (sa miniature : LORE/GRAPHICAL/Abondance/background-cover.png)
     ],
 ];

@@ -12,6 +12,7 @@ import { setHighlighted } from './highlight.js';
 import { loadTexture } from './shader-kit.js'; // (étape 611 : les textures de l'ouvrier)
 import { ZONE_RADIUS, armyPosAt, ARMY_FORMATION, armySlots, BUILDING_YAW } from './zones.js';
 import { makeBlob, blobParts } from './building-blobs.js';
+import { domeOfNode } from './model-bounds.js'; // (étape 651 : la taille réelle de l'asset, pour le bouclier de Valérion)
 let ghostBlobMat = null; // (étape 484 : l'ombre au sol, plus légère, d'une unité invisible)
 // Étape 574 : l'ombre des armées, plus légère que celle des bâtiments (0,38)
 const ARMY_BLOB_OPACITY = 0.2;
@@ -907,7 +908,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       if (troop !== node) node.add(troop);
       node.userData.troop = troop;
     }
-    if (geo.puddle) node.add(new THREE.Mesh(geo.puddle, materials.pole)); // (les flaques restent au sol)
+    if (geo.puddle) { const pud = new THREE.Mesh(geo.puddle, materials.pole); pud.userData.noBounds = true; node.add(pud); } // (les flaques restent au sol)
     const blob = makeBlob(BLOB_K * armyFootprint(army.kind ?? 'infantry', army.men)); // (étape 417 : ombre diffuse au sol, comme les bâtiments)
     blob.material = armyBlobMaterial(); // (étape 574)
     node.add(blob);
@@ -920,12 +921,13 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       const fill = new THREE.Mesh(g.fill, fillMat);
       back.position.set(0, HP_BAR.y, HP_BAR.z);
       fill.position.set(-(HP_BAR.w - 0.14) / 2, HP_BAR.y, HP_BAR.z);
+      back.userData.noBounds = fill.userData.noBounds = true; // (pas l'asset : la taille du bouclier l'ignore)
       node.add(back, fill);
       hpBar = { back, fill, backMat, fillMat, k: -1 };
       back.visible = fill.visible = showHpBars; // (étape 303 : selon les paramètres)
     }
     node.position.set(army.x, groundY, army.z);
-    if (army.kind === 'troll') { cloud = makeCloud(!!army.dark); cloud.scale.setScalar(TROLL_K); cloud.traverse((o) => { o.userData.noPick = true; }); node.add(cloud); }
+    if (army.kind === 'troll') { cloud = makeCloud(!!army.dark); cloud.scale.setScalar(TROLL_K); cloud.traverse((o) => { o.userData.noPick = true; }); cloud.userData.noBounds = true; node.add(cloud); }
     let legs = null;
     if (geo.legs) { // le géant : ses jambes, qui se balancent quand il marche (étape 222)
       legs = geo.legs.map((l) => {
@@ -1112,7 +1114,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
     setIrradiated(ids) {
       for (const [id, it] of items) {
         const on = ids.has(id);
-        if (on && !it.irr) { it.irr = makeCloud(); it.irr.scale.set(0.75, 0.6, 0.75); it.node.add(it.irr); }
+        if (on && !it.irr) { it.irr = makeCloud(); it.irr.scale.set(0.75, 0.6, 0.75); it.irr.userData.noBounds = true; it.node.add(it.irr); }
         if (!on && it.irr) { it.node.remove(it.irr); it.irr = null; }
       }
     },
@@ -1136,6 +1138,8 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
     setHidden(fn) { hiddenFn = fn; },
     isShown(id) { return items.get(id)?.node.visible ?? false; },
     /** Étape 213 : rayon du cercle de sélection d'une armée (sa taille réelle, selon son effectif). */
+    /** Étape 651 : le dôme qui enveloppe cette armée (ses soldats, sa bannière, son asset) : { r, h } ou null. */
+    domeOf(id) { const it = items.get(id); return it && !it.doomed ? domeOfNode(it.node) : null; },
     radiusOf(id) { const it = items.get(id); return it ? armyFootprint(it.kind, it.data.men) : 0; },
 
     positionOf(id, nowMs = clock()) {
@@ -1200,7 +1204,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       const pulse = 0.17 + 0.12 * Math.sin(performance.now() / 180); // (doux : la bannière garde sa couleur)
       for (const [id, it] of items) {
         const on = contact.has(id);
-        if (on && !it.contactRing) { it.contactRing = new THREE.Mesh(contactRingGeo, contactRingMat); it.contactRing.position.y = 0.06; it.contactRing.userData.noPick = true; it.node.add(it.contactRing); }
+        if (on && !it.contactRing) { it.contactRing = new THREE.Mesh(contactRingGeo, contactRingMat); it.contactRing.position.y = 0.06; it.contactRing.userData.noPick = true; it.contactRing.userData.noBounds = true; it.node.add(it.contactRing); }
         if (!on && it.contactRing) { it.node.remove(it.contactRing); it.contactRing = null; for (const m of Object.values(it.materials)) if (m.emissive) { m.emissive.copy(_black); restoreGlow(m); } }
         if (on) { for (const [k, m] of Object.entries(it.materials)) if (m.emissive && k !== 'flag' && !m.userData.playerGlow) m.emissive.copy(_gold).multiplyScalar(pulse); it.contactRing.scale.setScalar(1 + 0.08 * Math.sin(performance.now() / 180)); }
         // Étape 314 : électrocution — un scintillement irrégulier, blanc bleuté, plus fort au début

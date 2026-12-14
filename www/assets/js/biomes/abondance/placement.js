@@ -157,6 +157,8 @@ export function createPlacement({ scene, canvas, camera, container, groundY = 0,
     restoreCenter(id) { const p = spots.get(id); if (!p) return; centers.remove(id); centers.add(id, p[0], p[1], colorOf(id), true); },
     /** Niveau du centre de commandement d'un joueur (change son asset). */
     setCenterLevel(id, level) { centers.setLevel(id, level); },
+    /** Étape 651 : le dôme qui enveloppe le centre de ce joueur : { r, h } ou null. */
+    centerDomeOf(id) { return centers.domeOf(id); },
     /** Centre de commandement sélectionné (mis en évidence), ou null. */
     highlightCenter(id, color = null) { centers.highlight(id, color); },
     /** Canon de la tourelle automatique sur le centre d'un joueur. */
