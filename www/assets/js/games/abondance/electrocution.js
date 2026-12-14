@@ -63,6 +63,7 @@ export function createElectrocution({ scene, camera, groundY = 0, colors = null,
       g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.01, 0, 0, 0, 0.01, 0], 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
       const m = new THREE.Mesh(g, mat);
+      m.position.y = -1000; // (étape 648 : bien sous le terrain — jamais visible, même si le décor au-dessus disparaît)
       m.visible = false;
       m.frustumCulled = false;
       m.renderOrder = 7;

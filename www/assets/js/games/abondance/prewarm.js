@@ -11,6 +11,9 @@
 // Étape 594 : aussi les images de l'interface, décodées ; les éclairs d'électrocution et les objets de la nuit (game.js : warm()).
 // Étape 595 : les variantes de shader (transparent, double face : survol, sélection, mort), le fantôme de chaque armée, les
 // météorites, l'exploitation sélectionnée ; les éclats des tourelles et les corps des soldats, calculés d'avance.
+// Étape 648 : mis à jour — les hologrammes des bâtiments commandés (tours, casernes, exploitations), la mine enterrée obscure, la
+// mine enterrée qui vole en éclats, la salve des canonniers et le tir de la tourelle mobile (feu aux canons, petite explosion) ; et
+// tout le préchauffage est enfoui à WARM_DEPTH sous le terrain (en plus d'être loin de la carte) : rien ne peut en dépasser.
 // La progression (0 à 1) est donnée à l'écran de chargement au fil de ces étapes.
 import * as THREE from 'three';
 import { createCommandCenters } from './command-center.js';
@@ -57,7 +60,9 @@ async function texturesReady(onProgress, maxMs = 20000, images = null) {
   onProgress(1);
 }
 
-/** 2. Un exemplaire de chaque asset, dans un groupe à part (loin de la carte). */
+const WARM_DEPTH = -1000; // (étape 648 : m — le préchauffage, bien sous le terrain)
+
+/** 2. Un exemplaire de chaque asset, dans un groupe à part (loin de la carte, et bien sous le terrain : WARM_DEPTH). */
 function buildWarmContent(root, { groundY, camera, effects }) {
   const X = 4000, Z = 4000, col = () => '#c84040';
   // Centres de commandement, niveaux 1 à 5
@@ -72,6 +77,7 @@ function buildWarmContent(root, { groundY, camera, effects }) {
   towers.setAntinuke(1, true, '#c84040');
   towers.showGhost(X, Z + 120, '#3ddc6a', true, null, 0);
   for (let l = 0; l <= 4; l++) towers.showGhost(X + 30 * l, Z + 140, '#ff3b30', false, 'barracks', l);
+  towers.setSites([{ key: 't', x: X, z: Z + 160 }, ...[0, 1, 2, 3, 4].map((l) => ({ key: `b${l}`, type: 'barracks', level: l, x: X + 30 * l, z: Z + 180 }))], '#3ddc6a'); // (étape 642 : les hologrammes des bâtiments commandés)
   towers.update(1);
   // Ressources : chaque node, et chaque exploitation (renforcée), puis l'Obscurité (flammes, halos) et l'épuisement
   const res = createResources({ scene: root, groundY });
@@ -83,6 +89,7 @@ function buildWarmContent(root, { groundY, camera, effects }) {
   res.update(1, camera, 800);
   res.setExhausted([1]);
   res.update(2, camera, 800);
+  res.setSites(base.map((t, i) => ({ index: 900 + i, type: t, x: X + i * 20, z: Z + 250 })), '#3ddc6a'); // (étape 642 : les exploitations commandées)
   // Armées : chaque type, classique et obscure (et le convoi d'ouvriers, le messager)
   const armies = createArmies({ scene: root, groundY, container: null, camera, clock: () => 0 });
   const al = [];
@@ -96,6 +103,7 @@ function buildWarmContent(root, { groundY, camera, effects }) {
   armies.set(al, col, false);
   armies.update(0.016, 0);
   armies.warmDeaths?.(); // (étape 595 : les éclats des tourelles et les corps des soldats, calculés d'avance)
+  armies.burstMine?.(X, Z + 340, '#c84040', false); armies.burstMine?.(X + 10, Z + 340, '#c84040', true); // (étape 641 : la mine enterrée qui vole en éclats)
   res.highlight(1, '#c84040'); // (étape 595 : l'exploitation sélectionnée — sa copie vive et transparente)
   // Étape 493 : les effets des Dieux-rois (leurs propres exemplaires, dans le groupe de préchauffage — pas mis à jour ensuite,
   // ils restent là jusqu'à la compilation) : bouclier et ses éclats (Valérion), « + » de soin (Valérion, Childéric), halo de
@@ -135,13 +143,15 @@ function buildWarmContent(root, { groundY, camera, effects }) {
   } catch (e) { console.warn('prewarm : effets en partie', e); }
   // Mines explosives
   const mines = createMines({ scene: root, groundY });
-  mines.set([{ id: 1, owner: 'w', x: X, z: Z + 330 }], col);
+  mines.set([{ id: 1, owner: 'w', x: X, z: Z + 330 }, { id: 2, owner: 'w', x: X + 10, z: Z + 330, dark: true }], col); // (étape 635 : enterrée, classique et obscure)
   mines.update(1);
   // Explosions et effets ponctuels (leurs matériaux se créent à la première fois)
   try {
     effects?.explode(X, Z + 360); effects?.mineBlast(X + 20, Z + 360); effects?.airBurst(X + 40, 10, Z + 360);
     effects?.rockBurst(X + 60, Z + 360); effects?.nukeBlast(X + 100, Z + 360); effects?.depletion('forest', X + 140, Z + 360);
     effects?.shell(X, 2, Z + 380, X + 30, Z + 380);
+    effects?.volley([[X + 40, 1.5, Z + 380], [X + 41, 1.5, Z + 380]], X + 60, Z + 380); // (étape 622 : la salve des canonniers)
+    effects?.muzzleFlash(X + 70, 4, Z + 380, 1, 0, 0.55); effects?.fireball(X + 90, Z + 380, 3, 0.4); // (étape 627 : le tir de la tourelle mobile)
   } catch { /* (un effet qui manque ne bloque pas le départ) */ }
 }
 
@@ -153,6 +163,7 @@ export async function prewarmScene({ renderer, scene, camera, groundY = 0, effec
   const t0 = performance.now();
   const root = new THREE.Group();
   root.name = 'prewarm';
+  root.position.y = WARM_DEPTH;
   scene.add(root);
   try {
     buildWarmContent(root, { groundY, camera, effects });

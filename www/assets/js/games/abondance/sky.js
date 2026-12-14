@@ -312,7 +312,7 @@ export function createSky({ scene, groundY = 0, effects, strike, onImpact = null
     warm() {
       const node = new THREE.Group();
       node.visible = false;
-      node.position.set(4000, groundY + 5, 4700);
+      node.position.set(4000, groundY - 1000, 4700); // (étape 648 : loin de la carte et bien sous le terrain)
       const shard = new THREE.Mesh(shardGeo, shardBase), scar = new THREE.Mesh(scarGeo, scarBase);
       node.add(new THREE.Mesh(rockGeo, rockMat), new THREE.Mesh(flameGeo, flameBase), new THREE.Sprite(glowMat), shard, scar);
       node.traverse((o) => { o.userData.noPick = true; o.frustumCulled = false; });

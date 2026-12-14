@@ -114,7 +114,7 @@ export function createRelics({ scene, groundY = 0 }) {
     warm() {
       const hidden = new THREE.Group();
       hidden.visible = false;
-      hidden.position.set(4000, groundY, 4600);
+      hidden.position.set(4000, groundY - 1000, 4600); // (étape 648 : loin de la carte et bien sous le terrain)
       for (const type of Object.keys(TONES)) {
         const g = geoOf(type), m = matOf(type);
         for (const k of ['body', 'dark', 'glow']) { const mesh = new THREE.Mesh(g[k], m[k]); mesh.userData.noPick = true; hidden.add(mesh); }
