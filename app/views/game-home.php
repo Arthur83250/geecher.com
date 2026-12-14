@@ -8,7 +8,7 @@
  * @var array  $game    fiche du jeu (app/games.php)
  */
 $title = $game['title'] . ' - geecher.com';
-$scripts = ['/assets/js/home.js'];
+$scripts = ['/assets/js/home.js', '/assets/js/site-stats.js']; // (joueurs en ligne et salons ouverts, en haut à droite)
 $base = game_url($gameId);
 $biome = isset($game['biome']) ? (biomes()[$game['biome']] ?? null) : null;
 $solo = !empty($game['solo']);

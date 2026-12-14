@@ -311,6 +311,7 @@ button.slot-dot:hover, button.slot-dot:focus-visible { transform: scale(1.15); b
 .site-stat svg { width: 100%; height: 100%; }
 .site-stats .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 520px) { .site-stats { font-size: .8rem; } .site-stat { padding: .1rem .4rem; } }
+body:has(#game-view:not([hidden])) .site-stats { display: none; } /* (en jeu : masqué) */
 
 /* ---------- Étape 650 : Biomes et modes de jeu (Solo / Multijoueur) ---------- */
 .biome-kicker { margin: 0 0 .2rem; font-size: .78rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--green); }

@@ -11,7 +11,7 @@ require __DIR__ . '/partials/head.php';
 $agency = ['@type' => 'Organization', 'name' => AGENCY_NAME, 'url' => AGENCY_URL];
 ?>
 <section id="jeux" class="hub">
-  <h1>Bienvenue Geecher</h1>
+  <h1>Bienvenue sur Geecher !</h1>
   <p class="lead">Explore les différents Biomes et choisis ton jeu.</p>
 
   <div class="games-grid">

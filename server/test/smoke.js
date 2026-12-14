@@ -325,6 +325,22 @@ async function main() {
       assert.equal(codes.at(-1), 'rate_limited');
     });
 
+    await step('l\'hôte seul quitte son salon : le salon est supprimé aussitôt (et ne compte plus)', async () => {
+      const h = await track();
+      h.send({ type: 'create_room', name: 'Solo', game: 'guerre-des-dieux-rois' });
+      const w = await h.expect('welcome');
+      h.send({ type: 'set_slot', slot: 1, value: 'normal' }); // (une IA : elle part avec lui)
+      await h.expect('player_joined');
+      h.send({ type: 'leave' });
+      await h.closed();
+      const x = await track();
+      x.send({ type: 'join_room', code: w.code, name: 'Tard' }); // (sans attendre le délai du salon vide)
+      assert.equal((await x.expect('error')).code, 'room_not_found');
+      x.send({ type: 'stats' });
+      const st = await x.expect('stats');
+      assert.ok(Number.isInteger(st.rooms) && Number.isInteger(st.players));
+    });
+
     await step('salon vide supprimé après le délai', async () => {
       dave.close();
       bob.send({ type: 'leave' });

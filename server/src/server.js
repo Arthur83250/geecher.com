@@ -100,9 +100,14 @@ function allowMessage(ws) {
 const dispatch = createDispatcher(manager, { // (étape 650 : l'aiguillage des messages — engine/dispatch.js, partagé avec la partie solo)
   log,
   stats: () => { // (étape 458 : la page d'accueil — joueurs connectés (sans les IA), salons ouverts)
-    let players = 0;
-    for (const room of manager.rooms.values()) for (const p of room.players.values()) if (!p.bot && p.connected) players++;
-    return { players, rooms: manager.rooms.size };
+    // (salons ouverts : ceux où il reste au moins un humain — pas les salons vides en attente de suppression)
+    let players = 0, rooms = 0;
+    for (const room of manager.rooms.values()) {
+      const humans = [...room.players.values()].filter((p) => !p.bot);
+      players += humans.filter((p) => p.connected).length;
+      if (humans.length > 0) rooms++;
+    }
+    return { players, rooms };
   },
   onEnter: (ws) => clearTimeout(ws.joinTimer),
 });

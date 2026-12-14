@@ -7,6 +7,7 @@
  */
 $title = $biome['title'] . ' - geecher.com';
 $mainClass = 'wide';
+$scripts = ['/assets/js/site-stats.js']; // (joueurs en ligne et salons ouverts, en haut à droite)
 require __DIR__ . '/partials/head.php';
 ?>
 <section class="hub biome" id="biome" data-biome="<?= e($biomeId) ?>">

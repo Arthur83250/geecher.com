@@ -1,4 +1,5 @@
-// Étape 458 : sur la page d'accueil, en haut à droite (fixe) — le nombre de joueurs en ligne et de salons ouverts, demandés au
+// Étape 458 : en haut à droite (fixe) — sur l'accueil, la page d'un Biome, celle d'un jeu et le salon (pas en jeu : la vue 3D
+// du salon, #game-view, le masque et les demandes s'arrêtent) — le nombre de joueurs en ligne et de salons ouverts, demandés au
 // serveur de jeu (message « stats » sur le WebSocket /ws) toutes les REFRESH_MS. Une connexion courte à chaque fois : on demande,
 // on reçoit, on ferme.
 
@@ -23,7 +24,12 @@ function show(stats) {
   }
 }
 
+/** En jeu (la vue 3D du salon est affichée) : rien à montrer, rien à demander. */
+const gameView = document.getElementById('game-view');
+const inGame = () => !!gameView && !gameView.hidden;
+
 function refresh() {
+  if (inGame()) return;
   let ws;
   try { ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`); } catch { show(null); return; }
   const timer = setTimeout(() => { try { ws.close(); } catch { /* déjà fermée */ } }, TIMEOUT_MS);
@@ -37,3 +43,5 @@ function refresh() {
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+// Retour de la partie au salon : les chiffres sont remis à jour tout de suite
+if (gameView) new MutationObserver(() => { if (!inGame()) refresh(); }).observe(gameView, { attributes: true, attributeFilter: ['hidden'] });

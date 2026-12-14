@@ -267,9 +267,13 @@ class RoomManager {
     player.graceTimer = setTimeout(() => this.#remove(room, player), this.graceMs);
   }
 
-  /** Départ volontaire : le joueur est retiré tout de suite. */
+  /**
+   * Départ volontaire (« Quitter le salon ») : le joueur est retiré tout de suite. Si c'était l'hôte, le plus ancien des autres
+   * joueurs humains le devient ; s'il ne reste plus aucun humain, le salon est SUPPRIMÉ aussitôt (IA comprises) — personne n'y
+   * reviendra. (Une simple déconnexion, elle, garde le salon le temps de la grâce puis de emptyTtlMs : un rechargement de page.)
+   */
   leave(room, player) {
-    this.#remove(room, player);
+    this.#remove(room, player, { deleteIfEmpty: true });
   }
 
   /**
@@ -291,7 +295,7 @@ class RoomManager {
     this.#checkVictory(room, now);
   }
 
-  #remove(room, player) {
+  #remove(room, player, { deleteIfEmpty = false } = {}) {
     if (!room.players.has(player.id)) return;
     if (room.game?.dropped?.[player.id]) this.#undrop(room, player.id, Date.now()); // (étape 259 : il part pour de bon)
     try { this.#forfeit(room, player); } catch (e) { this.log('erreur départ', room.code, e?.message); } // (étape 205 : ses biens sont détruits)
@@ -317,7 +321,20 @@ class RoomManager {
       room.placeTimer = null;
       room.phase = 'lobby';
       room.game = null;
-      this.#scheduleEmptyDeletion(room);
+      if (deleteIfEmpty) this.#deleteRoom(room);
+      else this.#scheduleEmptyDeletion(room);
+    }
+  }
+
+  /** Supprime un salon vide sur-le-champ (et ses minuteurs). */
+  #deleteRoom(room) {
+    this.#clearEmptyTimer(room);
+    if (room.countdown) { clearTimeout(room.countdown.timer); room.countdown = null; }
+    clearTimeout(room.loadTimer);
+    room.loadTimer = null;
+    if (this.rooms.get(room.code) === room) {
+      this.rooms.delete(room.code);
+      this.log('salon supprimé (le dernier joueur est parti)', room.code);
     }
   }
 

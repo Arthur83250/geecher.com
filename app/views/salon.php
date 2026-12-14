@@ -15,7 +15,7 @@ if ($game['kind'] === '3d') { // les bibliothèques 3D ne sont déclarées que p
         'three' => '/assets/js/lib/three/three.module.js',
     ];
 }
-$scripts = ['/assets/js/salon.js'];
+$scripts = ['/assets/js/salon.js', '/assets/js/site-stats.js']; // (joueurs et salons, en haut à droite — masqués en jeu)
 require __DIR__ . '/partials/head.php';
 ?>
 <main class="card" id="salon" data-room-code="<?= e($roomCode ?? '') ?>" data-game="<?= e($gameId) ?>" data-base="<?= e($base) ?>" data-kind="<?= e($game['kind']) ?>"<?= $solo ? ' data-solo="1"' : '' ?>>
