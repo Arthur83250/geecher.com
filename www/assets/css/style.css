@@ -6191,10 +6191,17 @@ button.confirm-danger:hover:not(:disabled) {
   position: relative;
   display: block;
   align-self: stretch; /* (étire l'image sur toute la hauteur de la carte) */
-  min-height: 100%;
-  aspect-ratio: 16 / 9; /* (hauteur minimale ; plus haute si l'encadré d'infos l'est : l'image recadrée remplit tout) */
+  min-width: 0;        /* (la colonne garde sa largeur : l'image ne déborde jamais sur l'encadré d'infos) */
   overflow: hidden;
   border-right: 1px solid var(--glass-border);
+}
+
+/* Hauteur minimale 16:9, calculée sur la largeur de la colonne (sans l'élargir) ; si l'encadré d'infos est plus haut,
+   la carte grandit et l'image, recadrée (object-fit: cover), remplit toute la hauteur */
+.game-feature-media::before {
+  content: '';
+  display: block;
+  padding-top: 56.25%;
 }
 
 .game-hero-img {
