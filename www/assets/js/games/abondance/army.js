@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { glowMaterial, restoreGlow } from './player-glow.js';
 import { meshHitDistance } from './pick-mesh.js';
 import { WARRIOR, GUNNER, SABOTEUR, WORKER, MINE_MODEL, TURRET, TURRET_BALL_R, TURRET_HEAD_Y, TURRET_MUZZLES } from './army-models.js';
+import { TROLL_MODEL } from './troll-model.js'; // (étape 646 : le géant articulé)
 import { setHighlighted } from './highlight.js';
 import { loadTexture } from './shader-kit.js'; // (étape 611 : les textures de l'ouvrier)
 import { ZONE_RADIUS, armyPosAt, ARMY_FORMATION, armySlots, BUILDING_YAW } from './zones.js';
@@ -356,178 +357,106 @@ function messengerGeometries() {
 }
 
 /**
- * Étape 645 : le GÉANT IRRADIÉ redessiné, plus détaillé (~2 × les sommets), d'après l'illustration : massif et voûté, une bosse
- * dorsale hérissée de pointes d'os, la tête basse enfoncée dans les épaules (arcade lourde, gros nez, mâchoire en avant et deux
- * crocs, oreilles pointues), un ventre rond, des pectoraux ; le bras gauche bien plus long et plus gros que le droit, des mains
- * aux doigts griffus ; des BRASSARDS DE BRONZE sur les avant-bras (bords roulés, plaque, rivets) ; une ceinture de bronze et ses
- * plaques, un pagne déchiré (couleur du joueur) ; une chaîne en travers du torse ; les yeux verts luisants, des coulures vertes.
- * Tons : peau (« men »), pagne (« flag »), lueurs vertes (« pole »), bronze (« gear »). Les jambes à part (pivot à la hanche).
+ * Étape 646 : le GÉANT IRRADIÉ d'après son asset (troll-model.js) — un maillage articulé : chaque partie (peau, pagne, bronze, dents,
+ * yeux) est une géométrie à facettes qui porte ses os (skinIndex / skinWeight) ; makeTrollRig en fait des SkinnedMesh sur un même
+ * squelette. Déjà à l'échelle du jeu (TROLL_K compris).
  */
 function trollGeometries() {
-  const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  /** Un « tube » organique le long d'une ligne de points : rayons [rx, rz] (ou r) par point, `seg` côtés, bouts fermés. */
-  const tube = (pts, radii, seg = 10, caps = true) => {
-    const pos = [], idx = [];
-    const n = pts.length;
-    for (let i = 0; i < n; i++) {
-      const t = pts[Math.min(n - 1, i + 1)].clone().sub(pts[Math.max(0, i - 1)]).normalize();
-      const ref = Math.abs(t.y) > 0.9 ? V(1, 0, 0) : V(0, 1, 0);
-      const u = new THREE.Vector3().crossVectors(t, ref).normalize(), v = new THREE.Vector3().crossVectors(u, t).normalize();
-      const r = radii[i], rx = Array.isArray(r) ? r[0] : r, rz = Array.isArray(r) ? r[1] : r;
-      for (let k = 0; k < seg; k++) {
-        const a = (k / seg) * Math.PI * 2;
-        const p = pts[i].clone().addScaledVector(u, Math.cos(a) * rx).addScaledVector(v, Math.sin(a) * rz);
-        pos.push(p.x, p.y, p.z);
-      }
-    }
-    for (let i = 0; i < n - 1; i++) for (let k = 0; k < seg; k++) {
-      const a = i * seg + k, b = i * seg + ((k + 1) % seg), c = a + seg, d = b + seg;
-      idx.push(a, c, b, b, c, d);
-    }
-    if (caps) {
-      const c0 = pos.length / 3; pos.push(pts[0].x, pts[0].y, pts[0].z);
-      const c1 = pos.length / 3; pos.push(pts[n - 1].x, pts[n - 1].y, pts[n - 1].z);
-      for (let k = 0; k < seg; k++) {
-        idx.push(c0, k, (k + 1) % seg);
-        idx.push(c1, (n - 1) * seg + ((k + 1) % seg), (n - 1) * seg + k);
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setIndex(idx);
-    return g;
-  };
-  const blob = (r, x, y, z, sx = 1, sy = 1, sz = 1, d = 1) => new THREE.IcosahedronGeometry(r, d).scale(sx, sy, sz).translate(x, y, z);
-  /** Oriente une géométrie construite le long de +y vers la direction (a -> b), puis la pose en a. */
-  const along = (g, a, b) => {
-    const d = b.clone().sub(a);
-    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().normalize()));
-    return g.translate(a.x, a.y, a.z);
-  };
-  const body = [], cloth = [], glow = [], bronze = [];
-  /** La surface avant du tronc en (x, y) : le z le plus en avant des volumes (ventre, pectoraux, torse) — pour y poser des détails. */
-  const ELL = [[0, 4.5, 0.85, 2.07, 1.7, 1.67], [-0.95, 6.05, 1.2, 1.21, 0.82, 0.65], [0.95, 6.05, 1.2, 1.21, 0.82, 0.65], [0, 7.85, 1.45, 1.08, 0.95, 1.0]];
-  const TOR = [[3.4, 0, 1.9, 1.5], [4.4, 0.3, 2.2, 1.75], [5.5, 0.45, 2.45, 1.8], [6.5, 0.15, 2.55, 1.7], [7.2, -0.2, 1.6, 1.2]];
-  const surfZ = (x, y) => {
-    let z = -Infinity;
-    for (const [cx, cy, cz, rx, ry, rz] of ELL) { const q = 1 - ((x - cx) / rx) ** 2 - ((y - cy) / ry) ** 2; if (q > 0) z = Math.max(z, cz + rz * Math.sqrt(q)); }
-    for (let i = 0; i < TOR.length - 1; i++) {
-      const [y0, z0, rx0, rz0] = TOR[i], [y1, z1, rx1, rz1] = TOR[i + 1];
-      if (y < y0 || y > y1) continue;
-      const t = (y - y0) / (y1 - y0), rx = rx0 + (rx1 - rx0) * t, rz = rz0 + (rz1 - rz0) * t, q = 1 - (x / rx) ** 2;
-      if (q > 0) z = Math.max(z, z0 + (z1 - z0) * t + rz * Math.sqrt(q));
-    }
-    return z;
-  };
-
-  // ---- le tronc : voûté vers l'avant, ventre rond, pectoraux, une grosse bosse dorsale hérissée de pointes d'os ----
-  body.push(tube([V(0, 3.4, 0.0), V(0, 4.4, 0.3), V(0, 5.5, 0.45), V(0, 6.5, 0.15), V(0, 7.2, -0.2)],
-    [[1.9, 1.5], [2.2, 1.75], [2.45, 1.8], [2.55, 1.7], [1.6, 1.2]], 10));
-  body.push(blob(1.85, 0, 4.5, 0.85, 1.12, 0.92, 0.9, 1));                                       // le ventre
-  for (const sx of [-1, 1]) body.push(blob(1.05, sx * 0.95, 6.05, 1.2, 1.15, 0.78, 0.62, 0));    // les pectoraux
-  const HUMP = [0, 6.8, -0.5, 2.55, 1.7, 1.95];
-  body.push(blob(1, HUMP[0], HUMP[1], HUMP[2], HUMP[3], HUMP[4], HUMP[5], 1));                     // la bosse
-  for (const [az, el, h] of [[0, 0.75, 0.8], [-0.45, 0.6, 0.65], [0.45, 0.6, 0.65], [-0.9, 0.35, 0.55], [0.9, 0.35, 0.55], [0, 0.25, 0.7]]) { // pointes d'os, sur la bosse
-    const n = V(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
-    const p = V(HUMP[0] + n.x * HUMP[3], HUMP[1] + n.y * HUMP[4], HUMP[2] + n.z * HUMP[5]);
-    const nn = V(n.x / HUMP[3], n.y / HUMP[4], n.z / HUMP[5]).normalize();
-    body.push(along(new THREE.ConeGeometry(0.24, h, 4).translate(0, h / 2 - 0.12, 0), p, p.clone().add(nn)));
+  const T = TROLL_MODEL, nv = T.nv;
+  const bin = Uint8Array.from(atob(T.data), (c) => c.charCodeAt(0)).buffer;
+  let o = 0;
+  const take = (Type, n) => { const a = new Type(bin, o, n); o += n * Type.BYTES_PER_ELEMENT; return a; };
+  const pos = Float32Array.from(take(Int16Array, nv * 3), (v) => v / T.q);
+  const uv = Float32Array.from(take(Uint16Array, nv * 2), (v) => v / 65535);
+  const tris = T.parts.map(([k, n]) => [k, take(Uint16Array, n)]);
+  const bi = take(Uint8Array, nv * 2), bw = take(Uint8Array, nv);
+  const si = new Uint16Array(nv * 4), sw = new Float32Array(nv * 4);
+  for (let i = 0; i < nv; i++) { si[i * 4] = bi[i * 2]; si[i * 4 + 1] = bi[i * 2 + 1]; sw[i * 4] = bw[i] / 255; sw[i * 4 + 1] = 1 - bw[i] / 255; }
+  const base = new THREE.BufferGeometry();
+  base.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  base.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  base.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
+  base.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+  const out = { skinned: true, bones: T.bones };
+  for (const [k, idx] of tris) {
+    const g = base.clone().setIndex(new THREE.BufferAttribute(idx, 1)).toNonIndexed(); // (faces plates : l'aspect facetté)
+    g.computeVertexNormals();
+    out[k] = g;
   }
-  // ---- la tête : basse, en avant ; arcade lourde, gros nez, mâchoire en avant, deux crocs, oreilles pointues ----
-  body.push(blob(1.0, 0, 7.85, 1.45, 1.08, 0.95, 1.0, 1));                                        // le crâne
-  body.push(blob(0.82, 0, 7.15, 1.85, 1.25, 0.62, 0.95, 0));                                      // la mâchoire
-  body.push(new THREE.CylinderGeometry(0.2, 0.24, 1.55, 6).rotateZ(Math.PI / 2).translate(0, 8.12, 2.3)); // l'arcade
-  body.push(new THREE.ConeGeometry(0.26, 0.62, 5).rotateX(Math.PI / 2 + 0.5).translate(0, 7.72, 2.55)); // le nez
-  for (const sx of [-1, 1]) {
-    body.push(new THREE.ConeGeometry(0.3, 1.15, 4).rotateZ(-sx * 1.25).translate(sx * 1.45, 8.0, 1.3)); // oreilles
-    body.push(new THREE.ConeGeometry(0.09, 0.42, 4).translate(sx * 0.48, 7.55, 2.48));              // crocs
-    glow.push(new THREE.OctahedronGeometry(0.19, 0).scale(1.3, 0.55, 0.6).translate(sx * 0.4, 7.98, 2.32));                                 // yeux verts, plissés
+  return out;
+}
+/** Le squelette du géant et ses parties articulées. bones : { nom: os } ; rest : la position de repos de chaque os. */
+function makeTrollRig(geo, materials) {
+  const root = new THREE.Group(), list = [], bones = {};
+  geo.bones.forEach(([name, head, parent]) => {
+    const b = new THREE.Bone();
+    b.name = name;
+    const ph = parent < 0 ? [0, 0, 0] : geo.bones[parent][1];
+    b.position.set(head[0] - ph[0], head[1] - ph[1], head[2] - ph[2]);
+    (parent < 0 ? root : list[parent]).add(b);
+    list.push(b); bones[name] = b;
+  });
+  root.updateMatrixWorld(true);
+  const skeleton = new THREE.Skeleton(list);
+  const meshes = {};
+  for (const k of ['men', 'flag', 'gear', 'bone', 'pole']) {
+    if (!geo[k] || !materials[k]) continue;
+    const m = new THREE.SkinnedMesh(geo[k], materials[k]);
+    m.frustumCulled = false; // (les bras levés sortent de la boîte de repos)
+    m.bind(skeleton);
+    root.add(m); meshes[k] = m;
   }
-  // ---- les bras : le gauche long et énorme, presque au sol ; le droit plus court ----
-  const arm = (sx, s, sh, el, wr, big) => {
-    body.push(blob(1.35 * s, sh.x, sh.y + 0.2, sh.z, 1.05, 0.95, 1.0, 0));                     // l'épaule
-    body.push(tube([sh, sh.clone().lerp(el, 0.45), el], [1.0 * s, 1.12 * s, 0.82 * s], 8, false));      // le bras (biceps)
-    body.push(tube([el, el.clone().lerp(wr, 0.35), wr], [0.84 * s, 0.95 * s, 0.68 * s], 8, false));    // l'avant-bras
-    // la main : une paume, quatre doigts griffus, le pouce
-    const palm = wr.clone().add(V(0, -0.55 * s, 0.15 * s));
-    body.push(blob(0.72 * s, palm.x, palm.y, palm.z, 1.05, 0.85, 0.8, 0));
-    for (let f = 0; f < 3; f++) {
-      const fx = palm.x + (f - 1) * 0.42 * s;
-      const k = palm.clone().set(fx, palm.y - 0.5 * s, palm.z + 0.35 * s), tip = V(fx + (f - 1) * 0.06, palm.y - 1.05 * s, palm.z + 0.62 * s);
-      body.push(tube([V(fx, palm.y - 0.25 * s, palm.z + 0.2 * s), tip], [0.2 * s, 0.13 * s], 4, false)); void k;
-      body.push(along(new THREE.ConeGeometry(0.11 * s, 0.34 * s, 3).translate(0, 0.16 * s, 0), tip, tip.clone().add(V(0, -0.6, 0.35)))); // la griffe
-    }
-    const th = V(palm.x - sx * 0.55 * s, palm.y + 0.05, palm.z + 0.45 * s);
-    body.push(tube([V(palm.x - sx * 0.35 * s, palm.y + 0.1, palm.z + 0.2 * s), th.clone().add(V(-sx * 0.1, -0.45 * s, 0.25 * s))], [0.2 * s, 0.13 * s], 4, false));
-    // le BRASSARD DE BRONZE : une gaine sur l'avant-bras, des bords roulés, une plaque bombée et ses rivets ; une chaîne qui pend
-    const a = el.clone().lerp(wr, 0.3), b = el.clone().lerp(wr, 0.92), L = a.distanceTo(b);
-    bronze.push(along(new THREE.CylinderGeometry(1.04 * s, 0.86 * s, L, 8, 1, true).translate(0, L / 2, 0), a, b));
-    for (const [t, r] of [[0.03, 1.1], [0.97, 0.92]]) bronze.push(along(new THREE.CylinderGeometry(r * s, r * s, 0.2 * s, 8, 1, true).translate(0, L * t, 0), a, b)); // (les bords roulés)
-    bronze.push(along(new THREE.CylinderGeometry(1.06 * s, 0.98 * s, L * 0.5, 5, 1, true, -0.9, 1.8).translate(0, L * 0.5, 0), a, b)); // la plaque (sur le dessus, vers l'avant)
-    for (let k = 0; k < 4; k++) {
-      const ang = -0.6 + (k % 2) * 1.2, t = k < 2 ? 0.3 : 0.7, rr = (1.06 - t * 0.12) * s;
-      bronze.push(along(new THREE.OctahedronGeometry(0.08 * s, 0).translate(Math.sin(ang) * rr, L * t, Math.cos(ang) * rr), a, b));
-    }
-    for (let k = 0; k < 1; k++) { // un maillon qui pend sous le brassard (un anneau plat)
-      const c = b.clone().lerp(a, 0.55).add(V(sx * 0.1, -0.85 * s - k * 0.26 * s, -0.3 * s));
-      bronze.push(new THREE.TorusGeometry(0.17 * s, 0.055 * s, 2, 4).rotateY(k % 2 ? Math.PI / 2 : 0).translate(c.x, c.y, c.z));
-    }
-  };
-  arm(-1, 1.12, V(-3.05, 6.35, 0.25), V(-3.65, 3.95, 0.55), V(-3.95, 1.75, 1.0), true);
-  arm(1, 0.78, V(2.75, 6.3, 0.25), V(3.2, 4.3, 0.6), V(3.45, 2.75, 1.0), false);
-  // ---- la ceinture de bronze et ses plaques, le pagne déchiré ----
-  bronze.push(new THREE.CylinderGeometry(2.28, 2.3, 0.36, 14, 1, true).translate(0, 3.62, 0));
-  for (const [ang, w] of [[0, 1.1], [-1.05, 0.85], [1.05, 0.85]]) {
-    const plate = new THREE.CylinderGeometry(2.42, 2.6, 1.1, 4, 1, true, ang - w / 2.42 / 2, w / 2.42).translate(0, 2.95, 0);
-    bronze.push(plate);
-    for (const [dy, da] of [[0.3, 0]]) {
-      const aa = ang + da * w / 2.36;
-      bronze.push(new THREE.OctahedronGeometry(0.11, 0).translate(Math.sin(aa) * 2.52, 2.95 + dy, Math.cos(aa) * 2.52));
-    }
+  return { root, bones, list, rest: list.map((b) => b.position.clone()), meshes };
+}
+/**
+ * Étape 646 : les animations du géant — au repos il respire (le torse se soulève, la tête bouge un peu) ; il marche (les cuisses
+ * se balancent, les genoux plient au retour, le bassin descend quand les jambes s'écartent, le torse se tord, les bras battent à
+ * contretemps) ; pendant le SÉISME il lève les deux bras au-dessus de la tête puis frappe le sol, à genoux fléchis, en boucle.
+ */
+const TROLL_SLAM_S = 1.25; // (un coup au sol)
+function poseTroll(it, dt, nowMs) {
+  const R = it.rig, B = R.bones;
+  const moving = !!it.data.path?.length && !armyPosAt(it.data, nowMs).arrived;
+  it.walk += ((moving ? 1 : 0) - it.walk) * Math.min(1, dt * 5);
+  if (moving) it.gait += dt * 3.2;
+  const quaking = !!it.data.quakeUntil && nowMs < it.data.quakeUntil;
+  it.quake = (it.quake ?? 0) + ((quaking ? 1 : 0) - (it.quake ?? 0)) * Math.min(1, dt * 4);
+  it.idleT = (it.idleT ?? Math.random() * 10) + dt;
+  R.list.forEach((b, i) => { b.rotation.set(0, 0, 0); b.position.copy(R.rest[i]); });
+  const w = it.walk, s = Math.sin(it.gait), c = Math.cos(it.gait), t = it.idleT;
+  const br = Math.sin(t * 1.6); // (la respiration)
+  // repos
+  B.torse.rotation.x = 0.035 * br;
+  B.tete.rotation.x = -0.03 * br + 0.05 * Math.sin(t * 0.7);
+  B.tete.rotation.y = 0.18 * Math.sin(t * 0.43) * (1 - w);
+  B.epaule_g.rotation.z = -0.04 * br; B.epaule_d.rotation.z = 0.04 * br;
+  B.avantbras_g.rotation.x = B.avantbras_d.rotation.x = -0.08 - 0.03 * br;
+  // marche (rotation.x > 0 : le membre part en arrière)
+  B.cuisse_g.rotation.x = 0.5 * s * w; B.cuisse_d.rotation.x = -0.5 * s * w;
+  B.jambe_g.rotation.x = 0.75 * Math.max(0, -c) * w; B.jambe_d.rotation.x = 0.75 * Math.max(0, c) * w; // (le genou plie quand la jambe revient)
+  B.bassin.position.y -= 0.42 * s * s * w; // (le pied d'appui reste au sol)
+  B.bassin.rotation.z = 0.05 * s * w;
+  B.torse.rotation.y = -0.12 * s * w;
+  B.tete.rotation.y += 0.08 * s * w;
+  B.epaule_g.rotation.x = -0.38 * s * w; B.epaule_d.rotation.x = 0.38 * s * w;
+  B.avantbras_g.rotation.x -= 0.25 * w * Math.max(0, s); B.avantbras_d.rotation.x -= 0.25 * w * Math.max(0, -s);
+  // séisme : bras levés (a = 1), puis le coup au sol (a = 0)
+  const q = it.quake;
+  if (q > 0.001) {
+    const p = ((t / TROLL_SLAM_S) % 1 + 1) % 1;
+    const sm = (x) => x * x * (3 - 2 * x);
+    const a = p < 0.62 ? sm(p / 0.62) : p < 0.72 ? 1 - ((p - 0.62) / 0.1) ** 2 : 0;
+    const d = 1 - a;
+    B.epaule_g.rotation.x += q * (-2.6 * a - 0.95 * d); B.epaule_d.rotation.x += q * (-2.6 * a - 0.95 * d);
+    B.epaule_g.rotation.z += q * -0.3 * a; B.epaule_d.rotation.z += q * 0.3 * a;
+    B.avantbras_g.rotation.x += q * (-0.6 * a - 0.15); B.avantbras_d.rotation.x += q * (-0.6 * a - 0.15);
+    B.torse.rotation.x += q * (-0.25 * a + 0.45 * d);
+    B.tete.rotation.x += q * (-0.2 * a + 0.15 * d);
+    B.bassin.rotation.x += q * 0.15 * d;
+    B.cuisse_g.rotation.x += q * -0.5 * d; B.cuisse_d.rotation.x += q * -0.5 * d;
+    B.jambe_g.rotation.x += q * 0.8 * d; B.jambe_d.rotation.x += q * 0.8 * d;
+    B.bassin.position.y -= q * 0.6 * d;
   }
-  {
-    const skirt = new THREE.CylinderGeometry(2.2, 2.6, 1.9, 16, 1, true).translate(0, 2.55, 0);
-    const p = skirt.attributes.position;
-    for (let i = 0; i < p.count; i++) if (p.getY(i) < 1.7) { // le bas déchiré : des pointes inégales
-      const ang = Math.atan2(p.getX(i), p.getZ(i)), k = Math.round((ang + Math.PI) / (Math.PI * 2) * 16);
-      p.setY(i, p.getY(i) - (k % 2 ? 0.45 : 0) - ((k * 7) % 5) * 0.08);
-    }
-    cloth.push(skirt);
-    cloth.push(new THREE.BoxGeometry(1.15, 1.9, 0.12).translate(0, 2.35, 2.45));                    // le pan de devant
-  }
-  // ---- une chaîne en travers du torse (de l'épaule gauche à la hanche droite) ----
-  const c0 = V(-1.9, 6.7, 0), c1 = V(1.95, 3.95, 0), mid = V(0, 5.5, 0);
-  for (let k = 0; k <= 5; k++) {
-    const t = k / 5, p = c0.clone().multiplyScalar((1 - t) * (1 - t)).addScaledVector(mid, 2 * t * (1 - t)).addScaledVector(c1, t * t);
-    p.z = surfZ(p.x, p.y) + 0.06;
-    const g = new THREE.TorusGeometry(0.26, 0.07, 2, 4).rotateZ(-0.6).rotateX(k % 2 ? Math.PI / 2 : 0.2);
-    bronze.push(g.translate(p.x, p.y, p.z));
-  }
-  // ---- les coulures et les lueurs vertes ----
-  for (const [x, y, z, h] of [[0.55, 7.0, null, 0.6], [-0.45, 7.1, null, 0.45], [0.15, 8.35, null, 0.5], [1.2, 5.3, null, 0.9], [-1.3, 5.0, null, 0.7], [0.35, 4.0, null, 0.8],
-    [-4.35, 3.0, 1.5, 0.9], [-3.6, 0.9, 2.0, 0.8], [3.6, 1.6, 1.6, 0.6], [3.3, 4.6, 1.2, 0.6], [-2.6, 6.6, 1.3, 0.6], [2.3, 6.3, 1.2, 0.5]]) {
-    const zz = z ?? surfZ(x, y - h / 2) + 0.02;
-    glow.push(new THREE.ConeGeometry(0.11, h, 4).rotateX(Math.PI).translate(x, y - h / 2, zz)); // (la pointe en bas)
-  }
-  // ---- les jambes : trapues, pied large et ses orteils (à part, pivot à la hanche) ----
-  const legs = [];
-  for (const sx of [-1, 1]) {
-    const hx = sx * 1.25, hy = 2.7;
-    const hip = V(hx, hy, 0), knee = V(sx * 1.4, 1.45, 0.3), ank = V(sx * 1.45, 0.45, 0.15);
-    const parts = [
-      tube([hip.clone().add(V(0, 0.2, 0)), hip.clone().lerp(knee, 0.5), knee], [1.05, 1.12, 0.86], 8, false),
-      tube([knee, knee.clone().lerp(ank, 0.4), ank], [0.86, 0.92, 0.62], 8, false),
-      blob(0.78, sx * 1.47, 0.38, 0.65, 1.15, 0.5, 1.45, 0),                                      // le pied
-    ];
-    for (let k = 0; k < 3; k++) parts.push(new THREE.OctahedronGeometry(0.26, 0).scale(1, 0.75, 1.25).translate(sx * 1.47 + (k - 1) * 0.4, 0.2, 1.6 - Math.abs(k - 1) * 0.1)); // les orteils
-    for (const g of parts) g.translate(-hx, -hy, 0);
-    legs.push({ hip: [hx, hy, 0], men: merge(parts) });
-  }
-  const puddles = [];
-  for (const [x, z, r] of [[-3.4, 2.1, 0.8], [1.6, 2.6, 0.5], [3.2, 2.0, 0.45], [-1.2, 2.9, 0.35]]) puddles.push(new THREE.CircleGeometry(r, 7).rotateX(-Math.PI / 2).translate(x, 0.06, z)); // flaques
-  const sc = (g) => g.scale(TROLL_K, TROLL_K, TROLL_K);
-  for (const l of legs) { l.hip = l.hip.map((v) => v * TROLL_K); sc(l.men); }
-  return { men: sc(merge(body)), flag: sc(merge(cloth)), pole: sc(merge(glow)), gear: sc(merge(bronze)), puddle: sc(merge(puddles)), legs };
 }
 const TROLL_K = 1.25;
 
@@ -659,7 +588,7 @@ export function bronzeMaterial(dark = false) { // (étape 635 : aussi pour les m
 /** Étape 272 : les couleurs d'une armée obscure — noir-violet (la couleur du joueur reste : « flag »). */
 function darkTones(hex, kind) {
   const base = new THREE.Color(hex);
-  if (kind === 'troll') return { men: new THREE.Color('#4a3a5c'), flag: base.clone(), pole: new THREE.Color('#b47cff'), gear: new THREE.Color('#5b3f8a') };
+  if (kind === 'troll') return { men: new THREE.Color('#4a3a5c'), flag: base.clone(), pole: new THREE.Color('#b47cff'), gear: new THREE.Color('#5b3f8a'), bone: new THREE.Color('#9a8fb0') };
   if (kind === 'mine') return { men: new THREE.Color(BRONZE_DARK), flag: base.clone() }; // (étape 632 : le bronze teinté de violet)
   if (kind === 'turret') return { men: new THREE.Color('#3b2d4d'), flag: base.clone(), orn: new THREE.Color('#9c86c4'), bronze: new THREE.Color(BRONZE_DARK) }; // (étape 627 : bronze orné teinté de violet)
   return { men: new THREE.Color('#3b2d4d'), flag: base.clone(), pole: new THREE.Color('#1b1424'), gear: new THREE.Color('#7a5cc0'), skin: new THREE.Color('#4e3d63'), ...Object.fromEntries((BRONZE_PARTS[kind] ?? []).map((k) => [k, new THREE.Color(BRONZE_DARK)])) }; // (étape 619 : le bronze, teinté de violet) // (étape 616 : le bronze teinté de violet)
@@ -667,7 +596,7 @@ function darkTones(hex, kind) {
 function tones(hex, kind = 'infantry', dark = false) {
   if (dark) return darkTones(hex, kind);
   const base = new THREE.Color(hex);
-  if (kind === 'troll') return { men: new THREE.Color('#7d8a6c'), flag: base.clone(), pole: new THREE.Color('#8cff32'), gear: new THREE.Color('#a27a3c') };
+  if (kind === 'troll') return { men: new THREE.Color('#7d8a6c'), flag: base.clone(), pole: new THREE.Color('#8cff32'), gear: new THREE.Color('#a27a3c'), bone: new THREE.Color('#e8dfc4') }; // (étape 646 : bone — les dents)
   if (kind === 'mine') return { men: new THREE.Color(BRONZE), flag: base.clone() }; // (étape 632 : le bronze lisse, les yeux à la couleur du joueur)
   if (kind === 'turret') return { men: new THREE.Color('#b0843f'), flag: base.clone(), orn: new THREE.Color('#ffffff'), bronze: new THREE.Color(BRONZE) }; // (étape 245 : bronze, et la couleur du joueur ; étape 627 : bronze orné — texturé —, bronze lisse)
   if (kind === 'ancient') return { men: new THREE.Color('#b8743c'), flag: base.clone() }; // (étape 462 : le bronze des bâtiments, la couleur du joueur)
@@ -888,6 +817,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
         if (d.t > G.fall) tilt = G.tilt - 0.07 * Math.max(0, Math.sin(Math.min(1, (d.t - G.fall) / 0.35) * Math.PI)); // (petit rebond)
         n.rotation.x = tilt;
         n.position.y = groundY - 0.35 * k * k;
+        if (it.rig) { const B = it.rig.bones; B.epaule_g.rotation.set(-1.5 * k, 0, -0.25 * k); B.epaule_d.rotation.set(-1.5 * k, 0, 0.25 * k); B.tete.rotation.x = -0.5 * k; } // (étape 646 : il tend les bras en tombant, la tête relevée)
         if (!d.impact && d.t >= G.fall) {
           d.impact = true;
           const yaw = n.rotation.y, reach = 6.5 * TROLL_K;
@@ -944,6 +874,13 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
     if (bronze) for (const k of bronze) { materials[k].dispose(); materials[k] = bronzeMaterial(!!army.dark); }
     if (!army.dark && ((army.kind ?? 'infantry') === 'infantry' || army.kind === 'archer' || army.kind === 'saboteur')) materials.skin.map = loadTexture('armees/ouvrier-peau.jpg', { srgb: true, repeat: true }); // (étapes 617-618 : la tête texturée — peau)
     if (walkers(army.kind ?? 'infantry')) for (const k of walkParts(army.kind)) if (materials[k]) addWalk(materials[k]); // (étape 255 : ils marchent — étape 268 : les ouvriers aussi)
+    if (army.kind === 'troll') { // (étape 646 : la texture cuite — détail et AO — sur la peau, le pagne, les dents et le bronze, brillant)
+      const tex = loadTexture('armees/geant.jpg', { srgb: true, anisotropy: 4 });
+      for (const k of ['men', 'flag', 'bone']) materials[k].map = tex;
+      materials.gear.dispose();
+      materials.gear = bronzeMaterial(!!army.dark);
+      materials.gear.map = tex;
+    }
     if (army.kind === 'troll') { materials.pole.emissive.set(army.dark ? '#7a3cf0' : '#4fbf1a'); materials.pole.emissiveIntensity = 0.9; } // (lueurs vertes ; obscur : violettes)
     if (army.dark) for (const k of ['men', 'gear', ...(army.kind === 'turret' ? ['ball', 'orn', 'bronze'] : [])]) if (materials[k]) { materials[k].emissive.set('#2a0f55'); materials[k].emissiveIntensity = 0.6; } // (étape 272 : une lueur violette sourde) (étape 628 : et la tourelle mobile)
     if (army.kind === 'mine') { materials.men.dispose(); materials.men = bronzeMaterial(!!army.dark); } // (étape 632 : le bronze lisse commun)
@@ -954,7 +891,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
     }
     glowMaterial(materials.banner ?? materials.flag); // (étape 303 : la couleur du joueur — bannière, ou ce qui la porte —, émissive)
     const node = new THREE.Group();
-    let cloud = null, turret = null;
+    let cloud = null, turret = null, rig = null;
     if (army.kind === 'turret') { // tourelle mécanique : son propre asset (pas de bannière)
       turret = makeTurret(materials);
       node.add(turret.root);
@@ -964,7 +901,8 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
     } else {
       // (étape 225 : les soldats dans un groupe qui se tourne vers là où l'armée va ; la bannière reste face à la caméra)
       const troop = walkers(army.kind ?? 'infantry') ? new THREE.Group() : node;
-      for (const k of ['men', 'flag', 'pole', 'gear', 'skin', 'helm', 'armor', 'pack']) if (geo[k] && materials[k]) troop.add(meshes[k] = new THREE.Mesh(geo[k], materials[k]));
+      if (geo.skinned) { rig = makeTrollRig(geo, materials); troop.add(rig.root); Object.assign(meshes, rig.meshes); } // (étape 646 : le géant articulé)
+      else for (const k of ['men', 'flag', 'pole', 'gear', 'skin', 'helm', 'armor', 'pack']) if (geo[k] && materials[k]) troop.add(meshes[k] = new THREE.Mesh(geo[k], materials[k]));
       if (geo.bannerFlag) node.add(meshes.bannerFlag = new THREE.Mesh(geo.bannerFlag, materials.banner ?? materials.flag), meshes.bannerPole = new THREE.Mesh(geo.bannerPole, materials.pole));
       if (troop !== node) node.add(troop);
       node.userData.troop = troop;
@@ -1014,7 +952,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       if (army.dark) badge.classList.add('is-dark'); // (étape 272)
       layer.append(badge);
     }
-    items.set(army.id, { node, materials, age: animate ? 0 : POP_S, owner: army.owner, data: army, badge, men: null, kind: army.kind ?? 'infantry', dark: !!army.dark, cloud, turret, meshes, tier, hpBar, legs, gait: 0, walk: 0, blob });
+    items.set(army.id, { node, materials, age: animate ? 0 : POP_S, owner: army.owner, data: army, badge, men: null, kind: army.kind ?? 'infantry', dark: !!army.dark, cloud, turret, meshes, tier, hpBar, legs, rig, gait: 0, walk: 0, blob });
   }
 
   // Étape 144 : quand le serveur envoie une position un peu différente de celle prévue (latence, armée recalée), l'armée ne
@@ -1353,14 +1291,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
           const bob = Math.abs(Math.sin(it.gait)) * 0.14 * it.walk;
           for (const m of Object.values(it.meshes)) m.position.y = bob;
           for (const leg of it.legs) leg.position.y = MSG_HIP_Y + bob;
-        } else if (it.legs) { // étape 222 : le géant marche — ses jambes se balancent l'une après l'autre, son corps tangue un peu
-          const moving = !!it.data.path?.length && !armyPosAt(it.data, nowMs).arrived;
-          it.walk += ((moving ? 1 : 0) - it.walk) * Math.min(1, dt * 5);
-          if (moving) it.gait += dt * 3.2;
-          const sw = Math.sin(it.gait) * 0.5 * it.walk;
-          it.legs[0].rotation.x = sw; it.legs[1].rotation.x = -sw;
-          for (const m of Object.values(it.meshes)) { m.position.y = Math.abs(Math.cos(it.gait)) * 0.25 * it.walk; m.rotation.z = Math.sin(it.gait) * 0.04 * it.walk; }
-        }
+        } else if (it.rig) poseTroll(it, dt, nowMs); // étape 646 : le géant articulé — il respire, marche, frappe le sol pendant le séisme
         if (it.cloud) { it.cloud.rotation.y += dt * 0.7; it.cloud.position.y = Math.sin(nowMs / 700) * 0.25; } // le nuage tourne
         if (it.irr) it.irr.rotation.y -= dt * 1.4; // nuage de l'irradiation (en sens inverse)
         const hide = !!hiddenFn?.(it.owner, it.node.position.x, it.node.position.z, it.data); // (étape 279 : + l'armée — marquée, révélée…)
