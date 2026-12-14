@@ -4,7 +4,6 @@
  *   $title     (string)            titre de la page
  *   $noindex   (bool)              true pour demander aux moteurs de recherche de ne pas indexer
  *   $importmap (array<string,string>) modules importables par leur nom, ex. ['three' => '/assets/js/lib/three/three.module.js']
- *   $navCurrent (string)           lien actif de l'en-tête : 'home' ou 'games'
  *   $bodyClass  (string)           classe du <body> : 'home' = fond spatial en pleine intensité
  *   $mainClass  (string)           classe de la zone centrale : '' (contenu centré) ou 'wide' (pleine largeur)
  */

@@ -6174,7 +6174,7 @@ button.confirm-danger:hover:not(:disabled) {
   justify-content: center;
 }
 
-/* Carte du jeu : l'image 16:9 à gauche (cliquable, « Jouer » au survol) et l'encadré d'infos à droite, dans le même bloc */
+/* Carte du jeu : l'image à gauche, sur toute la hauteur de la carte (au moins 16:9) (cliquable, « Jouer » au survol) et l'encadré d'infos à droite, dans le même bloc */
 .game-card.game-feature {
   flex: 1 1 100%;
   max-width: 980px;
@@ -6190,7 +6190,9 @@ button.confirm-danger:hover:not(:disabled) {
 .game-feature-media {
   position: relative;
   display: block;
-  aspect-ratio: 16 / 9;
+  align-self: stretch; /* (étire l'image sur toute la hauteur de la carte) */
+  min-height: 100%;
+  aspect-ratio: 16 / 9; /* (hauteur minimale ; plus haute si l'encadré d'infos l'est : l'image recadrée remplit tout) */
   overflow: hidden;
   border-right: 1px solid var(--glass-border);
 }

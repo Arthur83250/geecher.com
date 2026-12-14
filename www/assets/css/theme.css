@@ -123,7 +123,6 @@ body:not(.home) .bg-space i:nth-child(3) { opacity: .07; }
 
 .glass,
 .card,
-.site-header,
 .site-footer-pill {
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
@@ -227,28 +226,18 @@ form button, #start, #leave, #end-game { margin-top: 1rem; width: 100%; }
   color: #ffe58f; font-weight: 600;
 }
 
-/* ---------- Structure de page : en-tête flottant, contenu, pied ---------- */
+/* ---------- Structure de page : logo, contenu, pied ---------- */
 
+/* Plus de barre de navigation : le logo seul, fixe, tout en haut à gauche de l'écran */
 .site-header {
   position: fixed; z-index: 5;
-  top: .75rem; left: 50%; transform: translateX(-50%);
-  width: min(var(--page-w), calc(100% - 1.5rem));
+  top: .75rem; left: .9rem;
   height: 3.5rem;
-  border-radius: var(--r-pill); /* barre en pilule */
+  display: flex; align-items: center;
 }
-.site-nav {
-  display: flex; align-items: center; gap: .25rem;
-  height: 100%; padding: 0 .55rem 0 .6rem;
-}
-.site-logo { display: flex; align-items: center; margin-right: .6rem; border-radius: 50%; }
-.site-logo img { display: block; height: 2.3rem; width: auto; filter: drop-shadow(0 0 8px rgba(238, 154, 244, .45)); }
-.site-nav a:not(.site-logo) {
-  padding: .4rem 1rem; border-radius: var(--r-pill);
-  color: var(--muted); text-decoration: none; font-weight: 600;
-  transition: background .15s, color .15s;
-}
-.site-nav a:not(.site-logo):hover { color: #fff; background: var(--glass-bg-hover); }
-.site-nav a[aria-current="page"] { color: #fff; background: rgba(208, 70, 230, .3); box-shadow: inset 0 0 0 1px rgba(238, 154, 244, .4); }
+.site-logo { display: flex; align-items: center; border-radius: 50%; }
+.site-logo img { display: block; height: 2.8rem; width: auto; filter: drop-shadow(0 0 8px rgba(238, 154, 244, .45)); transition: transform .15s; }
+.site-logo:hover img { transform: scale(1.06); }
 
 .site-main {
   flex: 1;
@@ -305,11 +294,11 @@ button.slot-dot:hover, button.slot-dot:focus-visible { transform: scale(1.15); b
 .slot-team.is-allied .slot-team-select { border-color: rgba(243, 210, 122, .55); }
 .slot-team-select { min-width: 7.5rem; }
 
-/* Étape 458 : page d'accueil — joueurs en ligne et salons ouverts, fixe en haut à droite (dans la barre de navigation) */
+/* Étape 458 : page d'accueil — joueurs en ligne et salons ouverts, fixe tout en haut à droite de l'écran (en face du logo) */
 .site-stats {
   position: fixed; z-index: 6;
   top: calc(.75rem + 1.75rem); transform: translateY(-50%);
-  right: calc((100vw - min(var(--page-w), calc(100vw - 1.5rem))) / 2 + .7rem);
+  right: .9rem;
   display: flex; align-items: center; gap: .35rem;
   padding: .3rem .45rem; border-radius: var(--r-pill);
   background: var(--glass-bg-dark); border: 1px solid var(--glass-border);

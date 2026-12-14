@@ -4,7 +4,6 @@
  * puis les jeux hors Biome (app/games.php), qui mènent directement à leur page.
  */
 $title = 'geecher.com - Jeux en ligne';
-$navCurrent = 'home';
 $mainClass = 'wide';
 $bodyClass = 'home';
 require __DIR__ . '/partials/head.php';

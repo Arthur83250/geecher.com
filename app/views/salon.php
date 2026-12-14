@@ -9,7 +9,6 @@ $solo = $solo ?? false;
 $base = game_url($gameId);
 $title = ($solo ? 'Partie solo' : 'Salon ' . $roomCode) . ' - ' . $game['title'] . ' - geecher.com';
 $noindex = true;
-$navCurrent = 'games';
 $importmap = [];
 if ($game['kind'] === '3d') { // les bibliothèques 3D ne sont déclarées que pour les jeux qui s'en servent
     $importmap = [

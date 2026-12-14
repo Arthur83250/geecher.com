@@ -6,7 +6,6 @@
  * @var array  $biomeGames  ses jeux : identifiant => fiche (app/games.php)
  */
 $title = $biome['title'] . ' - geecher.com';
-$navCurrent = 'games';
 $mainClass = 'wide';
 require __DIR__ . '/partials/head.php';
 ?>
