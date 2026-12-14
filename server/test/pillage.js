@@ -5,8 +5,8 @@
 // Usage : node test/pillage.js (depuis server/)
 
 const assert = require('node:assert/strict');
-const { RoomManager } = require('../src/rooms');
-const zones = require('../src/abondance/zones.js');
+const { RoomManager } = require('../src/engine/rooms.js');
+const zones = require('../src/biomes/abondance/zones.js');
 const { giveBarracks } = require('./_barracks.js');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -78,7 +78,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(c && c.by === pa.id && c.until - c.since === zones.CAPTURE_MS, 'le minuteur');
     assert.equal(pillageMsgs(b).filter((m) => m.event === 'start').length, 1, 'Bob est prévenu, une fois');
     assert.equal(pillageMsgs(a).filter((m) => m.event === 'begin').length, 1);
-    const fog = require('../src/fog.js');
+    const fog = require('../src/engine/fog.js');
     assert.deepEqual(fog.viewFor(game, pb.id, t).captures[forest], [pa.id, c.since, c.until, sab.id], 'le minuteur, dans l\'état envoyé');
   });
 

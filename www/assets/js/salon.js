@@ -2,11 +2,12 @@
 // Tout texte venant du réseau est affiché avec textContent, jamais en HTML brut.
 
 import { Net } from './net.js';
+import { SoloNet } from './solo-net.js'; // (étape 650 : la partie solo, sans serveur)
 import { installAudioUnlock, stopMusic } from './sound.js';
 import { createSoundSettings } from './sound-settings.js'; // (étape 253 : réglages du son)
-import { PLAYABLE_TEAMS as TEAMS } from './games/abondance/reglages.js'; /* (étape 487 : seulement les Dieux-rois jouables) */ // (étape 180 : les équipes, des Dieu-rois)
-import { createLoadingScreen, portraitImage } from './games/abondance/loading-screen.js'; // (étape 182 : écran de chargement)
-import { DIEU_ROIS, DIEU_ROIS_LORE, DIEU_ROIS_PITCH } from './games/abondance/dieu-rois.js'; // (étape 192 : aperçu des équipes dans le salon)
+import { PLAYABLE_TEAMS as TEAMS } from './biomes/abondance/reglages.js'; /* (étape 487 : seulement les Dieux-rois jouables) */ // (étape 180 : les équipes, des Dieu-rois)
+import { createLoadingScreen, portraitImage } from './games/guerre-des-dieux-rois/loading-screen.js'; // (étape 182 : écran de chargement)
+import { DIEU_ROIS, DIEU_ROIS_LORE, DIEU_ROIS_PITCH } from './biomes/abondance/dieu-rois.js'; // (étape 192 : aperçu des équipes dans le salon)
 import { GAME_LOADERS } from './games/registry.js';
 import { colorFor, PLAYER_COLORS } from './games/shared/palette.js';
 
@@ -18,8 +19,19 @@ const byId = (id) => document.getElementById(id);
 const salon = byId('salon');
 const roomCode = salon.dataset.roomCode;
 const gameId = salon.dataset.game;
-// Étape 115 : Abondance se joue sur 6 places ; l'hôte peut mettre une IA dans une place libre
-const SLOTTED = gameId === 'abondance';
+const BASE = salon.dataset.base || `/${gameId}`; // (étape 650 : la page du jeu, /<biome>/<jeu>)
+// Étape 650 : partie SOLO — le moteur tourne dans le navigateur (SoloNet) ; pas de salon sur le serveur, pas de lien à partager
+const SOLO = salon.dataset.solo === '1';
+// Étape 115 : la Guerre des Dieux-Rois se joue sur 6 places ; l'hôte peut mettre une IA dans une place libre
+const SLOTTED = gameId === 'guerre-des-dieux-rois';
+const BOT_LEVELS = ['easy', 'normal', 'hard'];
+// Étape 650 : en solo, le nombre d'IA et leur niveau, choisis sur la page du jeu (?ia=3&niveau=normal)
+const soloSetup = (() => {
+  const q = new URLSearchParams(location.search);
+  const bots = Math.max(1, Math.min(5, Number.parseInt(q.get('ia') ?? '3', 10) || 3));
+  const level = BOT_LEVELS.includes(q.get('niveau')) ? q.get('niveau') : 'normal';
+  return { bots, level };
+})();
 const BOT_LABELS = { easy: 'IA facile', normal: 'IA normale', hard: 'IA difficile' };
 
 const els = {
@@ -56,10 +68,10 @@ const els = {
 
 const TOKEN_KEY = 'geecher:room:' + roomCode;
 
-const store = {
-  getToken() { try { return sessionStorage.getItem(TOKEN_KEY); } catch { return null; } },
-  setToken(token) { try { sessionStorage.setItem(TOKEN_KEY, token); } catch { /* indisponible */ } },
-  clearToken() { try { sessionStorage.removeItem(TOKEN_KEY); } catch { /* indisponible */ } },
+const store = { // (en solo, rien à retenir : la partie meurt avec la page)
+  getToken() { if (SOLO) return null; try { return sessionStorage.getItem(TOKEN_KEY); } catch { return null; } },
+  setToken(token) { if (SOLO) return; try { sessionStorage.setItem(TOKEN_KEY, token); } catch { /* indisponible */ } },
+  clearToken() { if (SOLO) return; try { sessionStorage.removeItem(TOKEN_KEY); } catch { /* indisponible */ } },
   getName() { try { return localStorage.getItem('geecher:name') ?? ''; } catch { return ''; } },
   setName(name) { try { localStorage.setItem('geecher:name', name); } catch { /* indisponible */ } },
 };
@@ -684,6 +696,7 @@ function handleMessage(msg) {
       hideJoinPanel();
       setMessage('');
       setStatus('');
+      if (SOLO) addSoloBots(msg.players);
       break;
 
     case 'player_joined':
@@ -940,14 +953,33 @@ function handleError(msg) {
 
 // ---------- Connexion ----------
 
-const net = new Net();
+const net = SOLO ? new SoloNet() : new Net();
 
 function sendJoin(extra = {}) {
   net.send('join_room', { code: roomCode, game: gameId, ...extra });
 }
 
+/** Étape 650 : en solo, à l'arrivée dans la partie, les IA demandées prennent les places libres (une seule fois). */
+let soloBotsAdded = false;
+function addSoloBots(players) {
+  if (soloBotsAdded || !SLOTTED) return;
+  soloBotsAdded = true;
+  const taken = new Set(players.map((p) => p.slot));
+  let left = soloSetup.bots;
+  for (let slot = 0; slot < state.maxPlayers && left > 0; slot++) {
+    if (taken.has(slot)) continue;
+    net.send('set_slot', { slot, value: soloSetup.level });
+    left--;
+  }
+}
+
 net.on('open', () => {
   setStatus('');
+  if (SOLO) { // pas de salon à rejoindre : on crée la partie, dont on est l'hôte
+    const name = store.getName();
+    net.send('create_room', name ? { game: gameId, name } : { game: gameId });
+    return;
+  }
   if (state.token) {
     const name = store.getName();
     sendJoin({ token: state.token, ...(name ? { name } : {}) });
@@ -958,7 +990,7 @@ net.on('open', () => {
 
 net.on('message', handleMessage);
 
-net.on('close', () => setStatus('Connexion perdue, reconnexion…'));
+net.on('close', () => { if (!SOLO) setStatus('Connexion perdue, reconnexion…'); });
 net.on('reconnecting', ({ attempt }) => setStatus(`Connexion perdue, nouvelle tentative (${attempt})…`));
 net.on('gave_up', ({ code }) => {
   setStatus('');
@@ -969,14 +1001,14 @@ net.on('gave_up', ({ code }) => {
   );
 });
 
-setStatus('Connexion au serveur…');
+setStatus(SOLO ? 'Préparation de la partie…' : 'Connexion au serveur…');
 setMessage('');
 render();
 net.connect();
 
 // ---------- Actions de l'utilisateur ----------
 
-els.link.value = location.origin + '/' + gameId + '/salon/' + roomCode;
+if (!SOLO) els.link.value = location.origin + BASE + '/salon/' + roomCode;
 
 els.copy.addEventListener('click', async () => {
   try {
@@ -1034,17 +1066,20 @@ function leaveRoom() {
   store.clearToken();
   leaveGame();
   net.close();
-  location.assign('/');
+  location.assign(SOLO ? BASE : '/'); // (étape 650 : en solo, retour à la page du jeu)
 }
 
+const LEAVE_ROOM = SOLO
+  ? { title: 'Quitter la partie ?', text: 'Es-tu sûr de vouloir quitter la partie solo ?', ok: 'Quitter' }
+  : { title: 'Quitter le salon ?', text: 'Es-tu sûr de vouloir quitter le salon ?', ok: 'Quitter le salon' };
 els.leave.addEventListener('click', async () => {
-  if (await confirmDialog({ title: 'Quitter le salon ?', text: 'Es-tu sûr de vouloir quitter le salon ?', ok: 'Quitter le salon' })) leaveRoom();
+  if (await confirmDialog(LEAVE_ROOM)) leaveRoom();
 });
 els.gameLeave.addEventListener('click', async () => {
   const inGame = view3d && !state.over;
   if (await confirmDialog(inGame
-    ? { title: 'Quitter la partie ?', text: 'Es-tu sûr de vouloir quitter la partie ? Tu quitteras aussi le salon.', ok: 'Quitter la partie' }
-    : { title: 'Quitter le salon ?', text: 'Es-tu sûr de vouloir quitter le salon ?', ok: 'Quitter le salon' })) leaveRoom();
+    ? { title: 'Quitter la partie ?', text: SOLO ? 'Es-tu sûr de vouloir quitter la partie ?' : 'Es-tu sûr de vouloir quitter la partie ? Tu quitteras aussi le salon.', ok: 'Quitter la partie' }
+    : LEAVE_ROOM)) leaveRoom();
 });
 
 /**

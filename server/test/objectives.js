@@ -4,8 +4,8 @@
 // avec une horloge simulée : aucun réseau, aucune attente.  Usage : node test/objectives.js
 
 const assert = require('node:assert/strict');
-const maze = require('../src/maze.mjs');
-const { RoomManager } = require('../src/rooms.js');
+const maze = require('../src/engine/maze.js');
+const { RoomManager } = require('../src/engine/rooms.js');
 
 let passed = 0;
 const step = (name, fn) => { fn(); passed++; console.log('  ok  ' + name); };

@@ -4,8 +4,8 @@
 // (invisible, elle explose au passage d'une armée ennemie) et se déterre. Usage : node test/mines.js (depuis server/)
 
 const assert = require('node:assert/strict');
-const { RoomManager } = require('../src/rooms');
-const zones = require('../src/abondance/zones.js');
+const { RoomManager } = require('../src/engine/rooms.js');
+const zones = require('../src/biomes/abondance/zones.js');
 const { giveBarracks } = require('./_barracks.js');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

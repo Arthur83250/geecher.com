@@ -5,8 +5,8 @@
 // Usage :  node test/boulders.js   (depuis le dossier server/)
 
 const assert = require('node:assert/strict');
-const { RoomManager } = require('../src/rooms');
-const zones = require('../src/abondance/zones.js');
+const { RoomManager } = require('../src/engine/rooms.js');
+const zones = require('../src/biomes/abondance/zones.js');
 const { giveBarracks } = require('./_barracks.js');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -72,7 +72,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   });
 
   await step('étape 307 : les rochers du décor se brisent à tout moment (même hors de l\'Obscurité)', () => {
-    const { ROCKS } = require('../src/abondance/terrain.js');
+    const { ROCKS } = require('../src/biomes/abondance/terrain.js');
     assert.equal(Object.keys(game.rocks).length, ROCKS.length);
     const i = 0, k = ROCKS[i];
     const q = game.armies.find((x) => x.owner === pa.id);

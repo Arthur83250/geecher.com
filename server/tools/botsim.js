@@ -1,8 +1,8 @@
 'use strict';
 // Partie simulée entre IA (étape 116) : un humain qui ne fait rien + des IA ; un bilan toutes les 2 min de jeu.
 // Usage (depuis server/) :  MIN=12 LEVELS=easy,normal,hard node tools/botsim.js
-const { RoomManager } = require('../src/rooms');
-const zones = require('../src/abondance/zones.js');
+const { RoomManager } = require('../src/engine/rooms.js');
+const zones = require('../src/biomes/abondance/zones.js');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fakeWs = () => ({ readyState: 1, send() {} });
 (async () => {

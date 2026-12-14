@@ -1,0 +1,4 @@
+{
+  "//": "Étape 650 : les scripts du site sont des modules ES (pour Node aussi : test/solo.js charge la partie solo).",
+  "type": "module"
+}

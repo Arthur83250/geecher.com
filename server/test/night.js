@@ -5,8 +5,8 @@
 // Thibalde (butin de la nuit, garde des traîtres). Usage : node test/night.js (depuis server/)
 
 const assert = require('node:assert/strict');
-const { RoomManager } = require('../src/rooms');
-const zones = require('../src/abondance/zones.js');
+const { RoomManager } = require('../src/engine/rooms.js');
+const zones = require('../src/biomes/abondance/zones.js');
 // (étape 281 : les avantages des dieux de l'ombre sont mis de côté — remis ici le temps du test, le code est resté en place)
 assert.ok(Object.values(zones.HEROES).every((h) => !Object.keys(h.perks).some((k) => Object.values(zones.DARK_GOD_PERKS).some((p) => k in p))) /* (étape 449 : Valérion a ses propres avantages) */, 'aucun avantage actif');
 for (const [k, p] of Object.entries(zones.DARK_GOD_PERKS)) zones.HEROES[k].perks = { ...p };
@@ -42,7 +42,7 @@ const MIN = 60000;
 
   // Étape 317 : les objets de la nuit n'apparaissent plus ; pour tester ce qui reste de leur mécanique, on en pose à la main
   const seedRelics = (n = 8) => {
-    const pf = require('../src/abondance/pathfind.js'), T = require('../src/abondance/terrain.js'), types = Object.keys(zones.NIGHT_RELICS.types);
+    const pf = require('../src/biomes/abondance/pathfind.js'), T = require('../src/biomes/abondance/terrain.js'), types = Object.keys(zones.NIGHT_RELICS.types);
     for (let x = -250; x <= 250 && game.relics.length < n; x += 23) for (let z = -250; z <= 250 && game.relics.length < n; z += 23) {
       if (![[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]].every(([dx, dz]) => pf.isWalkable(x + dx, z + dz))) continue;
       if (Object.values(game.zones).some((c) => Math.hypot(c[0] - x, c[1] - z) < 45) || T.SOLIDS.some((k) => Math.hypot(k.x - x, k.z - z) < k.r + 6)) continue;

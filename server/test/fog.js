@@ -4,9 +4,9 @@
 // Usage :  node test/fog.js   (depuis le dossier server/)
 
 const assert = require('node:assert/strict');
-const { RoomManager } = require('../src/rooms');
-const zones = require('../src/abondance/zones.js');
-const pathfind = require('../src/abondance/pathfind.js');
+const { RoomManager } = require('../src/engine/rooms.js');
+const zones = require('../src/biomes/abondance/zones.js');
+const pathfind = require('../src/biomes/abondance/pathfind.js');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fakeWs = () => { const ws = { readyState: 1, sent: [], send(s) { ws.sent.push(JSON.parse(s)); } }; return ws; };
@@ -131,7 +131,7 @@ function near(x, z, d) {
     // un événement loin de tout le monde, appartenant à Bob : Bob le reçoit, Alice non
     game.armies = game.armies.filter((q) => q !== aArmy);
     manager.combat(room, t); // (rien à combattre)
-    const send = (ev) => { for (const p of [pa, pb]) { const l = require('../src/fog.js').eventsFor(game, p.id, [ev], t); if (l.length) p.send({ type: 'destroyed', events: l }); } };
+    const send = (ev) => { for (const p of [pa, pb]) { const l = require('../src/engine/fog.js').eventsFor(game, p.id, [ev], t); if (l.length) p.send({ type: 'destroyed', events: l }); } };
     send({ kind: 'army', x: far[0], z: far[1], owner: pb.id });
     assert.equal(a.sent.length, before);
     assert.equal(b.sent.length, beforeB + 1);

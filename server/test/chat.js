@@ -4,8 +4,8 @@
 // longueur limitée ; pas plus de 4 messages par 5 s. Usage : node test/chat.js (depuis server/)
 
 const assert = require('node:assert/strict');
-const { RoomManager } = require('../src/rooms');
-const { filterMessage } = require('../src/chat-filter.js');
+const { RoomManager } = require('../src/engine/rooms.js');
+const { filterMessage } = require('../src/engine/chat-filter.js');
 
 const fakeWs = () => { const ws = { readyState: 1, sent: [], send(s) { ws.sent.push(JSON.parse(s)); } }; return ws; };
 const chats = (ws) => ws.sent.filter((m) => m.type === 'chat');
@@ -21,7 +21,7 @@ manager.joinRoom(c, room.code, 'Cleo', undefined, 'abondance');
 const [pa, pb, pc] = room.sortedPlayers();
 let t = 1e6;
 manager.startGame(room, pa);
-room.game.alliances = { [require('../src/abondance/zones.js').pairKey(pa.id, pb.id)]: { a: pa.id, b: pb.id, until: Infinity } }; // (Alice et Bob sont alliés)
+room.game.alliances = { [require('../src/biomes/abondance/zones.js').pairKey(pa.id, pb.id)]: { a: pa.id, b: pb.id, until: Infinity } }; // (Alice et Bob sont alliés)
 
 step('aux alliés : seulement ses alliés (l\'auteur compris)', () => {
   assert.ok(manager.chat(room, pa, { text: '  On attaque au nord ', scope: 'team' }, t).ok);

@@ -1,10 +1,13 @@
 <?php
 /**
- * @var string $roomCode  code du salon, déjà validé par le routeur
+ * @var ?string $roomCode code du salon, déjà validé par le routeur (null : partie solo)
+ * @var bool    $solo     étape 650 : partie SOLO — contre des IA, le moteur tourne dans le navigateur (pas de salon sur le serveur)
  * @var string $gameId    identifiant du jeu (déjà validé par le routeur)
  * @var array  $game      fiche du jeu (app/games.php)
  */
-$title = 'Salon ' . $roomCode . ' - ' . $game['title'] . ' - geecher.com';
+$solo = $solo ?? false;
+$base = game_url($gameId);
+$title = ($solo ? 'Partie solo' : 'Salon ' . $roomCode) . ' - ' . $game['title'] . ' - geecher.com';
 $noindex = true;
 $navCurrent = 'games';
 $importmap = [];
@@ -17,11 +20,15 @@ if ($game['kind'] === '3d') { // les bibliothèques 3D ne sont déclarées que p
 $scripts = ['/assets/js/salon.js'];
 require __DIR__ . '/partials/head.php';
 ?>
-<main class="card" id="salon" data-room-code="<?= e($roomCode) ?>" data-game="<?= e($gameId) ?>" data-kind="<?= e($game['kind']) ?>">
+<main class="card" id="salon" data-room-code="<?= e($roomCode ?? '') ?>" data-game="<?= e($gameId) ?>" data-base="<?= e($base) ?>" data-kind="<?= e($game['kind']) ?>"<?= $solo ? ' data-solo="1"' : '' ?>>
+<?php if ($solo): ?>
+  <h1>Partie solo</h1>
+<?php else: ?>
   <h1>Salon <span class="code"><?= e($roomCode) ?></span></h1>
+<?php endif; ?>
   <p class="muted game-name"><?= e($game['title']) ?></p>
 
-  <p id="status" class="status" role="status" aria-live="polite">Connexion au serveur…</p>
+  <p id="status" class="status" role="status" aria-live="polite"><?= $solo ? 'Préparation de la partie…' : 'Connexion au serveur…' ?></p>
   <p id="message" class="error" role="alert" hidden></p>
 
   <!-- Invité : choisit un pseudo (facultatif) puis rejoint -->
@@ -36,10 +43,12 @@ require __DIR__ . '/partials/head.php';
   <!-- Lobby -->
   <section id="lobby" hidden>
     <p id="result" class="result" role="status" hidden></p>
-    <label for="share-link">Lien à partager</label>
-    <div class="row">
-      <input id="share-link" type="text" readonly value="">
-      <button id="copy-link" type="button">Copier</button>
+    <div id="share-block"<?= $solo ? ' hidden' : '' ?>>
+      <label for="share-link">Lien à partager</label>
+      <div class="row">
+        <input id="share-link" type="text" readonly value="">
+        <button id="copy-link" type="button">Copier</button>
+      </div>
     </div>
 
     <h2>Joueurs <span id="player-count" class="muted"></span></h2>
@@ -52,7 +61,7 @@ require __DIR__ . '/partials/head.php';
 
     <button id="start" type="button" hidden>Lancer la partie</button>
     <p id="waiting" class="muted" hidden>En attente de l'hôte pour lancer la partie…</p>
-    <button id="leave" type="button" class="secondary">Quitter le salon</button>
+    <button id="leave" type="button" class="secondary"><?= $solo ? 'Quitter' : 'Quitter le salon' ?></button>
   </section>
 
   <!-- Partie en cours, sans vue 3D (par exemple si WebGL est indisponible) -->
@@ -62,7 +71,7 @@ require __DIR__ . '/partials/head.php';
     <button id="end-game" type="button" class="secondary" hidden>Terminer la partie</button>
   </section>
 
-  <p class="note"><a href="/<?= e($gameId) ?>">Créer un autre salon</a> · <a href="/#jeux">Tous les jeux</a></p>
+  <p class="note"><a href="<?= e($base) ?>"><?= $solo ? 'Changer de mode de jeu' : 'Créer un autre salon' ?></a> · <a href="<?= isset($game['biome']) ? '/' . e($game['biome']) : '/#jeux' ?>"><?= isset($game['biome']) ? 'Les jeux du Biome' : 'Tous les jeux' ?></a></p>
 </main>
 
 <!-- Vue 3D plein écran, affichée pendant la partie -->
@@ -76,7 +85,7 @@ require __DIR__ . '/partials/head.php';
     <div class="game-exit-box" role="dialog" aria-label="Quitter">
       <p class="game-exit-title">Quitter</p>
       <button id="game-end" type="button" class="secondary" hidden>Terminer la partie</button>
-      <button id="game-leave" type="button" class="secondary">Quitter le salon</button>
+      <button id="game-leave" type="button" class="secondary"><?= $solo ? 'Quitter la partie' : 'Quitter le salon' ?></button>
       <button id="game-exit-cancel" type="button" class="game-exit-cancel">Annuler</button>
     </div>
   </div>

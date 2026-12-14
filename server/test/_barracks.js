@@ -2,7 +2,7 @@
 
 // Étape 133 : les armées se construisent dans une caserne. Pour les tests : une caserne finie, posée tout de suite près du
 // centre de commandement d'un joueur (sans passer par l'achat ni le chantier).
-const zones = require('../src/abondance/zones.js');
+const zones = require('../src/biomes/abondance/zones.js');
 
 function giveBarracks(game, pid, near = null) {
   const c = near ?? game.zones[pid];

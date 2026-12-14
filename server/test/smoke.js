@@ -4,7 +4,7 @@
 // puis simule plusieurs joueurs. Usage :  node test/smoke.js   (depuis le dossier server/)
 
 const assert = require('node:assert/strict');
-const maze = require('../src/maze.mjs');
+const maze = require('../src/engine/maze.js');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const WebSocket = require('ws');
@@ -351,7 +351,7 @@ async function main() {
       const m1 = await track();
       m1.send({ type: 'create_room', name: 'Mona', game: 'abondance' });
       const w = await m1.expect('welcome');
-      assert.equal(w.gameId, 'abondance');
+      assert.equal(w.gameId, 'guerre-des-dieux-rois', 'étape 650 : l\'ancien nom « abondance » ouvre la Guerre des Dieux-Rois');
       assert.equal(w.maxPlayers, 6, 'Abondance : 6 joueurs');
 
       const defaultRoom = await track(); // sans précision : labyrinthe (anciens navigateurs)
@@ -366,7 +366,7 @@ async function main() {
       const m2 = await track();
       m2.send({ type: 'join_room', code: w.code, game: 'abondance', name: 'Max' });
       const w2 = await m2.expect('welcome');
-      assert.equal(w2.gameId, 'abondance');
+      assert.equal(w2.gameId, 'guerre-des-dieux-rois');
       await m1.expect('player_joined');
 
       // Démarrage : pas de graine, pas de position, pas de snapshot

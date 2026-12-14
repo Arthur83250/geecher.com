@@ -1,8 +1,12 @@
-// Page d'accueil : crée un salon puis ouvre la page du salon.
+// Page d'un jeu. Étape 650 : deux modes de jeu —
+//   Solo : ouvre <base>/solo?ia=N&niveau=… (la partie tourne dans le navigateur : aucun salon sur le serveur) ;
+//   Multijoueur : crée un salon sur le serveur puis ouvre sa page (<base>/salon/CODE).
 
 import { Net } from './net.js';
 
-const gameId = document.getElementById('game-home').dataset.game;
+const root = document.getElementById('game-home');
+const gameId = root.dataset.game;
+const base = root.dataset.base || `/${gameId}`;
 const form = document.getElementById('create-form');
 const nameInput = document.getElementById('name');
 const button = document.getElementById('create-button');
@@ -56,7 +60,7 @@ form.addEventListener('submit', (event) => {
       if (name) saveName(name);
       saveToken(msg.code, msg.token);
       net.close();
-      location.assign(`/${gameId}/salon/${encodeURIComponent(msg.code)}`);
+      location.assign(`${base}/salon/${encodeURIComponent(msg.code)}`);
     } else if (msg.type === 'error') {
       fail(msg.message);
     }
@@ -64,6 +68,18 @@ form.addEventListener('submit', (event) => {
 
   net.on('gave_up', () => fail('Impossible de joindre le serveur de jeu.'));
   net.connect();
+});
+
+// Solo : pas de serveur — on retient le pseudo et on ouvre la partie avec le nombre d'IA et leur niveau
+const soloButton = document.getElementById('solo-button');
+soloButton?.addEventListener('click', () => {
+  const name = nameInput.value.trim();
+  if (name) saveName(name);
+  const params = new URLSearchParams({
+    ia: document.getElementById('solo-bots')?.value ?? '3',
+    niveau: document.getElementById('solo-level')?.value ?? 'normal',
+  });
+  location.assign(`${base}/solo?${params}`);
 });
 
 // Retour avec le bouton "précédent" : la page peut revenir figée dans l'état "en cours"

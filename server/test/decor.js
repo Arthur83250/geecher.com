@@ -5,10 +5,10 @@
 // Les objets de la nuit sont 50. Usage : node test/decor.js (depuis server/)
 
 const assert = require('node:assert/strict');
-const { RoomManager } = require('../src/rooms');
-const zones = require('../src/abondance/zones.js');
-const pathfind = require('../src/abondance/pathfind.js');
-const { ROCKS, DECOR } = require('../src/abondance/terrain.js');
+const { RoomManager } = require('../src/engine/rooms.js');
+const zones = require('../src/biomes/abondance/zones.js');
+const pathfind = require('../src/biomes/abondance/pathfind.js');
+const { ROCKS, DECOR } = require('../src/biomes/abondance/terrain.js');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fakeWs = () => { const ws = { readyState: 1, sent: [], send(s) { ws.sent.push(JSON.parse(s)); } }; return ws; };
@@ -73,7 +73,7 @@ const MIN = 60000;
 
   // Étape 317 : les objets de la nuit n'apparaissent plus ; pour tester ce qui reste de leur mécanique, on en pose à la main
   const seedRelics = (n = 8) => {
-    const pf = require('../src/abondance/pathfind.js'), T = require('../src/abondance/terrain.js'), types = Object.keys(zones.NIGHT_RELICS.types);
+    const pf = require('../src/biomes/abondance/pathfind.js'), T = require('../src/biomes/abondance/terrain.js'), types = Object.keys(zones.NIGHT_RELICS.types);
     for (let x = -250; x <= 250 && game.relics.length < n; x += 23) for (let z = -250; z <= 250 && game.relics.length < n; z += 23) {
       if (![[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]].every(([dx, dz]) => pf.isWalkable(x + dx, z + dz))) continue;
       if (Object.values(game.zones).some((c) => Math.hypot(c[0] - x, c[1] - z) < 45) || T.SOLIDS.some((k) => Math.hypot(k.x - x, k.z - z) < k.r + 6)) continue;
@@ -125,7 +125,7 @@ const MIN = 60000;
   await step('étape 283 : des guerriers s\'approchent jusqu\'au bord d\'un objet de la nuit avant de frapper', () => {
     const r = game.relics[1];
     const q = army(pa.id, r.x, r.z, 10);
-    { const path = require('../src/abondance/pathfind.js').findPath(r.x, r.z, r.x + 30, r.z + 30, null); const e = path.at(-1); Object.assign(q, { x: e[0], z: e[1] }); }
+    { const path = require('../src/biomes/abondance/pathfind.js').findPath(r.x, r.z, r.x + 30, r.z + 30, null); const e = path.at(-1); Object.assign(q, { x: e[0], z: e[1] }); }
     const hp0 = r.hp;
     assert.ok(manager.attack(room, pa, { id: q.id, target: { kind: 'relic', id: r.id } }, t).ok);
     tick(30);

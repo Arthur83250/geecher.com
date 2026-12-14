@@ -6,7 +6,7 @@
 // Usage : node test/fog-target.js (depuis server/)
 
 const assert = require('node:assert/strict');
-const { RoomManager } = require('../src/rooms');
+const { RoomManager } = require('../src/engine/rooms.js');
 const { giveBarracks } = require('./_barracks.js');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

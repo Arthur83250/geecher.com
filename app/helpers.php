@@ -45,3 +45,23 @@ function games(): array
     static $games = null;
     return $games ??= require APP_DIR . '/games.php';
 }
+
+/** Étape 650 : liste des Biomes (voir app/biomes.php), chargée une seule fois. */
+function biomes(): array
+{
+    static $biomes = null;
+    return $biomes ??= require APP_DIR . '/biomes.php';
+}
+
+/** Les jeux d'un Biome, dans l'ordre de app/games.php : identifiant => fiche. */
+function biome_games(string $biomeId): array
+{
+    return array_filter(games(), fn (array $g) => ($g['biome'] ?? null) === $biomeId);
+}
+
+/** L'adresse de la page d'un jeu : /<biome>/<jeu>, ou /<jeu> pour un jeu sans Biome. */
+function game_url(string $gameId): string
+{
+    $biome = games()[$gameId]['biome'] ?? null;
+    return $biome ? '/' . $biome . '/' . $gameId : '/' . $gameId;
+}

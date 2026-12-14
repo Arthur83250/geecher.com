@@ -4,9 +4,9 @@
 // Usage :  node test/builds.js   (depuis le dossier server/)
 
 const assert = require('node:assert/strict');
-const { RoomManager } = require('../src/rooms');
-const zones = require('../src/abondance/zones.js');
-const pathfind = require('../src/abondance/pathfind.js');
+const { RoomManager } = require('../src/engine/rooms.js');
+const zones = require('../src/biomes/abondance/zones.js');
+const pathfind = require('../src/biomes/abondance/pathfind.js');
 const { giveBarracks } = require('./_barracks.js'); // (étape 133)
 
 const sec = (key) => zones.buildMs(key) / 1000; // temps de production (s)

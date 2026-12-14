@@ -5,9 +5,9 @@
 // Usage :  node test/attack.js   (depuis le dossier server/)
 
 const assert = require('node:assert/strict');
-const { RoomManager } = require('../src/rooms');
-const zones = require('../src/abondance/zones.js');
-const pathfind = require('../src/abondance/pathfind.js');
+const { RoomManager } = require('../src/engine/rooms.js');
+const zones = require('../src/biomes/abondance/zones.js');
+const pathfind = require('../src/biomes/abondance/pathfind.js');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fakeWs = () => { const ws = { readyState: 1, sent: [], send(s) { ws.sent.push(s); } }; return ws; };
@@ -37,7 +37,7 @@ function near(x, z, d, a0 = 0) {
   const A = game.zones[pa.id];
   // Un endroit au milieu de la carte, loin des deux bases (personne ne le voit sans armée)
   // (étape 413 : le milieu de la carte est du vide — un grand terrain dégagé dans un territoire, loin des centres)
-  const T0 = require('../src/abondance/terrain.js');
+  const T0 = require('../src/biomes/abondance/terrain.js');
   const open = (p) => [...Array(24)].every((_, k) => { for (const d of [10, 20, 30]) { const x = p[0] + Math.cos(k / 24 * 6.283) * d, z = p[1] + Math.sin(k / 24 * 6.283) * d; if (!pathfind.isWalkable(x, z) || T0.rockClearance(x, z) < 1) return false; } return true; });
   const mid = (() => { let best = null; for (let r = 70; r < 260; r += 3) for (let q = 0; q < 72; q++) { const p = [Math.cos(q / 72 * 6.283) * r, Math.sin(q / 72 * 6.283) * r]; const far = Math.min(...Object.values(game.zones).map((c) => Math.hypot(c[0] - p[0], c[1] - p[1]))); if (far > 70 && pathfind.isWalkable(p[0], p[1]) && open(p) && (!best || far > best.far)) best = { p, far }; } if (!best) throw new Error('pas de milieu'); return best.p; })();
   const army = (owner, at, extra = {}) => { const a = { id: game.nextArmyId++, owner, kind: 'infantry', x: at[0], z: at[1], men: 10, hp: 500, maxHp: 500, path: null, at: t, speed: zones.ARMY_SPEED, ...extra }; game.armies.push(a); return a; };

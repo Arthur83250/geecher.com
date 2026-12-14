@@ -42,10 +42,11 @@ if (isset($redirects[$uri])) {
     exit;
 }
 
-// Anciens noms de jeux : /damnation/salon/<code> -> /abondance/salon/<code> (liens de salon déjà partagés)
-$renamedGames = ['damnation' => 'abondance'];
+// Anciens noms de jeux : /damnation/salon/<code> et /abondance/salon/<code> (étape 650 : Abondance est devenu un Biome, son jeu
+// la Guerre des Dieux-Rois) -> /abondance/guerre-des-dieux-rois/salon/<code> (liens de salon déjà partagés)
+$renamedGames = ['damnation' => 'guerre-des-dieux-rois', 'abondance' => 'guerre-des-dieux-rois'];
 if (preg_match('#^([a-z0-9-]{1,32})/salon/([A-Za-z0-9]{8})$#', $uri, $matches) && isset($renamedGames[$matches[1]])) {
-    header('Location: /' . $renamedGames[$matches[1]] . '/salon/' . $matches[2], true, 301);
+    header('Location: ' . game_url($renamedGames[$matches[1]]) . '/salon/' . $matches[2], true, 301);
     exit;
 }
 
@@ -55,27 +56,53 @@ if (isset($routes[$uri])) {
     render_view($routes[$uri]);
 }
 
-// Pages de jeu. Le nom du jeu est validé par la liste de app/games.php, jamais utilisé tel quel.
+// Pages des Biomes et des jeux. Les noms sont validés par les listes de app/biomes.php et app/games.php, jamais utilisés tels quels.
+// Étape 650 : un jeu d'un Biome vit sous /<biome>/<jeu> ; un jeu sans Biome sous /<jeu>.
 $games = games();
+$biomes = biomes();
 $slug = '[a-z0-9-]{1,32}';
 
-// /<jeu> : page de création d'un salon
-if (preg_match('#^(' . $slug . ')$#', $uri, $matches) && isset($games[$matches[1]])) {
-    render_view('game-home', ['gameId' => $matches[1], 'game' => $games[$matches[1]]]);
+/** Le jeu désigné par le début de l'adresse (« <biome>/<jeu> » ou « <jeu> »), ou null. */
+$gameAt = static function (string $prefix) use ($games): ?string {
+    $parts = explode('/', $prefix);
+    $id = end($parts);
+    if (!isset($games[$id])) return null;
+    return game_url($id) === '/' . $prefix ? $id : null; // (le jeu d'un Biome ne s'ouvre que sous son Biome)
+};
+
+// /<biome> : la page du Biome (ses jeux)
+if (preg_match('#^(' . $slug . ')$#', $uri, $matches) && isset($biomes[$matches[1]])) {
+    render_view('biome', ['biomeId' => $matches[1], 'biome' => $biomes[$matches[1]], 'biomeGames' => biome_games($matches[1])]);
 }
 
-// /<jeu>/salon/<code de 8 caractères>
+// /<biome>/<jeu> ou /<jeu> : la page du jeu (Solo ou Multijoueur)
+if (preg_match('#^((?:' . $slug . '/)?' . $slug . ')$#', $uri, $matches) && ($id = $gameAt($matches[1]))) {
+    render_view('game-home', ['gameId' => $id, 'game' => $games[$id]]);
+}
+
+// /<jeu> d'un jeu qui vit dans un Biome (et ses sous-pages) -> /<biome>/<jeu>…
+if (preg_match('#^(' . $slug . ')((?:/.*)?)$#', $uri, $matches) && isset($games[$matches[1]]) && !empty($games[$matches[1]]['biome'])) {
+    header('Location: ' . game_url($matches[1]) . $matches[2], true, 301);
+    exit;
+}
+
+// /<biome>/<jeu>/solo : une partie solo (étape 650 : contre des IA, le moteur tourne dans le navigateur — aucun salon sur le serveur)
+if (preg_match('#^((?:' . $slug . '/)?' . $slug . ')/solo$#', $uri, $matches) && ($id = $gameAt($matches[1])) && !empty($games[$id]['solo'])) {
+    render_view('salon', ['gameId' => $id, 'game' => $games[$id], 'roomCode' => null, 'solo' => true]);
+}
+
+// /<biome>/<jeu>/salon/<code de 8 caractères> (ou /<jeu>/salon/<code>)
 // Alphabet sans caractères ambigus : ni I, L, O, ni 0, 1
 // PHP ne vérifie pas que le salon existe : c'est le client qui le demande à Node.
-if (preg_match('#^(' . $slug . ')/salon/([A-Za-z0-9]{8})$#', $uri, $matches) && isset($games[$matches[1]])) {
+if (preg_match('#^((?:' . $slug . '/)?' . $slug . ')/salon/([A-Za-z0-9]{8})$#', $uri, $matches) && ($id = $gameAt($matches[1]))) {
     $code = strtoupper($matches[2]);
 
     if (preg_match('/^[A-HJKMNP-Z2-9]{8}$/', $code)) {
         if ($code !== $matches[2]) {
-            header('Location: /' . $matches[1] . '/salon/' . $code, true, 301);
+            header('Location: ' . game_url($id) . '/salon/' . $code, true, 301);
             exit;
         }
-        render_view('salon', ['gameId' => $matches[1], 'game' => $games[$matches[1]], 'roomCode' => $code]);
+        render_view('salon', ['gameId' => $id, 'game' => $games[$id], 'roomCode' => $code, 'solo' => false]);
     }
 }
 

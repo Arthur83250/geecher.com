@@ -4,7 +4,7 @@
 // Usage : node test/colors.js (depuis server/)
 
 const assert = require('node:assert/strict');
-const { RoomManager } = require('../src/rooms');
+const { RoomManager } = require('../src/engine/rooms.js');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fakeWs = () => { const ws = { readyState: 1, sent: [], send(s) { ws.sent.push(JSON.parse(s)); } }; return ws; };

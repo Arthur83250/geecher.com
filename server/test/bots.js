@@ -4,8 +4,8 @@
 // Usage :  node test/bots.js   (depuis le dossier server/)
 
 const assert = require('node:assert/strict');
-const { RoomManager } = require('../src/rooms');
-const zones = require('../src/abondance/zones.js');
+const { RoomManager } = require('../src/engine/rooms.js');
+const zones = require('../src/biomes/abondance/zones.js');
 
 const fakeWs = () => { const ws = { readyState: 1, sent: [], send(s) { ws.sent.push(JSON.parse(s)); } }; return ws; };
 let n = 0;
@@ -67,7 +67,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
 
   // ----- IA v1 (étape 116) : une partie à elle seule face à un humain qui ne fait rien -----
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const pathfind = require('../src/abondance/pathfind.js');
+  const pathfind = require('../src/biomes/abondance/pathfind.js');
   const m2 = new RoomManager({ boulders: false, batchEconomy: false, placeMs: 50, closeDelayMs: 100, fog: true });
   m2.createRoom(fakeWs(), 'Humain', 'abondance');
   const r2 = [...m2.rooms.values()][0];
@@ -202,7 +202,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     t3 += 200; m3.tick(t3);
     if (k % 50 === 0) {
       for (const a of g3.armies.filter((q) => q.owner === b3.id)) seen.kinds.add(a.kind ?? 'infantry');
-      if (require('../src/fog.js').viewFor(g3, b3.id, t3).zones[h3.id]) seen.scouted = true;
+      if (require('../src/engine/fog.js').viewFor(g3, b3.id, t3).zones[h3.id]) seen.scouted = true;
       if (g3.hp.centers[h3.id] < 1e9) seen.attacked = true;
       g3.hp.centers[h3.id] = 1e9;
     }

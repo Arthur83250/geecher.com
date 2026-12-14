@@ -5,8 +5,8 @@
 // Usage :  node test/leave.js   (depuis le dossier server/)
 
 const assert = require('node:assert/strict');
-const { RoomManager } = require('../src/rooms');
-const zones = require('../src/abondance/zones.js');
+const { RoomManager } = require('../src/engine/rooms.js');
+const zones = require('../src/biomes/abondance/zones.js');
 const { giveBarracks } = require('./_barracks.js');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

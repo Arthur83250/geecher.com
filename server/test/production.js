@@ -3,8 +3,8 @@
 // chaque caserne : des types différents avancent en même temps ; le même type, l'un après l'autre. Deux casernes : chacune sa
 // production. Les soldats (train) vont dans la réserve, sans limite.
 const assert = require('node:assert');
-const { RoomManager } = require('../src/rooms');
-const zones = require('../src/abondance/zones.js');
+const { RoomManager } = require('../src/engine/rooms.js');
+const zones = require('../src/biomes/abondance/zones.js');
 const { giveBarracks } = require('./_barracks.js');
 const fakeWs = () => { const ws = { readyState: 1, sent: [], send(s) { ws.sent.push(JSON.parse(s)); } }; return ws; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

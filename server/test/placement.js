@@ -6,11 +6,11 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { RoomManager } = require('../src/rooms');
-const zones = require('../src/abondance/zones.js');
-const { MANUAL_FROM } = require('../src/abondance/map-layout.js');
-const pathfind = require('../src/abondance/pathfind.js');
-const { isLand, landmasses, landmassIndex, ROCKS } = require('../src/abondance/terrain.js');
+const { RoomManager } = require('../src/engine/rooms.js');
+const zones = require('../src/biomes/abondance/zones.js');
+const { MANUAL_FROM } = require('../src/biomes/abondance/map-layout.js');
+const pathfind = require('../src/biomes/abondance/pathfind.js');
+const { isLand, landmasses, landmassIndex, ROCKS } = require('../src/biomes/abondance/terrain.js');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fakeWs = () => { const ws = { readyState: 1, sent: [], send(s) { ws.sent.push(JSON.parse(s)); } }; return ws; };
@@ -23,10 +23,10 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
 
 (async () => {
   await step('les copies navigateur et serveur de la carte et des zones sont identiques', () => {
-    const www = path.join(__dirname, '..', '..', 'www', 'assets', 'js', 'games', 'abondance');
+    const www = path.join(__dirname, '..', '..', 'www', 'assets', 'js', 'biomes', 'abondance'); // (étape 650 : la base commune du Biome)
     if (!fs.existsSync(www)) return; // arborescence de déploiement sans www à côté : rien à comparer
     for (const f of ['map-data.js', 'map-layout.js', 'terrain.js', 'zones.js', 'reglages.js', 'pathfind.js']) {
-      assert.equal(fs.readFileSync(path.join(__dirname, '..', 'src', 'abondance', f), 'utf8'), fs.readFileSync(path.join(www, f), 'utf8'), f);
+      assert.equal(fs.readFileSync(path.join(__dirname, '..', 'src', 'biomes', 'abondance', f), 'utf8'), fs.readFileSync(path.join(www, f), 'utf8'), f);
     }
   });
 
@@ -44,7 +44,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(landmasses.flatMap((m) => m.holes).length, 16, 'étape 168 : les lacs et les mares sont remis');
     // Étape 168 : les lacs passent avant les décors : aucun rocher, ruine, statue ni fleur dans l'eau d'un lac ; aucun lac sur une rivière
     {
-      const T = require('../src/abondance/terrain.js');
+      const T = require('../src/biomes/abondance/terrain.js');
       for (const s of T.SOLIDS.filter((q) => !T.bridgeAt(q.x, q.z))) for /* (étape 340 : sauf les rochers des ponts) */ (let k = 0; k < 12; k++) {
         const a = (k / 12) * Math.PI * 2;
         assert.ok(isLand(s.x + Math.cos(a) * s.r, s.z + Math.sin(a) * s.r), `décor hors des lacs (${s.x}, ${s.z})`);
@@ -53,7 +53,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
       for (const h of landmasses.flatMap((m) => m.holes)) for (const [x, z] of h) assert.ok(T.riverDistance(x, z) > T.RIVER_HALF + 2, `lac hors des rivières (${x}, ${z})`);
     }
     // Étape 167 : 6 rivières (infranchissables, sauf par leurs 18 ponts) ; aucune ressource dans l'eau ; rien ne se pose dans une rivière ni sur un pont
-    const T = require('../src/abondance/terrain.js');
+    const T = require('../src/biomes/abondance/terrain.js');
     assert.equal(T.RIVERS.length, 12); assert.equal(T.BRIDGES.length, 18); // (étape 413 : chaque rivière coupée en deux — vers le vide et vers le bord ; 6 ponts près de la statue remplacés par 6 ponts au-dessus du vide)
     for (const [, x, z] of zones.mapResources()) assert.ok(T.riverDistance(x, z) > T.RIVER_HALF + 4, `ressource hors de l'eau (${x}, ${z})`);
     const line = T.RIVERS[0], mid = line[Math.floor(line.length / 2)];
@@ -406,7 +406,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   });
 
   await step('itinéraire : jamais sur l\'océan (île et lacs) ; une destination en mer est ramenée au rivage', () => {
-    const T = require('../src/abondance/terrain.js');
+    const T = require('../src/biomes/abondance/terrain.js');
     const onLand = (p, q) => {
       const n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.5);
       for (let k = 0; k <= n; k++) {

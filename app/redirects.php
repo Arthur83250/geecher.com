@@ -8,5 +8,5 @@ return [
     'index.php' => '',
     'index.html' => '',
     'home' => '',
-    'damnation' => 'abondance', // (le jeu Damnation s'appelle désormais Abondance)
+    'damnation' => 'abondance', // (le jeu Damnation s'appelait ensuite Abondance — étape 650 : la page du Biome)
 ];

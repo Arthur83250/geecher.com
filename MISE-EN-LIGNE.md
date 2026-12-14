@@ -22,6 +22,14 @@ git push
 - `git commit -m "…"` enregistre une version avec un message, par exemple `"Néoptis : œil de la nuit"`.
 - `git push` envoie cette version sur GitHub.
 
+**Moteur de partie partagé (étape 650).** Le moteur (`server/src/engine/`) et les règles des Biomes (`server/src/biomes/`) tournent aussi dans le navigateur, pour les parties solo. Leur copie côté navigateur (`www/assets/js/engine/` et `www/assets/js/biomes/`) doit rester identique. Après toute modification côté serveur, avant le commit, lance depuis `server/` :
+
+```
+node tools/sync-engine.js
+```
+
+Le test `test/mirror.js` échoue si une copie a été oubliée.
+
 ## 2. Sur le VPS : récupérer et appliquer
 
 Connecte-toi au VPS en SSH (utilisateur `debian`), puis :
