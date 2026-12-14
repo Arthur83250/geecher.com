@@ -1,5 +1,5 @@
 // Page d'un jeu. Étape 650 : deux modes de jeu —
-//   Solo : ouvre <base>/solo?ia=N&niveau=… (la partie tourne dans le navigateur : aucun salon sur le serveur) ;
+//   Solo : ouvre <base>/solo (la partie tourne dans le navigateur : aucun salon sur le serveur ; les IA se choisissent là-bas) ;
 //   Multijoueur : crée un salon sur le serveur puis ouvre sa page (<base>/salon/CODE).
 
 import { Net } from './net.js';
@@ -70,16 +70,11 @@ form.addEventListener('submit', (event) => {
   net.connect();
 });
 
-// Solo : pas de serveur — on retient le pseudo et on ouvre la partie avec le nombre d'IA et leur niveau
-const soloButton = document.getElementById('solo-button');
-soloButton?.addEventListener('click', () => {
+// Solo : pas de serveur — on retient le pseudo et on ouvre la partie (les IA et leur niveau se choisissent ensuite)
+document.getElementById('solo-button')?.addEventListener('click', () => {
   const name = nameInput.value.trim();
   if (name) saveName(name);
-  const params = new URLSearchParams({
-    ia: document.getElementById('solo-bots')?.value ?? '3',
-    niveau: document.getElementById('solo-level')?.value ?? 'normal',
-  });
-  location.assign(`${base}/solo?${params}`);
+  location.assign(`${base}/solo`);
 });
 
 // Retour avec le bouton "précédent" : la page peut revenir figée dans l'état "en cours"

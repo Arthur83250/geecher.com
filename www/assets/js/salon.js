@@ -24,14 +24,6 @@ const BASE = salon.dataset.base || `/${gameId}`; // (étape 650 : la page du jeu
 const SOLO = salon.dataset.solo === '1';
 // Étape 115 : la Guerre des Dieux-Rois se joue sur 6 places ; l'hôte peut mettre une IA dans une place libre
 const SLOTTED = gameId === 'guerre-des-dieux-rois';
-const BOT_LEVELS = ['easy', 'normal', 'hard'];
-// Étape 650 : en solo, le nombre d'IA et leur niveau, choisis sur la page du jeu (?ia=3&niveau=normal)
-const soloSetup = (() => {
-  const q = new URLSearchParams(location.search);
-  const bots = Math.max(1, Math.min(5, Number.parseInt(q.get('ia') ?? '3', 10) || 3));
-  const level = BOT_LEVELS.includes(q.get('niveau')) ? q.get('niveau') : 'normal';
-  return { bots, level };
-})();
 const BOT_LABELS = { easy: 'IA facile', normal: 'IA normale', hard: 'IA difficile' };
 
 const els = {
@@ -688,7 +680,6 @@ function handleMessage(msg) {
       hideJoinPanel();
       setMessage('');
       setStatus('');
-      if (SOLO) addSoloBots(msg.players);
       break;
 
     case 'player_joined':
@@ -931,20 +922,6 @@ const net = SOLO ? new SoloNet() : new Net();
 
 function sendJoin(extra = {}) {
   net.send('join_room', { code: roomCode, game: gameId, ...extra });
-}
-
-/** Étape 650 : en solo, à l'arrivée dans la partie, les IA demandées prennent les places libres (une seule fois). */
-let soloBotsAdded = false;
-function addSoloBots(players) {
-  if (soloBotsAdded || !SLOTTED) return;
-  soloBotsAdded = true;
-  const taken = new Set(players.map((p) => p.slot));
-  let left = soloSetup.bots;
-  for (let slot = 0; slot < state.maxPlayers && left > 0; slot++) {
-    if (taken.has(slot)) continue;
-    net.send('set_slot', { slot, value: soloSetup.level });
-    left--;
-  }
 }
 
 net.on('open', () => {
