@@ -1,4 +1,4 @@
-// Écran de chargement d'Abondance (étape 182) : entre le salon et la partie. Une image de fond, les joueurs de la partie
+// Écran de chargement de la Guerre des Dieux-Rois (étape 182) : entre le salon et la partie. Une image de fond, les joueurs de la partie
 // avec le portrait du Dieu-roi de leur équipe (la moitié à gauche, l'autre à droite, alliés côte à côte), et une barre de
 // chargement sur toute la largeur. La partie ne commence que quand tout le monde est prêt (le serveur décide du départ).
 // Tout texte venant du réseau passe par textContent.
@@ -50,7 +50,7 @@ export function createLoadingScreen() {
   const title = document.createElement('div');
   title.className = 'dn-loading-title';
   const h = document.createElement('strong');
-  h.textContent = 'Abondance';
+  h.textContent = 'Guerre des Dieux-Rois'; // (étape 650 : le nom du jeu ; Abondance est son Biome)
   const sub = document.createElement('span');
   sub.textContent = 'Les Dieu-rois se disputent les Insulae';
   title.append(h, sub);

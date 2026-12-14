@@ -3197,7 +3197,7 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
       // (étape 180 : ma vision et celle de mes alliés)
       fow.update(Object.keys(nameOfId).filter((id) => isAlly(id) && (id === myId || !eliminated.has(id))).flatMap((id) => {
         const c = placement.zoneOf(id);
-        return visionCircles({ zones: c && !fallen.has(id) ? { [id]: c } : {}, /* (étape 383) */ economy: ecoAll, towers: towerList, exploited, resources: resList, mines: mineList ?? [], armies: armyList, visionMult: 1 - (1 - DARK_EVENTS.eclipse.visionMult) * eclipseEase() }, id, clock()); // (étape 264 : Éclipse totale) // (étape 260 : + les mines enterrées)
+        return visionCircles({ zones: c && !fallen.has(id) ? { [id]: c } : {}, /* (étape 383) */ economy: ecoAll, towers: towerList, exploited, resources: resList, mines: mineList ?? [], armies: armyList }, id, clock()); // (étape 260 : + les mines enterrées ; étape 649 : plus d'Éclipse totale — la vision n'est plus réduite)
       }));
     }
     armies.update(dt, clock(), container.clientWidth, container.clientHeight);
