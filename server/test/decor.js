@@ -56,7 +56,7 @@ const MIN = 60000;
     assert.ok(!p.some(([x, z]) => Math.hypot(x - statue.x, z - statue.z) < statue.r), 'debout : elle se contourne');
   });
 
-  game.forceDarkEvent = 'eclipse';
+  game.forceDarkEvent = 'calme';
   game.cycleFrom = t - 9 * MIN - 500; // (l'Obscurité commence)
   tick(1);
 

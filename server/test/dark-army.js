@@ -1,7 +1,7 @@
 'use strict';
 
 // Étape 272 : la caserne obscure et les armées obscures — comme les casernes et les armées, + des cristaux ; PV × 1,5, dégâts
-// × 1,25, vitesse × 1,2 ; insensibles aux météorites et au tonnerre ; leur vision n'est pas réduite par l'Éclipse totale.
+// × 1,25, vitesse × 1,2 ; insensibles aux météorites et au tonnerre .
 // Usage : node test/dark-army.js (depuis server/)
 
 const assert = require('node:assert/strict');
@@ -102,14 +102,6 @@ const D = zones.DARK_ARMY;
     tick(1);
     assert.equal(dark.hp, hd, 'obscure : intacte');
     assert.ok(plain.hp < hp, 'normale : touchée');
-  });
-
-  await step('éclipse : la vision des armées obscures n\'est pas réduite', () => {
-    const r = () => { const c = zones.visionCircles(game, pa.id, t); const p = zones.armyPosAt(dark, t); return c.find(([x, z]) => Math.abs(x - p.x) < 1e-6 && Math.abs(z - p.z) < 1e-6)[2]; };
-    const before = r();
-    game.visionMult = 0.5;
-    assert.equal(r(), before);
-    delete game.visionMult;
   });
 
   await step('dégâts × 1,25', () => {

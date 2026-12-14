@@ -231,13 +231,10 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
   const sunShadows = createSunShadows({ renderer, scene, sun, camera, controls, ground: island.group, skip: [ocean.mesh, ocean.flames, shadow.mesh, island.under, falls.group] });
   // Étape 258 : le cycle du temps (Abondance, Crépuscule, Obscurité) — l'ambiance de la carte et le titre de chaque phase
   let cycleFromLocal = null; // début du cycle, sur l'horloge locale (annoncé par le serveur ; décalé par les pauses)
-  let eclipseK = 0; // (étape 275 : l'éclipse, de 0 à 1 — elle arrive en 3 s et s'estompe en 12 s : vision et noir en fondu)
-  const eclipseEase = () => eclipseK * eclipseK * (3 - 2 * eclipseK);
-  let darkEventNow = null; // (étape 264 : l'événement de l'Obscurité en cours : 'meteor' | 'thunder' | 'eclipse' | 'crystal')
+  let darkEventNow = null; // (étape 264 : l'événement de l'Obscurité en cours : 'meteor' | 'thunder' | 'crystal' — étape 649 : plus d'éclipse)
   const DARK_EVENT_TEXT = {
     meteor: 'Obscurité : pluie de météorites ! Elles frappent unités et bâtiments, partout sur la carte.',
     thunder: 'Obscurité : tonnerre du chaos ! Il frappe les unités, partout sur la carte.',
-    eclipse: 'Obscurité : éclipse totale ! La vision de tous est divisée par deux, le reste de la carte est plongé dans le noir.',
     crystal: 'Obscurité : un gisement de cristaux luminescents émerge au centre de la carte, près de la statue de Guerrion. Il s\'exploite même dans l\'Obscurité !',
   };
   /** Étape 262 : l'Obscurité règne-t-elle (maintenant) ? */
@@ -3213,24 +3210,17 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
     updateKleomene(Math.max(0, Number.isFinite(dt) ? dt : 0)); // (étape 489 : Kleomène — le feu)
     craters.update(Math.max(0, Number.isFinite(dt) ? dt : 0)); // (étape 465)
     aura.update(Math.max(0, Number.isFinite(dt) ? dt : 0)); // (étape 442 : les protections anti-foudre crépitent)
-    { // étape 264 : Éclipse totale — hors de la vue, tout devient noir (en fondu) ; tonnerre du chaos — l'orage gronde en permanence
+    { // tonnerre du chaos — l'orage gronde en permanence (étape 649 : plus d'Éclipse totale — le brouillard noir)
       const dk = isDark();
-      const want = dk && darkEventNow === 'eclipse' ? 1 : 0; // (étape 275 : fondu linéaire, adouci — plus lent au retour)
-      const de = Math.max(0, Number.isFinite(dt) ? dt : 0);
-      eclipseK = Math.min(1, Math.max(0, want > eclipseK ? eclipseK + de / 3 : eclipseK - de / 12));
-      FOW.fowBlack.value = eclipseEase();
-      // (étape 320 : pendant l'Éclipse totale aussi — des éclairs PUREMENT VISUELS : l'orage dans le ciel, et de temps en temps
-      // un éclair qui touche le sol en crépitant, sans aucun dégât ; le vrai tonnerre du chaos, lui, est annoncé par le serveur)
-      if (dk && (darkEventNow === 'thunder' || darkEventNow === 'eclipse') && pausedAtLocal === null) {
+      // (étape 320 : des éclairs PUREMENT VISUELS dans le ciel, sans aucun dégât ; le vrai tonnerre du chaos, lui, est annoncé par le serveur)
+      if (dk && darkEventNow === 'thunder' && pausedAtLocal === null) {
         stormNext -= dt;
         if (stormNext <= 0) {
-          const ecl = darkEventNow === 'eclipse';
-          stormNext = ecl ? 0.4 + Math.random() * 1.1 : 0.25 + Math.random() * 0.9;
+          stormNext = 0.25 + Math.random() * 0.9;
           const c = controls.goal ?? { x: 0, z: 0 }, a = Math.random() * Math.PI * 2, d = 20 + Math.random() * 110;
           const color = Math.random() < 0.5 ? '#9a5bff' : '#d79bff';
-          if (ecl && Math.random() < 0.3) strike(c.x + Math.cos(a) * d * 0.6, c.z + Math.sin(a) * d * 0.6, { color, width: 0.6 + Math.random() * 0.4, electric: true });
-          else strike(c.x + Math.cos(a) * d, c.z + Math.sin(a) * d, { color, width: 0.35 + Math.random() * 0.4, ground: false, top: 46 + Math.random() * 14 });
-          stormFlash.style.opacity = String((ecl ? 0.03 : 0.06) + Math.random() * 0.12);
+          strike(c.x + Math.cos(a) * d, c.z + Math.sin(a) * d, { color, width: 0.35 + Math.random() * 0.4, ground: false, top: 46 + Math.random() * 14 });
+          stormFlash.style.opacity = String(0.06 + Math.random() * 0.12);
         }
       }
       for (let k = stirs.length - 1; k >= 0; k--) { // étape 265

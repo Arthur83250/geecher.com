@@ -1,6 +1,6 @@
 'use strict';
 
-// Étape 264 : événements de l'Obscurité — Éclipse totale (vision ÷ 2) et Cristaux luminescents (un gisement émerge au centre,
+// Étape 264 : événements de l'Obscurité — (étape 649 : plus d'Éclipse totale) Cristaux luminescents (un gisement émerge au centre,
 // exploitable même dans l'Obscurité, où il produit). Usage : node test/dark-events.js (depuis server/)
 
 const assert = require('node:assert/strict');
@@ -28,18 +28,16 @@ const MIN = 60000;
   manager.tick(t);
   const lastEco = (ws) => ws.sent.filter((m) => m.type === 'economy').at(-1);
 
-  await step('Éclipse totale : la vision de chacun divisée par deux, annoncée aux joueurs', () => {
+  await step('Étape 649 : plus d\'éclipse — la vision reste normale pendant l\'Obscurité', () => {
     const before = zones.visionCircles(game, pa.id, t)[0][2];
-    game.forceDarkEvent = 'eclipse';
     game.cycleFrom = t - 9 * MIN - 1000;
     t += 200; manager.tick(t); t += 200; manager.tick(t);
-    assert.equal(game.darkEvent.kind, 'eclipse');
-    assert.equal(game.visionMult, 0.5);
-    assert.ok(Math.abs(zones.visionCircles(game, pa.id, t)[0][2] - before / 2) < 1e-6, 'vision du centre ÷ 2');
-    assert.equal(lastEco(a).darkEvent, 'eclipse');
+    assert.ok(['thunder', 'meteor'].includes(game.darkEvent.kind));
+    assert.equal(game.visionMult, undefined);
+    assert.equal(zones.visionCircles(game, pa.id, t)[0][2], before, 'vision inchangée');
+    assert.ok(!('eclipse' in zones.DARK_EVENTS));
     game.cycleFrom = t - 13 * MIN - 1000; // (retour de l'Abondance)
     t += 200; manager.tick(t); t += 200; manager.tick(t);
-    assert.equal(game.visionMult, undefined, 'vision normale');
     assert.equal(lastEco(a).darkEvent, null);
   });
 
@@ -85,7 +83,7 @@ const MIN = 60000;
   });
 
   await step('Étape 265 : au début de l\'Obscurité, les ouvriers en route vers une exploitation rentrent (et sont rendus)', () => {
-    game.forceDarkEvent = 'eclipse';
+    game.forceDarkEvent = 'calme';
     const ea = game.economy[pa.id];
     const f = game.resources.findIndex((r, k) => r && r[0] === 'forest' && game.exploited[k] === undefined);
     const C = game.zones[pa.id];

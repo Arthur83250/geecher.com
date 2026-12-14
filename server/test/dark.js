@@ -39,7 +39,7 @@ const settleNow = (manager, room, p, t) => { room.game.economy[p.id].stock.wood 
   });
 
   await step('Obscurité : la production ralentit (deux fois moins vite), plus de nouvelle exploitation', () => {
-    game.forceDarkEvent = Math.random() < 0.5 ? 'meteor' : 'thunder'; // (étape 264 : il y a aussi l'éclipse et les cristaux)
+    game.forceDarkEvent = Math.random() < 0.5 ? 'meteor' : 'thunder'; // (étape 264 : il y a aussi les cristaux)
     game.cycleFrom = t - 9 * MIN - 1000; // (l'Obscurité a commencé il y a 1 s)
     assert.ok(zones.isDarkAt(game.cycleFrom, t));
     t += 200; manager.tick(t);
@@ -94,7 +94,7 @@ const settleNow = (manager, room, p, t) => { room.game.economy[p.id].stock.wood 
     assert.ok(ea.stock.wood > w0, 'du bois de nouveau');
   });
 
-  await step('étape 287 : l\'événement de chaque Obscurité, dans l\'ordre — tonnerre, météorites, éclipse — puis en boucle', () => {
+  await step('étape 287 : l\'événement de chaque Obscurité, dans l\'ordre — tonnerre, météorites — puis en boucle', () => {
     delete game.forceDarkEvent; delete game.darkEvent; // (celui des étapes d'avant : imposé)
     const seen = [];
     for (let loop = 0; loop < 4; loop++) {
@@ -102,7 +102,7 @@ const settleNow = (manager, room, p, t) => { room.game.economy[p.id].stock.wood 
       t += 200; manager.tick(t);
       seen.push(game.darkEvent.kind);
     }
-    assert.deepEqual(seen, ['thunder', 'meteor', 'eclipse', 'thunder']);
+    assert.deepEqual(seen, ['thunder', 'meteor', 'thunder', 'meteor']);
   });
 
   console.log(`dark : ${n} étapes ok`);

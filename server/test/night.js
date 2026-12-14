@@ -1,7 +1,7 @@
 'use strict';
 
 // Étape 279 : les objets de la nuit (ressources ou sorts : marque, folie) et les avantages des dieux de l'ombre pendant
-// l'Obscurité — Séléna (marque, contrôle d'une armée folle), Akhenor (éclipse, météorites qui soignent), Néoptis (bouclier),
+// l'Obscurité — Séléna (marque, contrôle d'une armée folle), Akhenor (météorites qui soignent), Néoptis (bouclier),
 // Thibalde (butin de la nuit, garde des traîtres). Usage : node test/night.js (depuis server/)
 
 const assert = require('node:assert/strict');
@@ -37,7 +37,7 @@ const MIN = 60000;
   game.impacts = []; // (pas de météorites dans ces tests, sauf celles qu'on lance)
   const lastView = (ws) => ws.sent.filter((m) => m.type === 'economy').at(-1);
   const army = (owner, x, z, men = 40) => { const q = { id: game.nextArmyId++, owner, kind: 'infantry', x, z, men, hp: men * 40, maxHp: men * 40, path: null, at: t, speed: zones.ARMY_SPEED }; game.armies.push(q); return q; };
-  const noSky = () => { game.forceDarkEvent = 'eclipse'; game.darkEvent.kind = 'eclipse'; };
+  const noSky = () => { game.forceDarkEvent = 'calme'; game.darkEvent.kind = 'calme'; };
   noSky();
 
   // Étape 317 : les objets de la nuit n'apparaissent plus ; pour tester ce qui reste de leur mécanique, on en pose à la main
@@ -143,7 +143,7 @@ const MIN = 60000;
     assert.ok(d1 > 0 && Math.abs(d1 / d2 - 0.5) < 0.15, `÷ 2 (${d1} contre ${d2})`);
   });
 
-  await step('Akhenor : météorites qui soignent ses armées (moitié des dégâts), ses bâtiments épargnés ; éclipse : vision × 1,2', () => {
+  await step('Akhenor : météorites qui soignent ses armées (moitié des dégâts), ses bâtiments épargnés', () => {
     game.teams[pb.id] = 'Akhenor';
     const q = army(pb.id, 0, 0, 40);
     q.hp = 800;
@@ -152,10 +152,6 @@ const MIN = 60000;
     tick(0.6);
     assert.equal(q.hp, 950, 'soignée de 150');
     assert.equal(game.hp.centers[pb.id], hc, 'centre épargné');
-    game.darkEvent.kind = 'eclipse'; tick(0.4);
-    assert.equal(game.visionMultFor?.[pb.id], 1.2);
-    const r = zones.visionCircles(game, pb.id, t).find(([x, z]) => x === c[0] && z === c[1])[2];
-    assert.ok(Math.abs(r - zones.zoneRadiusAt(game.economy[pb.id].zone, t) * 1.2) < 1e-6, 'vision × 1,2');
     game.armies = game.armies.filter((x) => x !== q);
   });
 

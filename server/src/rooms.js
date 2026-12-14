@@ -928,17 +928,14 @@ class RoomManager {
     const loop = zones.cyclePhaseAt(now - RoomManager.#cycleFrom(game)).loop;
     if (game.darkEvent?.loop !== loop) {
       const kinds = Object.keys(zones.DARK_EVENTS).filter((k) => !zones.DARK_EVENTS[k].always); // (étape 267 : les cristaux, à chaque fois)
-      const order = zones.DARK_EVENT_ORDER.filter((k) => kinds.includes(k)); // (étape 287 : dans l'ordre — tonnerre, météorites, éclipse —, en boucle)
+      const order = zones.DARK_EVENT_ORDER.filter((k) => kinds.includes(k)); // (étape 287 : dans l'ordre — tonnerre, météorites —, en boucle)
       game.darkEvent = { loop, kind: game.forceDarkEvent ?? this.testDarkEvent ?? order[((loop % order.length) + order.length) % order.length] };
       this.log('obscurité', room.code, game.darkEvent.kind);
       room.ecoDirty = true;
       this.#spawnCrystal(room, now); // (étape 267 : à chaque Obscurité, un gisement de cristaux luminescents émerge au centre)
       game.relics = []; // (étape 317 : plus d'objets de la nuit — amphores, statues… : pendant l'Obscurité, seuls les monuments neutres se récoltent)
     }
-    if (game.darkEvent.kind === 'eclipse') { // (étape 264 ; étape 279 : Akhenor y voit mieux — × 1,2)
-      game.visionMult = zones.DARK_EVENTS.eclipse.visionMult;
-      game.visionMultFor = Object.fromEntries(Object.keys(game.zones).map((id) => [id, zones.heroPerk(game, id, 'eclipseVision')]).filter(([, v]) => v));
-    } else { delete game.visionMult; delete game.visionMultFor; }
+    delete game.visionMult; delete game.visionMultFor; // (étape 649 : plus d'éclipse — la vision reste normale)
     for (const [kind, ev] of Object.entries(zones.DARK_EVENTS)) {
       if (kind !== game.darkEvent.kind || !ev.perMin) continue;
       let n = (ev.perMin / 60) * dt;

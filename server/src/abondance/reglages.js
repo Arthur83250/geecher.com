@@ -66,13 +66,13 @@ export const REGEN_HIT_PAUSE_MS = 3000;
  * Étape 281 : les avantages des dieux de l'ombre (étape 279) MIS DE CÔTÉ — à équilibrer entre les 8 Dieux-rois. Pour les
  * remettre : recopier chaque `perks` ci-dessous dans HEROES (tout le code qui les lit est resté en place).
  *   Thibalde : butin × 2, objets : toujours des ressources ; ennemis dans sa zone révélés et ralentis (× 0,6)
- *   Akhenor  : éclipse : vision × 1,2 ; météorites et tonnerre : ses armées soignées de la moitié des dégâts
+ *   Akhenor  : météorites et tonnerre : ses armées soignées de la moitié des dégâts
  *   Néoptis  : un bouclier : dégâts reçus ÷ 2 (armées et bâtiments)
  *   Séléna   : elle voit les armées marquées ; elle contrôle 20 s une armée prise de folie
  */
 export const DARK_GOD_PERKS = {
   Thibalde: { nightLoot: 2, relicSafe: true, nightGuard: 0.6 },
-  Akhenor:  { eclipseVision: 1.2, skyHeal: 0.5 },
+  Akhenor:  { skyHeal: 0.5 }, // (étape 649 : plus d'éclipse — plus de vision × 1,2)
   Néoptis:  { darkShield: 0.5 },
   Séléna:   { relicMark: true, relicMadness: true },
 };
@@ -99,7 +99,7 @@ export const TEST_BUILD_MS = null;
 /** MODE TEST (étape 267) : la partie commence directement dans cette phase du cycle du temps — 'abondance', 'crepuscule' ou
  *  'obscurite' (sans la minute d'attente du début). null = partie normale. */
 export const TEST_PHASE = null;
-/** MODE TEST (étape 267) : l'événement de chaque Obscurité — 'meteor', 'thunder' ou 'eclipse'. null = tiré au hasard. */
+/** MODE TEST (étape 267) : l'événement de chaque Obscurité — 'meteor' ou 'thunder'. null = tiré au hasard. */
 export const TEST_DARK_EVENT = null;
 
 // ---------- Temps de construction (étape 106) ----------
@@ -120,8 +120,8 @@ const S = 1000, MIN = 60 * S;
  */
 /** Étape 287 : pendant l'Obscurité, les exploitations produisent à ce rythme (× 0,5 : deux fois moins vite ; les cristaux : × 1). */
 export const DARK_PRODUCTION = 0.5;
-/** Étape 287 : l'événement de chaque Obscurité, dans cet ordre, en boucle : le tonnerre (les éclairs), puis les météorites, puis l'éclipse. */
-export const DARK_EVENT_ORDER = ['thunder', 'meteor', 'eclipse'];
+/** Étape 287 : l'événement de chaque Obscurité, dans cet ordre, en boucle : le tonnerre (les éclairs), puis les météorites (étape 649 : plus d'éclipse). */
+export const DARK_EVENT_ORDER = ['thunder', 'meteor'];
 export const CYCLE_PHASES = [
   { id: 'abondance', name: 'Abondance', ms: 6 * MIN },   // (étape 259 : 6 min)
   { id: 'crepuscule', name: 'Crépuscule', ms: 3 * MIN },
@@ -133,13 +133,12 @@ export const CYCLE_PHASES = [
  * (plus souvent petit), dégâts proportionnels au rayon (dmgMin pour le plus petit, dmgMax pour le plus gros), à tout ce
  * qui est dans le rayon — aux alliés comme aux ennemis.
  *   meteor  : météorites (unités ET bâtiments), perMin par minute ; fallMs : la chute (visible) avant l'impact ;
- *   thunder : tonnerre du chaos, violet (unités seulement) ; eclipse : la vision de tous ÷ 2 ;
+ *   thunder : tonnerre du chaos, violet (unités seulement) ; (étape 649 : l'éclipse — le brouillard noir — supprimée) ;
  *   crystal (always) : étape 267, pas tiré au hasard — un gisement de cristaux luminescents émerge à CHAQUE Obscurité.
  */
 export const DARK_EVENTS = {
   meteor: { name: 'Pluie de météorites', perMin: 50, rMin: 3, rMax: 15, dmgMin: 50, dmgMax: 700, fallMs: 1800, buildings: true }, // (étape 264 : 50 / min)
   thunder: { name: 'Tonnerre du chaos', perMin: 150, rMin: 3, rMax: 15, dmgMin: 50, dmgMax: 700, fallMs: 450, buildings: false }, // (étape 264 : 150 / min)
-  eclipse: { name: 'Éclipse totale', visionMult: 0.5 }, // (étape 264) la vision de tous divisée par deux ; hors de la vue, tout est noir
   crystal: { name: 'Cristaux luminescents', spots: [[20, 0], [0, 20], [-20, 0], [0, -20]], emergeMs: 20 * S, always: true }, // (étape 267 : à chaque Obscurité) // (étape 318 : le gisement émerge à l'un des 4 emplacements autour de Guerrion — les anciens uraniums du centre —, tiré au hasard)
 };
 
@@ -334,7 +333,7 @@ export const CHASE_LEASH = 45;
  * première) — étape 276 : une seule, `barracksCost`. Elle produit les mêmes armées, en version obscure (une de chaque type,
  * `armyMax` pour les exceptions) : même prix + `armyCrystals[type]` cristaux (1 par défaut), + `soldierCrystals` par soldat recruté ensuite (formés par les casernes obscures,
  * ils rejoignent les armées obscures). Une armée obscure : PV × hp, dégâts × damage, vitesse × speed ; insensible aux
- * météorites et au tonnerre du chaos ; sa vision n'est pas réduite par l'Éclipse totale. Mêmes modèles, couleurs noir-violet.
+ * météorites et au tonnerre du chaos. Mêmes modèles, couleurs noir-violet.
  */
 /**
  * Étape 279 : les OBJETS DE LA NUIT — pendant l'Obscurité, `count` objets destructibles (neutres, visibles de tous, même dans le
