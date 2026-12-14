@@ -566,7 +566,7 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
     tagOf: (kind, ref) => { // détecteurs de mines (étape 99) : anti-missile nucléaire installé, tourelle mécanique ; constructions (étape 106)
       const bd = kind === 'exploit' ? buildingOf('exploit', ref) : kind === 'tower' ? buildingOf('tower', ref) ?? buildingOf('barracks', ref)
         : kind === 'center' && ref === myId ? buildList.find((b) => b.owner === myId && b.kind === 'upgrade' && CENTER_LEVEL_UP[b.ref]) : null;
-      if (bd) return `${bd.kind === 'upgrade' ? '⬆️ Évolution' : '🏗️ Construction'} · ${leftText(bd)}`; // (étape 134 : le centre « évolue »)
+      if (bd) return bd.owner === myId || isAlly(bd.owner) ? `${bd.kind === 'upgrade' ? '⬆️ Évolution' : '🏗️ Construction'} · ${leftText(bd)}` : '🏗️ En construction'; // (étape 134 : le centre « évolue » ; chez l'ennemi : sans le temps restant)
       // Étape 160 : une ressource sélectionnée (libre, ou mon exploitation) : ce qu'elle produit
       // (étape 421 : plus la ligne « Production : … » — la réserve est une jauge dans le panneau « Unité / bâtiment »)
       const det = kind === 'army' ? kindOf(armyList.find((q) => q.id === ref)) === 'turret' : (kind === 'center' || kind === 'tower') && antinukes[`${kind}:${ref}`] > 0;
@@ -1527,6 +1527,7 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
     for (const bd of buildList) {
       const col = colorFor(spawnOf[bd.owner]), total = Math.max(1, bd.until - bd.from), left = bd.until - nowMs;
       if (nowMs < bd.from) continue; // (armée en file d'attente)
+      if (bd.owner !== myId && !isAlly(bd.owner)) continue; // (un chantier ennemi : son échafaudage se voit, pas son temps restant)
       if (bd.kind === 'exploit') { const r = resList[bd.ref]; if (r) timer(`b:${bd.id}`, r[1], 6.2, r[2], left, total, false, col, '🏗️'); }
       else if (bd.kind === 'tower' || bd.kind === 'barracks') { const t = towerList.find((q) => q.id === bd.ref); if (t) timer(`b:${bd.id}`, t.x, bd.kind === 'barracks' ? 5.4 : 6.2, t.z, left, total, false, col, '🏗️'); }
       else if (bd.owner === myId && bd.kind === 'upgrade' && CENTER_LEVEL_UP[bd.ref]) { // (les armées : dans le panneau « Armée »)
