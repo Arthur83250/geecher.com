@@ -6252,6 +6252,7 @@ button.confirm-danger:hover:not(:disabled) {
   display: flex;
   flex-direction: column;
   gap: .8rem;
+  justify-content: center; /* (une carte de Biome : le titre et « Découvrir », centrés en hauteur) */
   padding: 1.5rem 1.5rem 1.3rem;
 }
 

@@ -11,14 +11,14 @@ require __DIR__ . '/partials/head.php';
 $agency = ['@type' => 'Organization', 'name' => AGENCY_NAME, 'url' => AGENCY_URL];
 ?>
 <section id="jeux" class="hub">
-  <h1>Jeux</h1>
-  <p class="lead">Choisis un Biome puis un de ses jeux : en solo contre des IA, ou en multijoueur dans un salon partagé par un simple lien.</p>
+  <h1>Bienvenue Geecher</h1>
+  <p class="lead">Explore les différents Biomes et choisis ton jeu.</p>
 
   <div class="games-grid">
 <?php
 // Les Biomes d'abord (lien : /<biome>), puis les jeux sans Biome (lien : leur page)
 $cards = [];
-foreach (biomes() as $id => $biome) $cards[$id] = $biome + ['url' => '/' . $id, 'kicker' => 'Biome'];
+foreach (biomes() as $id => $biome) $cards[$id] = $biome + ['url' => '/' . $id, 'isBiome' => true];
 foreach (games() as $id => $game) if (empty($game['biome'])) $cards[$id] = $game + ['url' => game_url($id)];
 ?>
 <?php foreach ($cards as $id => $game): ?>
@@ -28,29 +28,29 @@ foreach (games() as $id => $game) if (empty($game['biome'])) $cards[$id] = $game
     $coverFile = $cover ? __DIR__ . '/../../www' . parse_url($cover, PHP_URL_PATH) : null;
     $img = ($coverFile && is_file($coverFile)) ? $cover : ($game['image'] ?? null);
     $url = $game['url'];
+    $isBiome = !empty($game['isBiome']); // un Biome : son titre et « Découvrir », rien d'autre
+    $action = $isBiome ? 'Découvrir' : 'Jouer';
 ?>
     <article class="game-card game-feature">
-      <a class="game-feature-media" href="<?= e($url) ?>" aria-label="Jouer à <?= e($game['title']) ?>">
+      <a class="game-feature-media" href="<?= e($url) ?>" aria-label="<?= $action ?> : <?= e($game['title']) ?>">
 <?php if ($img): ?>
         <img class="game-hero-img" src="<?= e($img) ?>" alt="" loading="lazy">
 <?php else: ?>
         <div class="game-hero-img thumb-<?= e($id) ?>" aria-hidden="true"></div>
 <?php endif; ?>
-        <span class="game-hero-play" aria-hidden="true">Jouer</span>
+        <span class="game-hero-play" aria-hidden="true"><?= $action ?></span>
       </a>
       <div class="game-feature-info">
-<?php if (isset($game['kicker'])): ?>
-        <p class="biome-kicker"><?= e($game['kicker']) ?></p>
-<?php endif; ?>
         <h2><a href="<?= e($url) ?>"><?= e($game['title']) ?></a></h2>
+<?php if (!$isBiome): ?>
         <p class="game-feature-summary"><?= e($game['summary']) ?></p>
         <div class="game-meta">
 <?php foreach ($game['tags'] ?? [] as $tag): ?>
           <span class="tag"><?= e($tag) ?></span>
 <?php endforeach; ?>
         </div>
-        <a class="btn game-feature-play" href="<?= e($url) ?>"><?= isset($game['kicker']) ? 'Découvrir' : 'Jouer' ?></a>
-        <p class="game-credit">Jeu entièrement conçu par <a href="<?= e(AGENCY_URL) ?>" target="_blank" rel="noopener"><?= e(AGENCY_NAME) ?></a> : modélisation 3D, sound design, effets graphiques et shaders.</p>
+<?php endif; ?>
+        <a class="btn game-feature-play" href="<?= e($url) ?>"><?= $action ?></a>
       </div>
     </article>
 <?php endforeach; ?>
