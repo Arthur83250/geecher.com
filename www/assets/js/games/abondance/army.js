@@ -438,8 +438,8 @@ function poseTroll(it, dt, nowMs) {
   B.bassin.rotation.z = 0.05 * s * w;
   B.torse.rotation.y = -0.12 * s * w;
   B.tete.rotation.y += 0.08 * s * w;
-  B.epaule_g.rotation.x = -0.38 * s * w; B.epaule_d.rotation.x = 0.38 * s * w;
-  B.avantbras_g.rotation.x -= 0.25 * w * Math.max(0, s); B.avantbras_d.rotation.x -= 0.25 * w * Math.max(0, -s);
+  B.epaule_g.rotation.x = -0.19 * s * w; B.epaule_d.rotation.x = 0.19 * s * w; // (étape 647 : amplitude réduite de moitié)
+  B.avantbras_g.rotation.x -= 0.125 * w * Math.max(0, s); B.avantbras_d.rotation.x -= 0.125 * w * Math.max(0, -s);
   // séisme : bras levés (a = 1), puis le coup au sol (a = 0)
   const q = it.quake;
   if (q > 0.001) {
