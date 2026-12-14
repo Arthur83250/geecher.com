@@ -5,11 +5,12 @@
 //          cascades du bord (l'ordre des points de RIVERS) ;
 //   A : la distance au rivage (0 au bord, 1 à SHORE_MAX m et plus) — l'eau peu profonde près des berges, l'écume.
 import * as THREE from 'three';
-import { allRings, landBounds, RIVERS, RIVER_HALF } from './terrain.js';
+import * as GUERRE from './terrain.js'; // (étape 652 : ou une carte générée)
 
 export const SHORE_MAX = 14; // m
 
-export function makeWaterInfo(size = 512) {
+export function makeWaterInfo(size = 512, t = GUERRE) {
+  const { allRings, landBounds, RIVERS, RIVER_HALF } = t;
   const lb = landBounds();
   const pad = 14;
   const minX = lb.minX - pad, minZ = lb.minZ - pad, W = lb.maxX - lb.minX + 2 * pad, H = lb.maxZ - lb.minZ + 2 * pad;

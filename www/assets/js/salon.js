@@ -23,7 +23,8 @@ const BASE = salon.dataset.base || `/${gameId}`; // (étape 650 : la page du jeu
 // Étape 650 : partie SOLO — le moteur tourne dans le navigateur (SoloNet) ; pas de salon sur le serveur, pas de lien à partager
 const SOLO = salon.dataset.solo === '1';
 // Étape 115 : la Guerre des Dieux-Rois se joue sur 6 places ; l'hôte peut mettre une IA dans une place libre
-const SLOTTED = gameId === 'guerre-des-dieux-rois';
+const SLOTTED = gameId === 'guerre-des-dieux-rois' || gameId === 'le-grand-pillage'; // salon à 6 places : couleurs, IA (étape 652 : aussi Le Grand Pillage)
+const HEROES = gameId === 'guerre-des-dieux-rois'; // les Dieux-rois (équipes, portrait) : seulement la Guerre
 const BOT_LABELS = { easy: 'IA facile', normal: 'IA normale', hard: 'IA difficile' };
 
 const els = {
@@ -131,7 +132,7 @@ function render() {
 
   els.count.textContent = `(${state.players.length}/${state.maxPlayers})`;
 
-  if (SLOTTED) { renderSlots(isHost); renderTeamPreview(false); /* (étape 457 : plus d'aperçu « Dieux-rois » à droite du salon) */ renderMePanel(joined && !playing && !view3d); }
+  if (SLOTTED) { renderSlots(isHost); renderTeamPreview(false); /* (étape 457 : plus d'aperçu « Dieux-rois » à droite du salon) */ renderMePanel(HEROES && joined && !playing && !view3d); }
   else els.players.replaceChildren(
     ...state.players.map((p) => {
       const li = document.createElement('li');
@@ -160,8 +161,8 @@ function render() {
   els.start.textContent = lobbyCountdownEnd !== null ? 'Annuler le lancement' : 'Lancer la partie'; // (étape 182)
   if (SLOTTED) { // au moins un adversaire (joueur ou IA)
     // (étape 285 : chacun pour soi — un Dieu-roi par joueur)
-    els.start.disabled = lobbyCountdownEnd === null && state.players.length < 2; // (pendant le compte à rebours : annuler)
-    els.start.title = state.players.length < 2 ? 'Ajoute une IA dans une place libre, ou attends un autre joueur' : '';
+    els.start.disabled = HEROES && lobbyCountdownEnd === null && state.players.length < 2; // (pendant le compte à rebours : annuler ; étape 652 : le Grand Pillage se joue aussi seul)
+    els.start.title = HEROES && state.players.length < 2 ? 'Ajoute une IA dans une place libre, ou attends un autre joueur' : '';
   }
   els.waiting.hidden = isHost;
   els.endGame.hidden = !isHost;
@@ -381,6 +382,7 @@ async function enterGame(game) {
     const handle = await createGame({
       container: els.gameStage,
       spawn,
+      game, // (étape 652 : l'état de départ — Le Grand Pillage y lit la graine de sa carte et les armées)
       onClientLog: (kind, detail) => net.send('client_log', { kind, detail }), // (étape 325 : diagnostic de l'affichage 3D)
       onPlace: (x, z) => net.send('place', { x, z }), // ma zone de départ (jeux avec placement)
       onExploit: (index) => net.send('exploit', { index }), // exploiter une ressource (clic droit)
@@ -427,6 +429,7 @@ async function enterGame(game) {
     gameHandle = handle;
     syncRoster();
     syncPlacement();
+    handle.onRaiders?.({ armies: state.armies }); // (étape 652 : un ordre donné pendant le chargement de la scène)
     syncGame();
     // Étape 354 : tout prêt au départ — textures, assets de tous les niveaux, shaders (de 45 % à 98 % de la barre)
     try { await handle.prewarm?.((p) => { if (loadingActive) loading().setProgress(0.45 + 0.53 * p); }); } catch (e) { console.warn(e); }
@@ -640,7 +643,7 @@ function renderSlots(isHost) {
       tag.textContent = BOT_LABELS[p.bot] ?? 'IA';
       li.append(tag);
     }
-    if (p) li.append(teamControl(p, isHost)); // (étape 180 : l'équipe, à droite)
+    if (p && HEROES) li.append(teamControl(p, isHost)); // (étape 180 : l'équipe, à droite)
     items.push(li);
   }
   els.players.replaceChildren(...items);
@@ -839,6 +842,11 @@ function handleMessage(msg) {
 
     case 'storm_strike': // étape 474 : l'éclair de Childéric (l'animation, pour tous)
       gameHandle?.onStormStrike?.(msg);
+      return;
+
+    case 'raiders': // étape 652 : Le Grand Pillage — les armées de pilleurs (un ordre de marche, un joueur parti)
+      if (msg.armies) state.armies = msg.armies;
+      gameHandle?.onRaiders?.(msg);
       return;
 
     case 'pillage': // étape 288 : un pillage commence, du butin est encaissé

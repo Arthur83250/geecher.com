@@ -4,7 +4,8 @@
 // graphique (un petit shader), sans calcul pendant le jeu.
 
 import * as THREE from 'three';
-import { FALLS, RIVER_HALF, WATER_OUTER, WATER_HOLES, smooth } from './terrain.js';
+import * as GUERRE from './terrain.js'; // (étape 652 : ou une carte générée)
+import { smooth } from './terrain.js';
 import { OCEAN_LEVEL } from './ocean.js';
 
 const DROP = 46;   // m : hauteur de la chute visible (elle s'efface avant)
@@ -49,9 +50,11 @@ void main() {
  * WATER_OUTER / WATER_HOLES lissés). Le bord n'est pas toujours perpendiculaire au courant : le rideau suit ce bord, pas le
  * courant, sinon il part en biais. Rend { x, z (milieu), a (direction de chute, perpendiculaire à la lèvre), half }.
  */
-let edgeRings = null;
-function lip(x, z, a) {
-  edgeRings ??= [WATER_OUTER, ...(WATER_HOLES ?? [])].filter(Boolean).map((r) => smooth(r));
+const EDGE_RINGS = new WeakMap(); // terrain -> bords de l'eau lissés
+function lip(x, z, a, t) {
+  const { RIVER_HALF } = t;
+  if (!EDGE_RINGS.has(t)) EDGE_RINGS.set(t, [t.WATER_OUTER, ...(t.WATER_HOLES ?? [])].filter(Boolean).map((r) => smooth(r)));
+  const edgeRings = EDGE_RINGS.get(t);
   const dx = Math.cos(a), dz = Math.sin(a), nx = -dz, nz = dx;
   const hit = (ox, oz) => { // (le point du bord le plus proche le long du courant, à 12 m au plus)
     let best = null;
@@ -98,7 +101,7 @@ function curtain(x, z, a, half, spread, push) {
   return g;
 }
 
-export function createFalls() {
+export function createFalls(t = GUERRE) {
   const group = new THREE.Group();
   group.name = 'falls';
   const material = (alpha, speed, freq) => new THREE.ShaderMaterial({
@@ -107,8 +110,8 @@ export function createFalls() {
   });
   const water = material(0.92, 1.5, 9), spray = material(0.32, 2.3, 5);
   const geometries = [];
-  for (const [fx, fz, fa] of FALLS ?? []) {
-    const { x, z, a, half } = lip(fx, fz, fa); // (étape 415 : calée sur le bord de l'eau)
+  for (const [fx, fz, fa] of t.FALLS ?? []) {
+    const { x, z, a, half } = lip(fx, fz, fa, t); // (étape 415 : calée sur le bord de l'eau)
     const g1 = curtain(x, z, a, half + 0.3, 3, 3.2), g2 = curtain(x, z, a, half + 1.6, 7, 5);
     geometries.push(g1, g2);
     const m1 = new THREE.Mesh(g1, water), m2 = new THREE.Mesh(g2, spray);

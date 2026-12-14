@@ -11,6 +11,14 @@ const GAMES = {
     biome: 'abondance',
     maxPlayers: ABONDANCE_MAX_PLAYERS, // réglé dans reglages.js (6 : les points de départ de la carte)
     placement: true, // la partie commence par le placement des joueurs sur la carte (voir rooms.js)
+    slots: true, // un salon à places : couleurs, IA dans les places libres
+  },
+  'le-grand-pillage': { // (étape 652 : le deuxième jeu du Biome Abondance — une carte générée, une armée de pilleurs)
+    name: 'Le Grand Pillage',
+    biome: 'abondance',
+    maxPlayers: ABONDANCE_MAX_PLAYERS,
+    slots: true,
+    pillage: true, // les règles : pillage.js
   },
 };
 

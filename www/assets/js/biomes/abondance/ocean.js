@@ -162,7 +162,7 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-export function createOcean({ size = 2400, outline = null, holes = [] } = {}) {
+export function createOcean({ size = 2400, outline = null, holes = [], terrain = undefined } = {}) { // (étape 652 : terrain — une carte générée ; sinon celle de la Guerre)
   // Étape 178 : avec `outline` ([[x, z]...]), l'eau ne remplit que ce contour (l'île flotte dans le vide : seuls ses lacs et
   // ses rivières montrent de l'eau) ; sans, un grand plan carré (l'océan d'avant)
   let geometry;
@@ -176,7 +176,7 @@ export function createOcean({ size = 2400, outline = null, holes = [] } = {}) {
     geometry.rotateX(-Math.PI / 2);
   }
 
-  const info = makeWaterInfo(); // (étape 343 : où coulent les rivières, où dorment les lacs)
+  const info = makeWaterInfo(512, terrain); // (étape 343 : où coulent les rivières, où dorment les lacs)
   const deep = new THREE.Color('#0c5f82');
   const DAY = { deep: new THREE.Color('#0c5f82'), night: new THREE.Color('#093f66'), teal: new THREE.Color('#1b94a6') };
   const NIGHT = { deep: new THREE.Color('#7a2cc4'), night: new THREE.Color('#4a148a'), teal: new THREE.Color('#d07cff') }; // (étape 262 : violet)

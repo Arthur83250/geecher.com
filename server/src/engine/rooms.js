@@ -6,6 +6,7 @@ import { GAMES, normalizeGame } from './games.js';
 import * as zones from '../biomes/abondance/zones.js'; // zones de départ (module ES partagé avec le navigateur)
 import * as pathfind from '../biomes/abondance/pathfind.js';
 import { ROCKS, DECOR, isLand, landBounds } from '../biomes/abondance/terrain.js'; // (étape 201 : les rochers du décor se détruisent)
+import * as pillage from './pillage.js'; // (étape 652 : Le Grand Pillage)
 import { filterMessage } from './chat-filter.js'; // (étape 251 : messages entre joueurs)
 import { randomInt, randomHex } from './rand.js';
 const ECO_GAME = new WeakMap(); // (étape 262 : l'économie d'un joueur -> sa partie, pour le cycle du temps)
@@ -84,7 +85,7 @@ class Room {
 
   /** Jeux à places (Abondance, étape 115) : la première place libre, ou null. */
   freeSlot() {
-    if (!this.def.placement) return null;
+    if (!this.def.slots) return null;
     const used = new Set([...this.players.values()].map((p) => p.slot));
     for (let i = 0; i < this.def.maxPlayers; i++) if (!used.has(i)) return i;
     return null;
@@ -92,7 +93,7 @@ class Room {
 
   /** Étape 384 : une couleur que personne n'a (de préférence `prefer`, la couleur de sa place), ou null. */
   freeColor(prefer = null) {
-    if (!this.def.placement) return null;
+    if (!this.def.slots) return null;
     const used = new Set([...this.players.values()].map((p) => p.color));
     if (Number.isInteger(prefer) && !used.has(prefer)) return prefer;
     for (let i = 0; i < this.def.maxPlayers; i++) if (!used.has(i)) return i;
@@ -299,6 +300,7 @@ class RoomManager {
     if (!room.players.has(player.id)) return;
     if (room.game?.dropped?.[player.id]) this.#undrop(room, player.id, Date.now()); // (étape 259 : il part pour de bon)
     try { this.#forfeit(room, player); } catch (e) { this.log('erreur départ', room.code, e?.message); } // (étape 205 : ses biens sont détruits)
+    if (room.game?.pillage) { pillage.removePlayer(room.game, player.id); room.broadcast(pillage.armiesMessage(room.game, Date.now()), player.id); } // (étape 652)
     room.players.delete(player.id);
     clearTimeout(player.graceTimer);
     player.graceTimer = null;
@@ -501,7 +503,7 @@ class RoomManager {
     if (room.hostId !== player.id) return fail('not_host');
     if (room.phase !== 'lobby') return fail('bad_phase');
     if (room.countdown) return fail('starting');
-    if (!room.def.placement) return fail('bad_message');
+    if (!room.def.slots) return fail('bad_message');
     const { slot, value } = msg;
     if (!Number.isInteger(slot) || slot < 0 || slot >= room.def.maxPlayers) return fail('bad_message');
     if (value !== 'open' && !Object.hasOwn(zones.BOT_LEVELS, value)) return fail('bad_message');
@@ -552,7 +554,7 @@ class RoomManager {
   setColor(room, player, msg = {}) {
     if (room.phase !== 'lobby') return fail('bad_phase');
     if (room.countdown) return fail('starting');
-    if (!room.def.placement) return fail('bad_message');
+    if (!room.def.slots) return fail('bad_message');
     const targetId = msg.playerId ?? player.id, color = msg.color;
     if (typeof targetId !== 'string' || !Number.isInteger(color) || color < 0 || color >= zones.PLAYER_COLOR_COUNT) return fail('bad_message'); // (étape 385 : 12 couleurs)
     const target = room.players.get(targetId);
@@ -653,6 +655,7 @@ class RoomManager {
 
   #launch(room) {
     const now = Date.now();
+    if (room.def.pillage) return this.#launchPillage(room, now);
     const placeMs = room.def.placement && this.waitLoading ? LOAD_MAX_MS : this.placeMs; // (étape 182 : on attend que tous aient chargé)
     const spawns = {};
     room.sortedPlayers().forEach((p, i) => { spawns[p.id] = p.color !== null ? p.color + 1 : p.slot !== null ? p.slot + 1 : i + 1; }); // couleur : celle choisie dans le salon (étape 384), sinon sa place
@@ -708,6 +711,17 @@ class RoomManager {
     }
 
     this.log('partie lancée', room.code);
+    return { ok: true };
+  }
+
+  /** Étape 652 : Le Grand Pillage — la carte (sa graine) et l'armée de chacun ; pas de placement, pas de chargement commun. */
+  #launchPillage(room, now) {
+    room.phase = 'playing';
+    room.game = pillage.newGame(room.sortedPlayers(), now);
+    room.bots = []; // (les IA de ce jeu ne sont pas encore prêtes : leur armée attend)
+    const { spawns, startAt, seed, armies } = room.game;
+    room.broadcast({ type: 'game_start', spawns, startAt, serverTime: now, seed, armies });
+    this.log('partie lancée (Grand Pillage)', room.code, seed);
     return { ok: true };
   }
 
@@ -1436,6 +1450,12 @@ class RoomManager {
    * et les lacs) ; une destination en mer est ramenée au rivage le plus proche. Un nouvel ordre repart de la position actuelle.
    */
   moveArmy(room, player, msg, now = Date.now()) {
+    if (room.def.pillage) { // (étape 652)
+      if (room.phase !== 'playing' || !room.game?.pillage) return fail('bad_phase');
+      const res = pillage.moveArmy(room.game, player.id, msg, now);
+      if (res.ok) room.broadcast(pillage.armiesMessage(room.game, now));
+      return res;
+    }
     const eco = this.#economyOf(room, player, now);
     if (!eco) return fail(room.game?.pause ? 'paused' : 'bad_phase');
     const game = room.game;

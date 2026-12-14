@@ -4,7 +4,8 @@
 // donne un côté "maquette" réaliste. Le terrain est surélevé par rapport à la mer.
 
 import * as THREE from 'three';
-import { landmasses, landBounds, PLATEAUS, PLATEAU_HEIGHT, mulberry32 } from './terrain.js';
+import * as GUERRE from './terrain.js'; // la carte par défaut (étape 652 : ou une carte générée — map-gen.js terrainOf)
+import { mulberry32 } from './terrain.js';
 import { makeMacroTexture, MACRO_TILE, MACRO_GAIN } from './textures.js';
 import { fowPatch } from './fog-of-war.js';
 import { createGroundMask, GROUND_PARS, GROUND_APPLY } from './ground-patches.js';
@@ -41,8 +42,10 @@ vec3 grassColor(vec2 xz) {
   return c;
 }`;
 
-export function createIsland() {
-  const box = landBounds();
+/** `t` : le terrain à dessiner (étape 652) — terrain.js (la carte de la Guerre) ou terrainOf(carte générée). */
+export function createIsland(t = GUERRE) {
+  const { landmasses, PLATEAUS, PLATEAU_HEIGHT } = t;
+  const box = t.landBounds();
   const geometries = [];
   const group = new THREE.Group();
   group.name = 'island';
@@ -66,7 +69,7 @@ export function createIsland() {
     return material;
   };
   // Étape 171 : le dessus de l'île reçoit en plus le sol rocheux (sous les rochers) et le pavage (ruines, statue)
-  const ground = createGroundMask();
+  const ground = createGroundMask(t);
   const topMaterial = new THREE.MeshLambertMaterial({ color: GRASS });
   topMaterial.onBeforeCompile = (shader) => { // (une fonction à part : un programme à part, pas celui des falaises)
     shader.uniforms.uMacro = macroUniform;

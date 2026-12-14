@@ -6,7 +6,7 @@
 //  - Le shader du sol dessine la roche (une roche brute, organique — étape 174) et les pavés en coordonnées du monde.
 
 import * as THREE from 'three';
-import { ROCKS, STATUE, RUINS, landBounds } from './terrain.js';
+import * as GUERRE from './terrain.js'; // (étape 652 : ou une carte générée)
 
 const PX = 0.5; // m par pixel du masque
 
@@ -25,7 +25,8 @@ const fbm = (x, y, seed) => (vnoise(x, y, seed) * 0.55 + vnoise(x * 2.1, y * 2.1
 const sstep = (a, b, t) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 
 /** Le masque : { texture, min: [x, z], size: [w, h] }. */
-export function createGroundMask() {
+export function createGroundMask(t = GUERRE) {
+  const { ROCKS = [], STATUE = null, RUINS = [], landBounds } = t;
   const box = landBounds();
   const minX = box.minX - 4, minZ = box.minZ - 4;
   const nx = Math.ceil((box.maxX - box.minX + 8) / PX), nz = Math.ceil((box.maxZ - box.minZ + 8) / PX);

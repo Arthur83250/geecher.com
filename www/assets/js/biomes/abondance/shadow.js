@@ -3,14 +3,15 @@
 // de la falaise, pour bien détacher le terrain de l'océan. Aucun calcul pendant le jeu.
 
 import * as THREE from 'three';
-import { allRings, landBounds } from './terrain.js';
+import * as GUERRE from './terrain.js'; // (étape 652 : ou une carte générée)
 import { OCEAN_LEVEL } from './ocean.js';
 
 const MARGIN = 40;       // mètres autour des terres (assez pour le flou)
 const WIDTH_PX = 1024;
 const OFFSET = [0.6, 1.6]; // décalage de l'ombre en mètres (x, z) : légèrement vers le bas de l'écran
 
-export function createShadow() {
+export function createShadow(t = GUERRE) {
+  const { allRings, landBounds } = t;
   const box = landBounds();
   const minX = box.minX - MARGIN, minZ = box.minZ - MARGIN;
   const W = box.maxX - box.minX + 2 * MARGIN;
