@@ -86,8 +86,6 @@ const state = {
   maxPlayers: 4,
   players: [],
   spawns: {}, // identifiant du joueur -> numéro de point de départ (1 à 4)
-  seed: null, // graine du labyrinthe de la partie en cours (tirée par le serveur)
-  progress: { keyBy: null, doorOpen: false }, // clé prise ? porte ouverte ?
   exploited: {}, // indice de ressource -> joueur qui l'exploite
   armies: [], // [{ id, owner, x, z }]
   hp: null, // points de vie : { centers: { idJoueur: pv }, exploits: { indice: pv } }
@@ -304,8 +302,6 @@ function hideLoading(fade = true) {
 
 function startCountdown(game) {
   state.spawns = game.spawns ?? {};
-  state.seed = game.seed ?? null;
-  state.progress = { keyBy: game.keyBy ?? null, doorOpen: !!game.doorOpen };
   const offset = clockOffset(game.serverTime, true); // écart entre l'horloge du serveur et la mienne
   state.offset = offset;
   state.exploited = game.exploited ?? {};
@@ -395,8 +391,6 @@ async function enterGame(game) {
     const handle = await createGame({
       container: els.gameStage,
       spawn,
-      seed: state.seed ?? undefined,
-      onState: (position) => net.send('state', position), // ma position, ~20 fois par seconde
       onClientLog: (kind, detail) => net.send('client_log', { kind, detail }), // (étape 325 : diagnostic de l'affichage 3D)
       onPlace: (x, z) => net.send('place', { x, z }), // ma zone de départ (jeux avec placement)
       onExploit: (index) => net.send('exploit', { index }), // exploiter une ressource (clic droit)
@@ -438,10 +432,9 @@ async function enterGame(game) {
       onKickDropped: (playerId) => net.send('kick_dropped', { playerId }), // (étape 259 : exclure un joueur déconnecté)      // (étape 251 : messages entre joueurs)
       onPause: () => net.send('pause'),   // pause pour tout le monde
       onResume: () => net.send('resume'), // seulement l'hôte ou celui qui a mis la pause
-    }); // charge aussi le moteur physique
+    });
     if (token !== gameToken) { handle.dispose(); return; } // partie terminée pendant le chargement
     gameHandle = handle;
-    handle.setProgress(state.progress);
     syncRoster();
     syncPlacement();
     syncGame();
@@ -683,7 +676,6 @@ function handleMessage(msg) {
       if (msg.phase === 'playing' && msg.game) {
         hideLobbyCountdown();
         startCountdown(msg.game);
-        gameHandle?.setProgress(state.progress); // reconnexion : on rattrape clé et porte
         syncPlacement();
         if (msg.game.loading && !msg.game.loading.go && !view3d) showLoading(msg.game); // (étape 182 : reconnexion pendant le chargement)
         enterGame(msg.game);
@@ -762,16 +754,6 @@ function handleMessage(msg) {
       }, 100);
       return;
     }
-
-    case 'key_taken':
-      state.progress.keyBy = msg.playerId;
-      gameHandle?.onEvent(msg);
-      return;
-
-    case 'door_open':
-      state.progress.doorOpen = true;
-      gameHandle?.onEvent(msg);
-      return;
 
     case 'zone_set':
       if (state.placement) state.placement.zones[msg.playerId] = [msg.x, msg.z];
@@ -888,10 +870,6 @@ function handleMessage(msg) {
       gameHandle?.onEvent(msg);
       return;
 
-    case 'snapshot':
-      gameHandle?.applySnapshot(msg); // positions des autres joueurs : pas de nouvel affichage de la page
-      return;
-
     case 'game_end':
       state.phase = 'lobby';
       state.result = describeResult(msg);
@@ -921,11 +899,7 @@ function describeResult(msg) {
     }
     return msg.winnerId === state.me ? `🏆 Victoire ! Tu es le dernier survivant (${time}).` : `🏆 ${msg.winnerName} remporte la partie : dernier survivant (${time}).`;
   }
-  if (msg.reason !== 'exit' || typeof msg.durationMs !== 'number') return '';
-  const total = Math.round(msg.durationMs / 1000);
-  const time = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
-  const winner = msg.winnerId === state.me ? 'Tu as' : `${msg.winnerName} a`;
-  return `🏆 ${winner} trouvé la sortie en ${time} !`;
+  return '';
 }
 
 const CANNOT_JOIN = new Set(['room_not_found', 'room_full', 'in_progress', 'bad_code']);

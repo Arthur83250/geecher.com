@@ -2,7 +2,6 @@
 
 // Serveur de jeu : WebSocket sur 127.0.0.1:3000, derrière le proxy Apache (/ws).
 // Étape 3 : lobby complet (salons, joueurs, hôte, reconnexion, lancement).
-// Étape 6 : relais des positions des joueurs pendant la partie (messages `state` / `snapshot`).
 
 const net = require('node:net');
 const { WebSocketServer } = require('ws');

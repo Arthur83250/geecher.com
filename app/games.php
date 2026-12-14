@@ -17,15 +17,6 @@ declare(strict_types=1);
  * 'solo' : true si le jeu se joue aussi seul, contre des IA, sans serveur (étape 650 : le moteur tourne dans le navigateur).
  */
 return [
-    // Labyrinthe : mis de côté (plus affiché sur l'accueil). Pour le remettre, retirer les commentaires ci-dessous.
-    // 'labyrinthe' => [
-    //     'title'   => 'Labyrinthe',
-    //     'summary' => 'Trouve la clé jaune dans un labyrinthe 3D tiré au hasard, puis fonce vers la porte de sortie.',
-    //     'lead'    => 'Crée un salon, partage le lien, et lancez-vous à 4 maximum dans le labyrinthe.',
-    //     'tags'    => ['3D', '1 à 4 joueurs'],
-    //     'players' => 4,
-    //     'kind'    => '3d',
-    // ],
     'guerre-des-dieux-rois' => [ // (étape 650 : l'ancien jeu « Abondance » — Abondance est désormais son Biome)
         'title'   => 'Guerre des Dieux-Rois',
         'biome'   => 'abondance',

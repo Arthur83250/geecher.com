@@ -1,4 +1,4 @@
-// "Modèle vierge" : même interface que le Labyrinthe (liste des joueurs à droite, compte à rebours,
+// "Modèle vierge" : même interface que les jeux 3D (liste des joueurs à droite, compte à rebours,
 // boutons du salon) mais sans 3D ni déplacement : une simple page blanche.
 
 import { createRosterPanel } from '../shared/roster-panel.js';

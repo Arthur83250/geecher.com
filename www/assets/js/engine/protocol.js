@@ -3,8 +3,6 @@
 
 import { randomInt } from './rand.js';
 
-const MAX_PLAYERS = 4;
-
 // Alphabet sans caractères ambigus : ni I, L, O, ni 0, 1  (31 caractères, 31^8 ~ 8,5.10^11 codes)
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 8;
@@ -28,7 +26,6 @@ const CLIENT_TYPES = new Set([
   'train', // (étape 386 : commander des soldats à une caserne)
   'loaded',   // (étape 182 : écran de chargement : ce joueur est prêt)
   'end_game',
-  'state',
   'place',
   'exploit',
   'stop_exploit',
@@ -221,31 +218,7 @@ function parseClientMessage(data, isBinary) {
   return { ok: true, msg };
 }
 
-// --- Positions des joueurs (étape 6) ---
-const MAP_LIMIT = 45; // le labyrinthe fait 75 m (±37,5 m) : tout ce qui dépasse ±45 m est refusé
-const Y_MIN = -1;
-const Y_MAX = 4;
-const MAX_SPEED = 6; // m/s horizontal en course (voir player.js côté navigateur)
-const SPEED_TOLERANCE = 1.5; // marge pour les paquets groupés par le réseau
-const BUDGET_CAP = 4; // mètres de "retard rattrapable" au maximum
-
-/** Valide un message `state`. Renvoie { x, y, z, yaw } arrondis, ou null s'il est invalide. */
-function cleanState(msg) {
-  const { x, y, z, yaw } = msg;
-  for (const v of [x, y, z, yaw]) if (typeof v !== 'number' || !Number.isFinite(v)) return null;
-  if (Math.abs(x) > MAP_LIMIT || Math.abs(z) > MAP_LIMIT || y < Y_MIN || y > Y_MAX) return null;
-  const r = (v, k) => Math.round(v * k) / k;
-  // yaw ramené dans [-PI, PI] : la valeur du navigateur grandit sans limite quand on tourne
-  const wrapped = Math.atan2(Math.sin(yaw), Math.cos(yaw));
-  return { x: r(x, 100), y: r(y, 100), z: r(z, 100), yaw: r(wrapped, 1000) };
-}
-
 export {
-  MAX_SPEED,
-  SPEED_TOLERANCE,
-  BUDGET_CAP,
-  cleanState,
-  MAX_PLAYERS,
   NAME_MAX,
   ERRORS,
   randomCode,

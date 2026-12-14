@@ -509,14 +509,6 @@
   border-bottom: 1px solid var(--glass-border);
 }
 
-.thumb-labyrinthe {
-  background:
-    repeating-linear-gradient(90deg, rgba(238, 154, 244, .5) 0 5px, transparent 5px 36px),
-    repeating-linear-gradient(0deg, rgba(238, 154, 244, .5) 0 5px, transparent 5px 36px),
-    radial-gradient(circle at 70% 30%, rgba(31, 199, 184, .35), transparent 60%),
-    rgba(20, 19, 23, .5);
-}
-
 .game-thumb-img {
   display: block;
   width: 100%;

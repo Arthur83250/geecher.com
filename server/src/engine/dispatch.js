@@ -72,9 +72,6 @@ function createDispatcher(manager, { log = () => {}, stats = null, onEnter = () 
       case 'end_game':
         result = manager.endGame(room, player);
         break;
-      case 'state':
-        manager.setState(room, player, msg); // refus silencieux : pas d'erreur renvoyée
-        return;
       case 'place':
         result = manager.placeZone(room, player, msg);
         break;

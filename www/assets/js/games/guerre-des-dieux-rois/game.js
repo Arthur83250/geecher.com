@@ -250,7 +250,7 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
     controls.resize(width, height);
   }
 
-  // ----- Interface (même organisation que le Labyrinthe) -----
+  // ----- Interface -----
   // (étape 449 : le bouton du pouvoir du Dieu-roi — créé ici : le profil l'affiche dès sa première mise à jour ; étape 602 : powers/hero-button.js)
   const heroBtn = createHeroButton({
     perk: (p) => heroPerk({ teams: teamOfId }, myId, p),
@@ -3583,7 +3583,6 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
       if (Object.keys(exploited).length > 0) resources.set(shownRes(), shownExploited(), ownerColor, isReinforced); // les couleurs des joueurs sont connues
       if (armyList.length > 0) { armies.set([], ownerColor); armies.set(armyList, ownerColor, false); }
     },
-    setProgress() {},
     /** Étape 262 : événements de l'Obscurité annoncés par le serveur (météorites, tonnerre du chaos) ; offset : serveur - local. */
     onSky(events, offset = 0) { if (started) sky.add(events, offset, clock()); },
     /** Étape 264 : un gisement qui émerge (Cristaux luminescents) : il sort de terre jusqu'à emergeAt (heure du serveur). */
@@ -3742,8 +3741,6 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
         labels.refresh();
       }
     },
-    applySnapshot() {},
-
     dispose() {
       running = false;
       // (étape 233 : la musique et les sons s'arrêtent EN PREMIER — une erreur plus bas ne doit pas la laisser jouer)

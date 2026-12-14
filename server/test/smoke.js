@@ -4,7 +4,6 @@
 // puis simule plusieurs joueurs. Usage :  node test/smoke.js   (depuis le dossier server/)
 
 const assert = require('node:assert/strict');
-const maze = require('../src/engine/maze.js');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const WebSocket = require('ws');
@@ -74,20 +73,6 @@ class Client {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Retire et renvoie tous les snapshots déjà reçus par un client. */
-function drain(c) {
-  const out = [];
-  let i;
-  while ((i = c.queue.findIndex((m) => m.type === 'snapshot')) >= 0) out.push(c.queue.splice(i, 1)[0]);
-  return out;
-}
-
-/** Dernière position connue d'un joueur chez c, après un court délai. */
-async function lastSeen(c, id, ms = 150) {
-  await sleep(ms);
-  return drain(c).at(-1)?.p.find((e) => e[0] === id) ?? null;
-}
-
 async function connect(origin) {
   const c = new Client(origin);
   await c.open();
@@ -116,7 +101,6 @@ async function main() {
   const track = async (origin) => { const c = await connect(origin); clients.push(c); return c; };
 
   try {
-    let startMsg = null, A = null, B = null; // graine reçue, points de départ d'Alice et de Bob
     let code, alice, bob, carol, dave, aliceId, bobId, bobToken, carolId;
 
     await step('une origine étrangère est refusée', async () => {
@@ -167,10 +151,18 @@ async function main() {
       assert.equal(w.players.length, 4);
     });
 
-    await step('salon complet : le 5e joueur est refusé', async () => {
+    await step('salon complet : le joueur de trop est refusé', async () => {
+      const extra = [];
+      for (const name of ['Fred', 'Gina']) { // (6 places : on complète le salon)
+        const c = await track();
+        c.send({ type: 'join_room', code, name });
+        await c.expect('welcome');
+        extra.push(c);
+      }
       const eve = await track();
       eve.send({ type: 'join_room', code, name: 'Eve' });
       assert.equal((await eve.expect('error')).code, 'room_full');
+      for (const c of extra) { c.send({ type: 'leave' }); await alice.expect('player_left'); }
     });
 
     await step('code inconnu et code mal formé', async () => {
@@ -207,12 +199,8 @@ async function main() {
         assert.equal(Object.keys(g.spawns).length, 4);
         assert.equal(g.spawns[aliceId], 1);
         assert.ok(g.startAt > g.serverTime);
-        assert.ok(Number.isInteger(g.seed) && g.seed > 0);
-        startMsg ??= g;
-        assert.equal(g.seed, startMsg.seed, 'tous les joueurs reçoivent la même graine');
+        assert.ok(g.zones && g.resources, 'la carte et les zones de départ');
       }
-      const pos = maze.levelPositions(maze.generateLevel(startMsg.seed));
-      A = pos.spawns[0]; B = pos.spawns[1];
     });
 
     await step('rejoindre une partie en cours est refusé sans token', async () => {
@@ -237,71 +225,9 @@ async function main() {
       bob = bob2;
     });
 
-    const r2 = (v) => Math.round(v * 100) / 100;
-
-    await step('positions : un joueur bouge, les AUTRES reçoivent un snapshot (pas lui)', async () => {
-      alice.send({ type: 'state', x: A.x + 1.234, y: 0.01, z: A.z + 2.5, yaw: 0.5 });
-      const snap = await bob.expect('snapshot');
-      const mine = snap.p.find((e) => e[0] === aliceId);
-      assert.deepEqual(mine.slice(1), [r2(A.x + 1.234), 0.01, r2(A.z + 2.5), 0.5]);
-      assert.equal(snap.p.some((e) => e[0] === bobId), false);
-      assert.ok(Math.abs(snap.t - Date.now()) < 2000);
-      await alice.expectNone('snapshot', 200);
-    });
-
-    await step('positions : plusieurs joueurs, chacun voit tous les autres', async () => {
-      bob.send({ type: 'state', x: B.x - 3, y: 0, z: B.z + 3, yaw: -1 });
-      const snap = await alice.expect('snapshot');
-      assert.ok(snap.p.some((e) => e[0] === bobId && e[1] === r2(B.x - 3)));
-    });
-
-    await step('positions : téléportation, NaN, hors limites refusés', async () => {
-      drain(bob);
-      alice.send({ type: 'state', x: A.x + 1.5, y: 0, z: A.z + 2.5, yaw: 0 });
-      assert.equal((await lastSeen(bob, aliceId))[1], r2(A.x + 1.5));
-      alice.send({ type: 'state', x: 30, y: 0, z: 30, yaw: 0 }); // 60 m d'un coup
-      alice.send({ type: 'state', x: 'a', y: 0, z: 0, yaw: 0 });
-      alice.send({ type: 'state', x: A.x + 1.5, y: 0, z: A.z + 2.5 }); // yaw manquant
-      alice.send({ type: 'state', x: 500, y: 0, z: 0, yaw: 0 });
-      alice.send({ type: 'state', x: A.x + 1.5, y: 99, z: A.z + 2.5, yaw: 0 });
-      assert.equal(await lastSeen(bob, aliceId, 250), null);
-      await alice.expectNone('error', 50);
-      await sleep(200);
-      alice.send({ type: 'state', x: A.x + 2, y: 0, z: A.z + 2.5, yaw: 0 }); // un petit pas normal reste accepté
-      assert.equal((await lastSeen(bob, aliceId))[1], r2(A.x + 2));
-    });
-
-    await step('positions : le yaw est ramené entre -π et π', async () => {
-      await sleep(150);
-      alice.send({ type: 'state', x: A.x + 2, y: 0, z: A.z + 2.5, yaw: 7 });
-      const yaw = (await lastSeen(bob, aliceId))[4];
-      assert.ok(Math.abs(yaw - (7 - 2 * Math.PI)) < 0.002, String(yaw));
-    });
-
-    await step('positions : la course (6 m/s) passe, 20 m/s est bloqué', async () => {
-      await sleep(300);
-      drain(bob);
-      let x = A.x + 2;
-      for (let i = 0; i < 20; i++) { // 1 s à 6 m/s, un message toutes les 50 ms
-        x += 0.3;
-        alice.send({ type: 'state', x, y: 0, z: A.z + 2.5, yaw: 0 });
-        await sleep(50);
-      }
-      const run = await lastSeen(bob, aliceId);
-      assert.ok(run[1] > x - 0.5, `course refusée : ${run[1]} au lieu de ${x}`);
-
-      const startX = run[1]; // vitesse folle : 1 m toutes les 50 ms = 20 m/s, pendant 2 s
-      for (let i = 0; i < 40; i++) { x += 1; alice.send({ type: 'state', x: Math.min(x, 44), y: 0, z: A.z + 2.5, yaw: 0 }); await sleep(50); }
-      const end = (await lastSeen(bob, aliceId))[1];
-      assert.ok(end - startX < 9 * 2 + 4 + 1, `avancée de ${end - startX} m en 2 s`);
-    });
-
     await step('fin de partie : retour au lobby', async () => {
       alice.send({ type: 'end_game' });
       for (const c of [alice, bob, carol, dave]) await c.expect('game_end');
-      drain(bob);
-      alice.send({ type: 'state', x: A.x, y: 0, z: A.z, yaw: 0 });
-      await bob.expectNone('snapshot', 250);
     });
 
     await step('une 2e socket avec le même token remplace la première', async () => {
@@ -341,7 +267,7 @@ async function main() {
       assert.equal((await x.expect('error')).code, 'bad_message');
     });
 
-    await step('jeux : type de jeu inconnu refusé, salons "labyrinthe" par défaut, salon "abondance" sans monde 3D', async () => {
+    await step('jeux : type de jeu inconnu refusé, anciens noms et jeu par défaut : la Guerre des Dieux-Rois', async () => {
       const bad = await track();
       bad.send({ type: 'create_room', game: 'nimportequoi' });
       assert.equal((await bad.expect('error')).code, 'bad_game');
@@ -354,11 +280,11 @@ async function main() {
       assert.equal(w.gameId, 'guerre-des-dieux-rois', 'étape 650 : l\'ancien nom « abondance » ouvre la Guerre des Dieux-Rois');
       assert.equal(w.maxPlayers, 6, 'Abondance : 6 joueurs');
 
-      const defaultRoom = await track(); // sans précision : labyrinthe (anciens navigateurs)
+      const defaultRoom = await track(); // sans précision : le jeu par défaut
       defaultRoom.send({ type: 'create_room', name: 'Vieux' });
-      assert.equal((await defaultRoom.expect('welcome')).gameId, 'labyrinthe');
+      assert.equal((await defaultRoom.expect('welcome')).gameId, 'guerre-des-dieux-rois');
 
-      // Le code d'un salon "abondance" n'ouvre pas la page du labyrinthe, et inversement
+      // Le code d'un salon n'ouvre pas la page d'un autre jeu (ici l'ancien labyrinthe, supprimé)
       const wrong = await track();
       wrong.send({ type: 'join_room', code: w.code, game: 'labyrinthe', name: 'Intrus' });
       assert.equal((await wrong.expect('error')).code, 'room_not_found');
@@ -369,16 +295,13 @@ async function main() {
       assert.equal(w2.gameId, 'guerre-des-dieux-rois');
       await m1.expect('player_joined');
 
-      // Démarrage : pas de graine, pas de position, pas de snapshot
+      // Démarrage, puis l'ancien message de position (labyrinthe) est refusé
       m1.send({ type: 'start_game' });
       const g1 = await m1.expect('game_start');
       await m2.expect('game_start');
-      assert.equal(g1.seed, undefined);
       assert.equal(Object.keys(g1.spawns).length, 2);
       m1.send({ type: 'state', x: 0, y: 0, z: 0, yaw: 0 });
-      m2.send({ type: 'state', x: 0, y: 0, z: 0, yaw: 0 });
-      await m2.expectNone('snapshot', 250);
-      await m1.expectNone('error', 50);
+      assert.equal((await m1.expect('error')).code, 'bad_message');
 
       m1.send({ type: 'end_game' });
       const end = await m2.expect('game_end');

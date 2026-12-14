@@ -106,15 +106,6 @@ if (preg_match('#^((?:' . $slug . '/)?' . $slug . ')/salon/([A-Za-z0-9]{8})$#', 
     }
 }
 
-// Ancien format /salon/<code> (liens déjà partagés) : c'était toujours le labyrinthe
-if (preg_match('#^salon/([A-Za-z0-9]{8})$#', $uri, $matches)) {
-    $code = strtoupper($matches[1]);
-    if (preg_match('/^[A-HJKMNP-Z2-9]{8}$/', $code)) {
-        header('Location: /labyrinthe/salon/' . $code, true, 301);
-        exit;
-    }
-}
-
 // 404 : aucune route ne correspond
 http_response_code(404);
 render_view('404');

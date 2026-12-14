@@ -482,15 +482,6 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(Object.keys(w.game.zones).length, 4);
   });
 
-  await step('le labyrinthe n\'est pas concerné (pas de placement)', () => {
-    const l = fakeWs();
-    manager.createRoom(l, 'Lou', 'labyrinthe');
-    const r2 = [...manager.rooms.values()].at(-1);
-    assert.ok(manager.startGame(r2, r2.sortedPlayers()[0]).ok);
-    assert.equal(last(l, 'game_start').placeFrom, undefined);
-    assert.equal(manager.placeZone(r2, r2.sortedPlayers()[0], { x: 0, z: 0 }).code, 'bad_phase');
-  });
-
   await step('fin de partie avant la fin du délai : le minuteur est annulé', async () => {
     const x = fakeWs();
     manager.createRoom(x, 'Xav', 'abondance');

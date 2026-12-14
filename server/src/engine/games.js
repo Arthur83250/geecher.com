@@ -6,21 +6,15 @@
 import { MAX_PLAYERS as ABONDANCE_MAX_PLAYERS } from '../biomes/abondance/reglages.js';
 
 const GAMES = {
-  labyrinthe: {
-    name: 'Labyrinthe',
-    maxPlayers: 4,
-    world: 'maze', // labyrinthe 3D généré par graine : positions des joueurs, clé et porte gérées par le serveur
-  },
   'guerre-des-dieux-rois': { // (étape 650 : l'ancien jeu « abondance » — Abondance est désormais le Biome)
     name: 'Guerre des Dieux-Rois',
     biome: 'abondance',
     maxPlayers: ABONDANCE_MAX_PLAYERS, // réglé dans reglages.js (6 : les points de départ de la carte)
-    world: null, // aucune scène : le serveur ne gère que le salon et le déroulement de la partie
     placement: true, // la partie commence par le placement des joueurs sur la carte (voir rooms.js)
   },
 };
 
-const DEFAULT_GAME = 'labyrinthe'; // un navigateur qui ne précise pas le jeu joue au labyrinthe
+const DEFAULT_GAME = 'guerre-des-dieux-rois'; // un navigateur qui ne précise pas le jeu
 
 /** Anciens identifiants (pages encore en cache chez un joueur, liens partagés) -> le jeu d'aujourd'hui. */
 const RENAMED = { damnation: 'guerre-des-dieux-rois', abondance: 'guerre-des-dieux-rois' };

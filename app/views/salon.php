@@ -14,7 +14,6 @@ $importmap = [];
 if ($game['kind'] === '3d') { // les bibliothèques 3D ne sont déclarées que pour les jeux qui s'en servent
     $importmap = [
         'three' => '/assets/js/lib/three/three.module.js',
-        '@dimforge/rapier3d-compat' => '/assets/js/lib/rapier/rapier.mjs',
     ];
 }
 $scripts = ['/assets/js/salon.js'];

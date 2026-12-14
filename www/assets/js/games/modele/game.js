@@ -52,7 +52,7 @@ export async function createGame({ container, onPlace, rendererFactory = default
     controls.resize(width, height);
   }
 
-  // ----- Interface (même organisation que le Labyrinthe) -----
+  // ----- Interface -----
   const rosterPanel = createRosterPanel();
   const side = document.createElement('div');
   side.className = 'game-side';

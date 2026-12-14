@@ -2,7 +2,6 @@
 // Étape 650 : le MOTEUR DE PARTIE, partagé — exécuté par le serveur (multijoueur) et par le navigateur (partie solo, sans
 // serveur : www/assets/js/engine/, copie exacte — server/tools/sync-engine.js). Rien de propre à Node ici.
 
-import * as maze from './maze.js'; // génération du niveau, identique à celle du navigateur
 import { GAMES, normalizeGame } from './games.js';
 import * as zones from '../biomes/abondance/zones.js'; // zones de départ (module ES partagé avec le navigateur)
 import * as pathfind from '../biomes/abondance/pathfind.js';
@@ -15,17 +14,12 @@ const CHAT_MAX = 200, CHAT_PER_WINDOW = 4, CHAT_WINDOW_MS = 5000;
 import { Bot } from './bot.js'; // joueurs IA (étapes 115-116)
 import * as fog from './fog.js'; // brouillard de guerre (étape 82) : chacun ne reçoit que ce qu'il voit // itinéraires des armées (contournent l'océan)
 import {
-  MAX_PLAYERS,
   NAME_MAX,
   randomCode,
   randomGuestName,
   cleanName,
   normalizeCode,
   normalizeToken,
-  cleanState,
-  MAX_SPEED,
-  SPEED_TOLERANCE,
-  BUDGET_CAP,
 } from './protocol.js';
 
 const WS_OPEN = 1;
@@ -33,13 +27,6 @@ const COUNTDOWN_MS = 3000;
 const PLACE_MS = zones.PLACE_SECONDS * 1000; // durée du placement des joueurs (jeux avec `placement`)
 const LOAD_MAX_MS = 45000; // étape 182 : écran de chargement : la partie part au plus tard après ce délai (un joueur bloqué)
 const GO_MS = 1500;        // étape 182 : tout le monde est prêt : la partie commence ce délai plus tard (fin de l'écran de chargement)
-
-// Règles de jeu (distances en mètres, sur le plan horizontal)
-const SPAWN_RADIUS = 6; // la 1re position d'un joueur doit être près de son point de départ
-const KEY_RADIUS = 1.3; // la clé est prise quand on la touche
-const DOOR_RADIUS = 4; // la porte s'ouvre quand on s'en approche avec la clé
-const EXIT_DEPTH = 0.3; // il faut passer le plan de la porte pour sortir
-const EXIT_HALF_WIDTH = 1.6;
 
 const fail = (code) => ({ ok: false, code });
 
@@ -52,9 +39,6 @@ class Player {
     this.ws = null;
     this.connected = false;
     this.graceTimer = null;
-    this.state = null; // dernière position acceptée { x, y, z, yaw }
-    this.budget = BUDGET_CAP; // distance que le joueur a le droit de parcourir (anti-téléportation)
-    this.lastStateAt = 0;
     this.bot = null;  // étape 115 : joueur IA ('easy' | 'normal' | 'hard'), sans connexion
     this.slot = null; // place dans le salon (0 à 5 ; jeux à places : Abondance) = sa couleur et son numéro de départ
     this.team = null; // étape 180 : son équipe (un Dieu-roi, zones.TEAMS) ; même équipe = alliés
@@ -78,16 +62,14 @@ class Player {
 class Room {
   constructor(code, gameId) {
     this.code = code;
-    this.gameId = gameId; // 'labyrinthe', 'abondance'... (voir games.js)
+    this.gameId = gameId; // 'guerre-des-dieux-rois'... (voir games.js)
     this.def = GAMES[gameId];
     this.players = new Map();
     this.hostId = null;
     this.phase = 'lobby'; // 'lobby' | 'playing'
-    this.game = null; // { spawns, startAt, seed, keyBy, doorOpen } pendant une partie (envoyé aux joueurs)
-    this.level = null; // positions du niveau en mètres (serveur seulement)
+    this.game = null; // l'état de la partie en cours (voir #launch)
     this.nextOrder = 0;
     this.emptyTimer = null;
-    this.dirty = false; // une position a changé depuis le dernier envoi
     this.placeTimer = null; // fin du placement (jeux avec `placement`)
   }
 
@@ -214,7 +196,7 @@ class RoomManager {
     const room = this.rooms.get(code);
     if (!room) return fail('room_not_found');
 
-    // Un code de salon n'ouvre que la page de son jeu (/labyrinthe/salon/CODE, pas /abondance/salon/CODE)
+    // Un code de salon n'ouvre que la page de son jeu
     if (rawGame !== undefined && rawGame !== null && normalizeGame(rawGame) !== room.gameId) return fail('room_not_found'); // (étape 650 : les anciens noms du jeu comptent)
 
     // Reconnexion : le token identifie un joueur déjà présent dans ce salon
@@ -252,7 +234,6 @@ class RoomManager {
       try { old.close(4000, 'replaced'); } catch { /* déjà fermée */ }
     }
     this.#attach(player, ws);
-    room.dirty = true; // le joueur de retour recevra les positions au prochain envoi
     room.broadcast({ type: 'player_status', playerId: player.id, connected: true }, player.id);
     if (room.game?.dropped?.[player.id]) this.#undrop(room, player.id, Date.now()); // (étape 259 : il est revenu : la partie reprend)
 
@@ -336,7 +317,6 @@ class RoomManager {
       room.placeTimer = null;
       room.phase = 'lobby';
       room.game = null;
-      room.level = null;
       this.#scheduleEmptyDeletion(room);
     }
   }
@@ -660,8 +640,6 @@ class RoomManager {
     const spawns = {};
     room.sortedPlayers().forEach((p, i) => { spawns[p.id] = p.color !== null ? p.color + 1 : p.slot !== null ? p.slot + 1 : i + 1; }); // couleur : celle choisie dans le salon (étape 384), sinon sa place
 
-    for (const p of room.players.values()) this.#resetState(p);
-    room.dirty = false;
     room.phase = 'playing';
     room.game = { spawns, startAt: now + COUNTDOWN_MS };
     room.bots = room.sortedPlayers().filter((p) => p.bot).map((p) => new Bot(this, room, p)); // leurs « cerveaux »
@@ -702,17 +680,11 @@ class RoomManager {
         room.loadTimer = setTimeout(() => { if (room.game === game) this.#go(room); }, LOAD_MAX_MS - GO_MS);
       }
     }
-    if (room.def.world === 'maze') {
-      const seed = randomInt(1, 2 ** 31); // un nouveau labyrinthe à chaque partie
-      room.level = maze.levelPositions(maze.generateLevel(seed));
-      Object.assign(room.game, { seed, keyBy: null, doorOpen: false });
-    }
-    const { startAt, seed, placeFrom, radius, resources } = room.game;
+    const { startAt, placeFrom, radius, resources } = room.game;
     for (const p of room.players.values()) { // brouillard : chacun ne connaît que son point de départ
       const v = placeFrom !== undefined ? fog.viewFor(room.game, p.id, now) : null;
       p.send({
         type: 'game_start', spawns, startAt, serverTime: now,
-        ...(seed !== undefined && { seed }),
         ...(v && { placeFrom, radius, zones: v.zones, resources, boulders: room.game.boulders ?? {}, rocks: room.game.rocks ?? {}, decor: room.game.decor ?? {}, exploited: v.exploited, economy: v.economy, armies: v.armies, fog: v.fog }),
         ...(room.game.loading && { loading: { ready: room.game.loading.ready } }), // (étape 182)
       });
@@ -4304,80 +4276,11 @@ class RoomManager {
     }
     room.phase = 'lobby';
     room.game = null;
-    room.level = null;
-    for (const p of room.players.values()) this.#resetState(p);
     room.broadcast(msg);
     this.log('partie terminée', room.code, info.reason);
   }
 
-  // ---------- Positions ----------
-
-  #resetState(player) {
-    player.state = null;
-    player.budget = BUDGET_CAP;
-    player.lastStateAt = 0;
-  }
-
-  /**
-   * Position envoyée par un joueur. Refusée sans bruit si elle est invalide ou trop rapide :
-   * le serveur garde alors l'ancienne position. Retourne true si elle est acceptée.
-   * Le navigateur reste "maître" de sa position (les collisions sont chez lui) ; le serveur
-   * se contente d'empêcher les téléportations et les vitesses impossibles.
-   */
-  setState(room, player, msg, now = Date.now()) {
-    if (room.phase !== 'playing' || !room.level) return false; // seuls les jeux avec un monde échangent des positions
-    const next = cleanState(msg);
-    if (!next) return false;
-
-    const elapsed = player.lastStateAt ? Math.min((now - player.lastStateAt) / 1000, 1) : 0;
-    player.lastStateAt = now;
-    player.budget = Math.min(BUDGET_CAP, player.budget + MAX_SPEED * SPEED_TOLERANCE * elapsed);
-
-    if (!player.state) {
-      // Première position : elle doit être près du point de départ attribué (pas de téléportation)
-      const spawn = room.level?.spawns[(room.game?.spawns[player.id] ?? 0) - 1];
-      if (!spawn || Math.hypot(next.x - spawn.x, next.z - spawn.z) > SPAWN_RADIUS) return false;
-    } else {
-      const moved = Math.hypot(next.x - player.state.x, next.z - player.state.z);
-      if (moved > player.budget) return false;
-      player.budget -= moved;
-    }
-
-    player.state = next;
-    room.dirty = true;
-    this.#checkObjectives(room, player, now);
-    return true;
-  }
-
-  /** Clé ramassée, porte ouverte, sortie franchie : décidés ici, à partir des positions acceptées. */
-  #checkObjectives(room, player, now) {
-    const { game, level } = room;
-    if (!game || !level || now < game.startAt) return;
-    const { x, z } = player.state;
-
-    if (!game.keyBy && Math.hypot(x - level.key.x, z - level.key.z) <= KEY_RADIUS) {
-      game.keyBy = player.id; // une seule clé, pour toute l'équipe
-      room.broadcast({ type: 'key_taken', playerId: player.id });
-      this.log('clé prise', room.code, player.id);
-    }
-
-    const door = level.door;
-    if (game.keyBy && !game.doorOpen && Math.hypot(x - door.x, z - door.z) <= DOOR_RADIUS) {
-      game.doorOpen = true;
-      room.broadcast({ type: 'door_open', playerId: player.id });
-      this.log('porte ouverte', room.code, player.id);
-    }
-
-    if (game.doorOpen) {
-      const dx = x - door.x;
-      const dz = z - door.z;
-      const depth = dx * door.normal.x + dz * door.normal.z; // > 0 : de l'autre côté de la porte
-      const side = Math.abs(dx * door.normal.z - dz * door.normal.x);
-      if (depth >= EXIT_DEPTH && side <= EXIT_HALF_WIDTH) this.#finish(room, { reason: 'exit', winner: player, now });
-    }
-  }
-
-  /** Envoie à chacun la position des autres (appelé 20 fois par seconde par le serveur). */
+  /** Le pas du moteur (appelé 20 fois par seconde) : combat, constructions, IA, brouillard, envois. */
   tick(now = Date.now()) {
     for (const room of this.rooms.values()) {
       if (room.phase === 'playing' && room.game?.hp && now - (room.game.lastCombat ?? 0) >= 200) this.combat(room, now); // combat : 5 pas par seconde
@@ -4393,16 +4296,6 @@ class RoomManager {
         else this.#fogStep(room, now);
       }
       if (room.ecoDirty && room.game && !room.game.hp) this.#flushEconomy(room, now); // (avant la fin du placement)
-      if (room.phase !== 'playing' || !room.dirty) continue;
-      room.dirty = false;
-
-      const entries = room.sortedPlayers()
-        .filter((p) => p.state)
-        .map((p) => [p.id, p.state.x, p.state.y, p.state.z, p.state.yaw]);
-      for (const player of room.players.values()) {
-        const others = entries.filter((e) => e[0] !== player.id);
-        if (others.length > 0) player.send({ type: 'snapshot', t: now, p: others });
-      }
     }
   }
 
