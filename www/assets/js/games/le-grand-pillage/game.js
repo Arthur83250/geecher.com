@@ -337,7 +337,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
     const t = mine(), me = t && shown.get(t.id);
     if (me) {
       let mx = 0, mz = 0;
-      for (const k of held) { mx += KEYS[k][0]; mz += KEYS[k][1]; }
+      for (const k of held) if (KEYS[k]) { mx += KEYS[k][0]; mz += KEYS[k][1]; } // (F n'est pas une touche de conduite)
       Object.assign(me, stepTurret(map, me, Math.sign(mx), Math.sign(mz), dt, st));
       // F maintenue : le cercle de visée va et vient entre le plus court et la portée
       if (held.has(AIM_KEY)) {
