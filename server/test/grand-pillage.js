@@ -139,6 +139,10 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
       assert.equal(q.speed, pill.TURRET_SPEED * 2, 'deux fois plus vite que la tourelle');
       assert.equal(q.at, start.levelAt, 'elles partent à la fin du décompte');
     }
+    const times = start.mines.map((q) => q.spawnAt); // (étape 661 : une par une, tout le long du décompte)
+    for (let i = 1; i < times.length; i++) assert.ok(times[i] > times[i - 1], 'une par une');
+    assert.ok(times[0] > start.levelFrom && times[0] < start.levelFrom + 1000, 'la première tout de suite');
+    assert.ok(times.at(-1) < start.levelAt && times.at(-1) > start.levelAt - 1000, 'la dernière juste avant la fin');
   });
 
   await step('les mines courent au hasard (sur la terre, hors des zones de départ) ; contre une tourelle, elles explosent', async () => {

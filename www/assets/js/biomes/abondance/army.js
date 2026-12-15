@@ -944,7 +944,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
     // (étape 636 : une mine qui sort de terre — pas d'animation d'apparition, elle garde sa taille ; elle regarde comme les bâtiments)
     if (army.kind === 'mine' && army.unburied) animate = false;
     if (army.kind === 'mine') node.rotation.y = BUILDING_YAW;
-    if (animate) node.scale.set(0.6, 0.001, 0.6);
+    if (animate) node.scale.set(army.popFull ? 0.001 : 0.6, 0.001, army.popFull ? 0.001 : 0.6); // (étape 661 : popFull — de rien à sa taille, partout)
     group.add(node);
     let badge = null;
     if (layer && army.kind !== 'troll' && army.kind !== 'workers' && army.kind !== 'mine' && army.kind !== 'messenger' && army.kind !== 'ancient') { // (étape 462 : ni la tourelle ancienne) // (le géant et les ouvriers n'ont pas de pastille)
@@ -954,7 +954,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       if (army.dark) badge.classList.add('is-dark'); // (étape 272)
       layer.append(badge);
     }
-    items.set(army.id, { node, materials, age: animate ? 0 : POP_S, owner: army.owner, data: army, badge, men: null, kind: army.kind ?? 'infantry', dark: !!army.dark, cloud, turret, meshes, tier, hpBar, legs, rig, gait: 0, walk: 0, blob });
+    items.set(army.id, { node, materials, age: animate ? 0 : POP_S, popFull: !!army.popFull, owner: army.owner, data: army, badge, men: null, kind: army.kind ?? 'infantry', dark: !!army.dark, cloud, turret, meshes, tier, hpBar, legs, rig, gait: 0, walk: 0, blob });
   }
 
   // Étape 144 : quand le serveur envoie une position un peu différente de celle prévue (latence, armée recalée), l'armée ne
@@ -1327,7 +1327,8 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
         if (it.age >= POP_S) continue;
         it.age += dt;
         const e = easeOutBack(Math.min(1, it.age / POP_S));
-        it.node.scale.set(0.6 + 0.4 * Math.min(1, e), Math.max(0.001, e), 0.6 + 0.4 * Math.min(1, e));
+        if (it.popFull) it.node.scale.setScalar(Math.max(0.001, e)); // (étape 661 : de l'échelle 0 à 1 — le Grand Pillage)
+        else it.node.scale.set(0.6 + 0.4 * Math.min(1, e), Math.max(0.001, e), 0.6 + 0.4 * Math.min(1, e));
       }
       updateDying(dt); // (étape 256 : morts animées)
     },

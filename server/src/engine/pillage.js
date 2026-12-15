@@ -30,6 +30,9 @@
 // souffle (SHOT_BLAST, autour de l'impact) atteint ce contour, et elles explosent quand ce contour touche la boule d'une tourelle
 // (TURRET_R). Quand plus aucune tourelle n'est debout (seul : la mienne ; à plusieurs : toutes), c'est la FIN DE PARTIE pour
 // tous (game.over, message `game_over`) ; tant qu'il en reste une, les autres continuent le niveau.
+//
+// Étape 661 : pendant le décompte, les ennemis apparaissent UN PAR UN (spawnAt : régulièrement répartis jusqu'à la fin du
+// décompte) — le navigateur les fait surgir à cette heure-là.
 // Ce fichier est partagé avec le navigateur (copie : www/assets/js/engine/pillage.js).
 
 import { generateMap, walkableAt, onIsland } from '../biomes/abondance/map-gen.js';
@@ -240,6 +243,8 @@ export function startLevel(game, n, now) {
     if (q) m.path = [q];
     game.mines.push(m);
   }
+  const count = game.mines.length; // (étape 661 : l'heure où chacun apparaît, un par un jusqu'à la fin du décompte)
+  game.mines.forEach((m, i) => { m.spawnAt = Math.round(game.levelFrom + ((i + 1) / (count + 1)) * LEVEL_COUNTDOWN_MS); });
   game.dirty = true;
 }
 
@@ -367,6 +372,6 @@ export function removePlayer(game, playerId) {
 export const armiesMessage = (game, now) => ({
   type: 'turrets',
   armies: game.armies.map(({ id, owner, kind, level, stats, hp, maxHp, x, z, aim }) => ({ id, owner, kind, level, stats, hp, maxHp, x, z, aim, path: [], at: now })),
-  mines: (game.mines ?? []).map(({ id, kind, owner, dark, hp, maxHp, x, z, path, at, speed }) => ({ id, kind, owner, dark, hp, maxHp, x, z, path, at, speed })), // (étape 659)
+  mines: (game.mines ?? []).map(({ id, kind, owner, dark, hp, maxHp, x, z, path, at, speed, spawnAt }) => ({ id, kind, owner, dark, hp, maxHp, x, z, path, at, speed, spawnAt })), // (étape 659)
   starts: game.starts ?? [], level: game.level, levelFrom: game.levelFrom, levelAt: game.levelAt, serverTime: now,
 });

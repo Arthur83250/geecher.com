@@ -20,6 +20,8 @@
 // contre une tourelle ; ma jauge de vie au-dessus de ma tourelle ; deux caractéristiques de plus (PV, dégâts).
 // Étape 660 : la FIN DE PARTIE (plus aucune tourelle debout) — « FIN DE PARTIE » pour tous, sur un voile sombre, et « Quitter la
 // partie » (tout le monde revient au salon) ; à plusieurs, un joueur sans tourelle regarde les autres finir le niveau (spectateur).
+// Étape 661 : les PV et les dégâts s'affichent tels quels (50, 10) — les autres caractéristiques, en niveaux ; pendant le
+// décompte, les ennemis surgissent un par un (de l'échelle 0 à 1), chacun à son heure (spawnAt), jusqu'à la fin du décompte.
 // Ma tourelle bouge tout de suite, ici (mêmes règles que le serveur : engine/pillage.js), et le serveur vérifie sa position.
 // L'interface autour (sortie, paramètres) vient du salon ; ici : plein écran, volume, la liste des joueurs.
 
@@ -68,8 +70,8 @@ const STAT_UI = [
   { key: 'reload', label: 'Recharge', c1: '#6d28d9', c2: '#c084fc', icon: svg('<path d="M7 3h10M7 21h10"/><path d="M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/>'), real: (v) => `${fr(v, 2)} s entre deux tirs` },
   { key: 'speed', label: 'Vitesse', c1: '#0e7490', c2: '#22d3ee', icon: svg('<path d="M4 6l6 6-6 6M12 6l6 6-6 6"/>'), real: (v) => `${fr(v, 2)} m/s` },
   { key: 'startup', label: 'Accélération', c1: '#15803d', c2: '#4ade80', icon: svg('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'), real: (v) => `pleine vitesse en ${fr(v, 2)} s` },
-  { key: 'hp', label: 'Points de vie', c1: '#b91c1c', c2: '#f87171', icon: svg('<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/>'), real: (v) => `${fr(v, 0)} PV` },
-  { key: 'damage', label: 'Dégâts', c1: '#a16207', c2: '#facc15', icon: svg('<path d="M12 2l2.2 5.6L20 6l-3 5.2L22 14l-5.8.9L17 21l-5-3.6L7 21l.8-6.1L2 14l5-2.8L4 6l5.8 1.6z"/>'), real: (v) => `${fr(v, 0)} PV par tir` },
+  { key: 'hp', raw: true, label: 'Points de vie', c1: '#b91c1c', c2: '#f87171', icon: svg('<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/>'), real: (v) => `${fr(v, 0)} PV` },
+  { key: 'damage', raw: true, label: 'Dégâts', c1: '#a16207', c2: '#facc15', icon: svg('<path d="M12 2l2.2 5.6L20 6l-3 5.2L22 14l-5.8.9L17 21l-5-3.6L7 21l.8-6.1L2 14l5-2.8L4 6l5.8 1.6z"/>'), real: (v) => `${fr(v, 0)} PV par tir` },
   { key: 'head', label: 'Rotation de la tête', c1: '#be185d', c2: '#f472b6', icon: svg('<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 3v5h-5"/>'), real: (v) => `${fr(v, 0)} °/s` },
 ];
 
@@ -204,7 +206,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
     statsKey = key;
     for (const { u, box, value, fill } of statBoxes) {
       const lv = Math.max(1, Math.min(STAT_MAX_LEVEL, levels[u.key] ?? 1));
-      value.textContent = String(lv);
+      value.textContent = u.raw ? fr(statValue(u.key, lv), 0) : String(lv); // (étape 661 : les PV et les dégâts, tels quels)
       fill.style.width = `${(lv / STAT_MAX_LEVEL) * 100}%`;
       box.title = `${u.label} : niveau ${lv} sur ${STAT_MAX_LEVEL} — ${u.real(statValue(u.key, lv))}`;
     }
@@ -315,7 +317,15 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
   syncClock(game.serverTime);
   const armies = createArmies({ scene, groundY: GROUND_Y, container, camera, clock, badges: false });
   let armyList = [], mineList = game.mines ?? []; // les tourelles ; les mines (étape 659)
-  const pushArmies = () => armies.set(armyList.concat(mineList), colorOf, false);
+  // (étape 661 : une mine n'est montrée qu'à son heure — spawnAt — et surgit de rien)
+  const visibleMines = () => { const now = clock(); return mineList.filter((m) => (m.spawnAt ?? 0) <= now); };
+  let minesShown = 0;
+  const pushArmies = (animate = false) => {
+    for (const m of mineList) m.popFull = true;
+    const vis = visibleMines();
+    minesShown = vis.length;
+    armies.set(armyList.concat(vis), colorOf, animate);
+  };
   // id -> ce qui est affiché : { x, z, vx, vz, a, w } — la mienne : ma conduite ; les autres : en douceur vers le serveur
   const shown = new Map();
   const myTurret = () => armyList.find((a) => a.owner === myId) ?? null;
@@ -519,6 +529,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
       Object.assign(o, turnHead(o, a.aim ?? o.a, dt, turretStats(a.stats)));
       armies.drive(a.id, o.x, o.z, o.a, true);
     }
+    // Étape 661 : les ennemis surgissent un par un pendant le décompte
+    if (mineList.some((m) => (m.spawnAt ?? 0) <= clock()) && visibleMines().length !== minesShown) pushArmies(true);
     effects.update(dt);
     armies.update(dt, clock(), container.clientWidth, container.clientHeight);
     fullscreen.update?.();
