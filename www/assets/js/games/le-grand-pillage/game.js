@@ -374,6 +374,23 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   nextWait.style.cssText = 'padding:.45rem 1.1rem;border-radius:999px;background:rgba(10,12,24,.7);border:1px solid rgba(255,255,255,.18);color:#fff;font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.5)';
   nextBox.append(nextBtn, nextWait);
   container.append(nextBox);
+  // Étape 681 : la carte GRISÉE tant que le niveau suivant n'est pas lancé — un voile (backdrop-filter) entre la scène et
+  // l'interface, percé à l'endroit de la roue crantée (dessinée dans le même canvas : elle garde sa couleur)
+  const greyVeil = document.createElement('div');
+  greyVeil.style.cssText = 'position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .5s ease;-webkit-backdrop-filter:grayscale(1) brightness(.8);backdrop-filter:grayscale(1) brightness(.8)';
+  container.append(greyVeil);
+  let veilKey = '';
+  function updateVeil() {
+    const on = cleared !== null && !ended;
+    if (greyVeil.style.opacity !== (on ? '1' : '0')) greyVeil.style.opacity = on ? '1' : '0';
+    if (!on) return;
+    const c = container.getBoundingClientRect(), g = gearSlot.getBoundingClientRect();
+    const w = Math.round(c.width), h = Math.round(c.height), x = Math.round(g.left - c.left), y = Math.round(g.top - c.top), gw = Math.round(g.width), gh = Math.round(g.height);
+    const key = `${w},${h},${x},${y},${gw},${gh}`;
+    if (key === veilKey) return;
+    veilKey = key;
+    greyVeil.style.clipPath = `path(evenodd, "M0 0H${w}V${h}H0Z M${x} ${y}h${gw}v${gh}h${-gw}Z")`;
+  }
   let hostId = null, cleared = null; // (cleared : le numéro du niveau suivant, en attente de l'hôte)
   function showNext(n) {
     const was = cleared;
@@ -703,6 +720,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     fullscreen.update?.();
     renderer.render(scene, camera);
     gearIcon.render(dt, canvas); // (étape 669 : la roue crantée, en haut à droite)
+    updateVeil(); // (étape 681)
   };
   raf = requestAnimationFrame(frame);
 
@@ -793,7 +811,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         const t = armyList.find((a) => a.id === msg.target);
         if (t) t.hp = msg.hp;
       }
-      if (msg?.type === 'level_clear') { announce(`Niveau ${msg.level} terminé`, false); showNext(msg.next ?? msg.level + 1); } // (étape 671 : l'hôte lance le suivant)
+      if (msg?.type === 'level_clear') showNext(msg.next ?? msg.level + 1); // (étape 671 : l'hôte lance le suivant ; étape 681 : sans « Niveau N terminé »)
       if (msg?.type === 'level_start' || msg?.type === 'game_retry') { // (étape 664 : la console — « niveau N » —, ou « Réessayer » : les ennemis restants détruits)
         syncClock(msg.serverTime);
         if (msg.type === 'game_retry') { // (étape 671 : « Réessayer » — les ennemis disparaissent d'un coup, sans leur mort animée)
