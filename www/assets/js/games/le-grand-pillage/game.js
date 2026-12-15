@@ -376,7 +376,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   container.append(nextBox);
   let hostId = null, cleared = null; // (cleared : le numéro du niveau suivant, en attente de l'hôte)
   function showNext(n) {
+    const was = cleared;
     cleared = n;
+    if (n !== null && was === null) { held.clear(); pickups.set([]); pushArmies(); } // (étape 680 : niveau gagné — tourelles et bonus disparaissent ; place à la répartition des points)
     const host = myId !== null && myId === hostId;
     nextBox.hidden = n === null || ended;
     nextBtn.hidden = !host; nextWait.hidden = host;
@@ -446,7 +448,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     for (const m of mineList) m.popFull = true;
     const vis = visibleMines();
     minesShown = vis.length;
-    armies.set(armyList.map(asAncient).concat(vis), colorOf, animate);
+    armies.set((cleared === null ? armyList : []).map(asAncient).concat(vis), colorOf, animate); // (étape 680 : niveau gagné — plus de tourelles sur la carte)
   };
   // id -> ce qui est affiché : { x, z, vx, vz, a, w } — la mienne : ma conduite ; les autres : en douceur vers le serveur
   const shown = new Map();
@@ -574,7 +576,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     onMove(e);
     if (e.button !== 0) return;
     const t = myTurret(), s = t && shown.get(t.id);
-    if (!s || ended || locked() || pausedAt !== null || performance.now() - lastShot < st.reloadMs) return; // (le décompte, la pause, ou encore en recharge)
+    if (!s || cleared !== null || ended || locked() || pausedAt !== null || performance.now() - lastShot < st.reloadMs) return; // (le décompte, la pause, ou encore en recharge)
     lastShot = performance.now();
     const [tx, tz] = shotImpact(map, s.x, s.z, s.a, aimDist, st.range); // (droit devant les canons, sur le cercle de visée)
     showShot(t.id, tx, tz); // (tout de suite, ici ; les autres le voient par le serveur)
@@ -607,7 +609,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     ocean?.update(s);
     falls?.update(s);
     // Ma tourelle : je la conduis (avec son inertie), sa tête suit le curseur en douceur
-    const t = myTurret(), me = t && shown.get(t.id);
+    const t = cleared === null ? myTurret() : null, me = t && shown.get(t.id); // (étape 680 : niveau gagné — ni conduite, ni visée, ni jauges)
     const frozen = locked() || ended || pausedAt !== null; // (étape 677 : en pause, ma tourelle ne bouge plus)
     pauseUi.update({ started: true, over: ended, myId, hostId, inGame: starts.some((z) => z.owner === myId), pauseInfo, dropped: [] });
     if (me) {

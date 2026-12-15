@@ -417,7 +417,7 @@ export function step(game, now) {
   const events = [];
   if (game.over) return events;
   // (étape 663 : un niveau gagné ; étape 671 : on attend que l'hôte lance le suivant — nextLevel ; les bonus restent à ramasser)
-  if (game.cleared) { for (const t of game.armies) events.push(...collect(game, t, now)); return events; }
+  if (game.cleared) return events; // (étape 680 : plus rien sur la carte — le joueur répartit ses points)
   if (now < (game.levelAt ?? 0)) return events;
   const map = mapOf(game);
   for (const m of [...game.mines]) {
@@ -465,6 +465,7 @@ export function step(game, now) {
   if (!game.over && !game.mines.length && !(game.warriors ?? []).length) {
     if (game.level < LEVELS.length) {
       game.cleared = true; // (étape 671 : l'hôte lance le suivant)
+      game.pickups = []; // (étape 680 : les bonus restants disparaissent ; les tourelles aussi, à l'écran — on ne conduit ni ne tire plus)
       events.push({ type: 'level_clear', level: game.level, next: game.level + 1, serverTime: now });
     } else {
       game.over = { reason: 'victory', level: game.level, durationMs: Math.max(0, now - (game.startAt ?? now)) };
@@ -512,7 +513,7 @@ export function drive(game, playerId, msg, now) {
   const { x, z, aim } = msg ?? {};
   if (![x, z, aim].every((v) => typeof v === 'number' && Number.isFinite(v)) || Math.abs(x) > 1000 || Math.abs(z) > 1000) return fail('bad_message');
   const t = game.armies.find((a) => a.owner === playerId);
-  if (!t || game.over) return fail('bad_phase', { silent: true });
+  if (!t || game.over || game.cleared) return fail('bad_phase', { silent: true }); // (étape 680 : niveau gagné — plus de tourelle sur la carte)
   if (now < (game.levelAt ?? 0) && (t.x !== x || t.z !== z)) return fail('countdown', { silent: true, fix: { id: t.id, x: t.x, z: t.z } }); // (le décompte : pas encore)
   // (étape 662 : le boost — la réserve se vide du temps écoulé depuis le message précédent ; la vitesse permise double, et le
   // reste un instant après, le temps que la tourelle ralentisse)
@@ -538,7 +539,7 @@ export function fire(game, playerId, msg, now) {
   const aim = msg?.aim;
   if (typeof aim !== 'number' || !Number.isFinite(aim)) return fail('bad_message');
   const t = game.armies.find((a) => a.owner === playerId);
-  if (!t || game.over) return fail('bad_phase', { silent: true });
+  if (!t || game.over || game.cleared) return fail('bad_phase', { silent: true }); // (étape 680)
   if (now < (game.levelAt ?? 0)) return fail('countdown', { silent: true });
   const st = turretStats(t.stats);
   if (now - (t.shotAt ?? -Infinity) < st.reloadMs * 0.9) return fail('reloading', { silent: true }); // (un peu de marge pour le réseau)

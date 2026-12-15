@@ -268,10 +268,16 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     ta.x += 3; ta.hp = 23; // (elle a roulé ; elle a perdu des PV)
     g.armies = g.armies.filter((t) => t !== tb); g.fallen.b = tb; // (celle de b a été détruite)
     g.mines = [];
+    g.pickups.push({ id: 77, kind: 'boost', x: 0, z: 0 }, { id: 78, kind: 'heal', x: ta.x, z: ta.z + 20 });
     let ev = pill.step(g, now);
     const clear = ev.find((e) => e.type === 'level_clear');
     assert.ok(clear && clear.level === 1 && clear.next === 2, 'niveau 1 gagné');
     assert.ok(g.cleared && pill.armiesMessage(g, now).cleared);
+    assert.deepEqual([g.pickups, pill.armiesMessage(g, now).pickups], [[], []], 'étape 680 : les bonus restants disparaissent');
+    assert.equal(pill.drive(g, 'a', { x: ta.x + 0.5, z: ta.z, aim: 0 }, now + 100).code, 'bad_phase', 'étape 680 : plus de conduite');
+    assert.equal(pill.fire(g, 'a', { aim: 0 }, now + 100).code, 'bad_phase', 'ni de tir');
+    g.gears.a = 10;
+    assert.ok(pill.upgradeStat(g, 'a', { stat: 'range' }).ok, 'la répartition des points, elle, reste possible');
     assert.deepEqual(pill.step(g, now + 60000), [], 'rien ne se passe : on attend l\'hôte');
     assert.equal(g.level, 1);
     now += 60000;
