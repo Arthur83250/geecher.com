@@ -345,6 +345,8 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(pill.upgradeStat(g, 'b', { stat: 'range' }).code, 'not_enough_gears');
     assert.equal(pill.upgradeStat(g, 'a', { stat: 'boost' }).code, 'bad_message', 'le boost : une capacité active');
     assert.equal(pill.upgradeStat(g, 'a', { stat: 'head' }).code, 'bad_message');
+    assert.equal(pill.upgradeStat(g, 'a', { stat: 'damage' }).code, 'bad_message', 'étape 678 : plus de dégâts à augmenter');
+    assert.equal(pill.upgradeStat(g, 'a', { stat: 'startup' }).code, 'bad_message', 'étape 678 : ni d\'accélération');
     let up = pill.upgradeStat(g, 'a', { stat: 'range' });
     assert.ok(up.ok);
     assert.deepEqual([up.event.type, up.event.stat, up.event.level, up.event.gears, ta.stats.range], ['stat_up', 'range', 2, 10, 2]);
@@ -352,19 +354,19 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     ta.hp = 30;
     up = pill.upgradeStat(g, 'a', { stat: 'hp' });
     assert.deepEqual([ta.maxHp, ta.hp, up.event.hp, g.gears.a], [55, 35, 35, 0], 'des PV en plus, aussitôt');
-    assert.equal(pill.upgradeStat(g, 'a', { stat: 'damage' }).code, 'not_enough_gears');
+    assert.equal(pill.upgradeStat(g, 'a', { stat: 'reload' }).code, 'not_enough_gears');
     g.gears.a = 10; ta.stats.speed = pill.STAT_MAX_LEVEL;
     assert.equal(pill.upgradeStat(g, 'a', { stat: 'speed' }).code, 'max_level');
     // (ma tourelle détruite : je l'améliore quand même ; « Réessayer » : plus de roues)
     g.armies = g.armies.filter((q) => q !== ta); g.fallen.a = ta;
-    assert.ok(pill.upgradeStat(g, 'a', { stat: 'damage' }).ok);
-    assert.equal(ta.stats.damage, 2);
+    assert.ok(pill.upgradeStat(g, 'a', { stat: 'reload' }).ok);
+    assert.equal(ta.stats.reload, 2);
     g.over = { reason: 'defeat' };
-    assert.equal(pill.upgradeStat(g, 'a', { stat: 'damage' }).code, 'bad_phase');
+    assert.equal(pill.upgradeStat(g, 'a', { stat: 'reload' }).code, 'bad_phase');
     g.gears.a = 50;
     pill.retry(g, now + 10);
     assert.deepEqual(g.gears, {});
-    assert.equal(ta.stats.damage, 1);
+    assert.equal(ta.stats.reload, 1);
     assert.deepEqual([ta.hp, ta.maxHp], [50, 50], 'étape 673 : « Réessayer » rend tous les PV');
   });
 
@@ -555,8 +557,13 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
 
   await step('les caractéristiques ont des niveaux (1 à 50, plafonnés), aux valeurs rondes au niveau 1 ; la distance du tir est bornée', async () => {
     assert.equal(pill.STAT_MAX_LEVEL, 50);
-    assert.deepEqual(pill.STAT_KEYS.map((k) => pill.statValue(k, 1)), [12, 3, 4.5, 1, 50, 10, 3]); // (étape 669 : plus de « tête »)
-    assert.deepEqual(pill.PASSIVE_STATS, ['range', 'reload', 'speed', 'startup', 'hp', 'damage']);
+    assert.deepEqual(pill.STAT_KEYS.map((k) => pill.statValue(k, 1)), [12, 3, 4.5, 50, 3]); // (étape 669 : plus de « tête » ; étape 678 : ni accélération, ni dégâts)
+    assert.deepEqual(pill.PASSIVE_STATS, ['range', 'reload', 'speed', 'hp']);
+    // (étape 678 : des dégâts fixes, 10 — et tout ennemi a 10 PV ; l'accélération suit la vitesse : pleine vitesse en 1 s)
+    assert.equal(pill.TURRET_DAMAGE, 10);
+    assert.deepEqual([pill.MINE.hp, pill.FOE_TURRET.hp, 10 * pill.WARRIOR.hp], [10, 10, 10]);
+    for (const lv of [1, 20, 50]) { const st = pill.turretStats({ speed: lv }); assert.equal(st.damage, 10); assert.ok(Math.abs(st.accel - st.speed / pill.STARTUP_S) < 1e-9); }
+    assert.equal(pill.STARTUP_S, 1);
     for (const k of pill.STAT_KEYS) {
       assert.equal(pill.statValue(k, 999), pill.statValue(k, 50), 'plafonné');
       assert.equal(pill.statValue(k, -3), pill.statValue(k, 1));

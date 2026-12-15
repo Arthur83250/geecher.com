@@ -82,9 +82,7 @@ const STAT_UI = [
   { key: 'reload', label: 'Recharge', c1: '#6d28d9', c2: '#c084fc', icon: svg('<path d="M7 3h10M7 21h10"/><path d="M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/>'), real: (v) => `${fr(v, 2)} s entre deux tirs` },
   { key: 'speed', label: 'Vitesse', c1: '#0e7490', c2: '#22d3ee', icon: svg('<path d="M4 6l6 6-6 6M12 6l6 6-6 6"/>'), real: (v) => `${fr(v, 2)} m/s` },
   { key: 'boost', gauge: true, active: true, label: 'Boost', c1: '#4338ca', c2: BOOST_COLOR, icon: svg(`<path d="${BOOST_ICON}"/><path d="M8 22h8"/>`), real: (v) => `réserve de ${fr(v, 1)} s — vitesse × 2 (Espace)` },
-  { key: 'startup', label: 'Accélération', c1: '#15803d', c2: '#4ade80', icon: svg('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'), real: (v) => `pleine vitesse en ${fr(v, 2)} s` },
   { key: 'hp', raw: true, label: 'Points de vie', c1: '#b91c1c', c2: '#f87171', icon: svg('<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/>'), real: (v) => `${fr(v, 0)} PV` },
-  { key: 'damage', raw: true, label: 'Dégâts', c1: '#a16207', c2: '#facc15', icon: svg('<path d="M12 2l2.2 5.6L20 6l-3 5.2L22 14l-5.8.9L17 21l-5-3.6L7 21l.8-6.1L2 14l5-2.8L4 6l5.8 1.6z"/>'), real: (v) => `${fr(v, 0)} PV par tir` },
 ];
 
 function defaultRendererFactory(canvas) {

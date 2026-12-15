@@ -66,9 +66,7 @@ export const TURRET_STATS = Object.freeze({
   range:   Object.freeze({ base: 12,  step: 0.5,    unit: 'm' }),   // portée du tir : 12 m → 36,5 m
   reload:  Object.freeze({ base: 3,   step: -0.04,  unit: 's' }),   // temps de recharge : 3 s → 1,04 s
   speed:   Object.freeze({ base: 4.5, step: 0.075,  unit: 'm/s' }), // vitesse de pointe (étape 657 : deux fois moins) : 4,5 m/s → 8,18 m/s
-  startup: Object.freeze({ base: 1,   step: -0.014, unit: 's' }),   // mise en route (de l'arrêt à pleine vitesse) : 1 s → 0,31 s
   hp:      Object.freeze({ base: 50,  step: 5,      unit: 'PV' }),  // points de vie (étape 659) : 50 → 295
-  damage:  Object.freeze({ base: 10,  step: 1,      unit: 'PV' }),  // dégâts d'un tir (étape 659) : 10 → 59
   boost:   Object.freeze({ base: 3,   step: 0.1,    unit: 's' }),   // réserve de boost (étape 662) : 3 s → 7,9 s
 });
 export const STAT_KEYS = Object.freeze(Object.keys(TURRET_STATS));
@@ -77,7 +75,14 @@ export const STAT_KEYS = Object.freeze(Object.keys(TURRET_STATS));
  * tout moment) ; le boost est une capacité ACTIVE (sa réserve ne s'augmente pas ici). Chaque ennemi détruit par un tir rapporte
  * GEARS_PER_KILL roues crantées au tireur. La tête tourne à HEAD_SPEED °/s (fixe : ce n'est plus une caractéristique).
  */
-export const PASSIVE_STATS = Object.freeze(['range', 'reload', 'speed', 'startup', 'hp', 'damage']);
+export const PASSIVE_STATS = Object.freeze(['range', 'reload', 'speed', 'hp']); // (étape 678 : plus d'accélération ni de dégâts)
+/**
+ * Étape 678 : les dégâts d'un tir de tourelle, FIXES (plus une caractéristique) — et tout ennemi a 10 PV (mine, tourelle ennemie,
+ * armée de 10 soldats) : un tir le détruit. L'accélération n'est plus une caractéristique : elle fait partie de la vitesse (de
+ * l'arrêt à la vitesse de pointe en STARTUP_S, quelle que soit cette vitesse).
+ */
+export const TURRET_DAMAGE = 10;
+export const STARTUP_S = 1;
 export const UPGRADE_COST = 10;
 export const GEARS_PER_KILL = 10;
 export const HEAD_SPEED = 360;
@@ -95,9 +100,9 @@ export function turretStats(levels = {}) {
   const v = (k) => statValue(k, levels?.[k] ?? 1);
   const speed = v('speed'), head = (HEAD_SPEED * Math.PI) / 180; // (étape 669 : la tête, fixe — deux fois plus vite qu'au niveau 1 d'avant)
   return {
-    range: v('range'), reloadMs: Math.round(v('reload') * 1000), speed, accel: speed / v('startup'),
+    range: v('range'), reloadMs: Math.round(v('reload') * 1000), speed, accel: speed / STARTUP_S,
     glide: speed / GLIDE_TIME, headMax: head, headK: HEAD_STIFFNESS * Math.sqrt(head / Math.PI),
-    hp: v('hp'), damage: v('damage'), boost: v('boost'),
+    hp: v('hp'), damage: TURRET_DAMAGE, boost: v('boost'),
   };
 }
 export const GLIDE_TIME = 0.6;         // s : la glisse depuis la pleine vitesse quand on lâche les touches (le freinage s'y ajuste)
@@ -150,7 +155,7 @@ export const PICKUP_R = 2.6;           // m : une tourelle ramasse un bonus à c
 export const SEND_MS = 100;            // les positions sont transmises au plus 10 fois par seconde
 // (Les valeurs au niveau 1.)
 export const TURRET_SPEED = statValue('speed', 1);
-export const TURRET_ACCEL = TURRET_SPEED / statValue('startup', 1);
+export const TURRET_ACCEL = TURRET_SPEED / STARTUP_S;
 export const HEAD_MAX_SPEED = (HEAD_SPEED * Math.PI) / 180;
 export const SHOT_RANGE = statValue('range', 1);
 export const RELOAD_MS = statValue('reload', 1) * 1000;
