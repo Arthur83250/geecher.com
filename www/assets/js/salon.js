@@ -390,7 +390,7 @@ async function enterGame(game) {
       onBuyWorker: (qty = 1) => net.send('buy_worker', { qty }),
       onBuildArmy: (kind = 'infantry', barracks = undefined) => net.send('build_army', { kind, ...(barracks !== undefined && { barracks }) }), // type d'armée, dans une caserne (étape 133)
       onDrive: (x, z, aim) => net.send('drive', { x, z, aim }), // (étape 653 : Le Grand Pillage — ma tourelle)
-      onFire: (aim) => net.send('fire', { aim }),
+      onFire: (aim, dist) => net.send('fire', { aim, dist }), // (étape 654 : dist — le curseur, dans la portée)
       onMoveArmy: (id, x, z, opts = {}) => net.send('move_army', { id, x, z, ...(opts.group && { group: true }) }), // (étape 161 : en groupe, les chemins convergent)
       onMoveBarracks: (id, x, z) => net.send('move_barracks', { id, x, z }), // (étape 162 : la caserne marche)
       onRecruit: (id, qty) => net.send('recruit', { id, qty }),

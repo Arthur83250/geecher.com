@@ -1117,12 +1117,14 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       }
     },
 
-    turretShot(id, x, z) {
+    turretShot(id, x, z, snap = true) { // (étape 654 : snap = false — la tête garde son orientation : une tourelle pilotée, dont la tête tourne en douceur)
       const it = items.get(id);
       if (!it?.turret) return null;
-      it.aimHeading = Math.atan2(x - it.node.position.x, z - it.node.position.z);
-      it.aimUntil = performance.now() + 2500;
-      it.turret.head.rotation.y = it.aimHeading;
+      if (snap) {
+        it.aimHeading = Math.atan2(x - it.node.position.x, z - it.node.position.z);
+        it.aimUntil = performance.now() + 2500;
+        it.turret.head.rotation.y = it.aimHeading;
+      }
       it.node.updateMatrixWorld(true);
       return it.turret.muzzles.map((m) => { m.getWorldPosition(_v); return [_v.x, _v.y, _v.z]; });
     },

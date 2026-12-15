@@ -84,39 +84,65 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   });
 
   let start;
+  const pill = await import(pathToFileURL(path.join(__dirname, '..', 'src', 'engine', 'pillage.js')).href);
   await step('lancée : la graine de la carte et une tourelle mobile par joueur, chacune sur son départ', async () => {
     net.send('start_game');
     start = await expect('game_start');
     assert.ok(Number.isInteger(start.seed));
     assert.equal(start.armies.length, 2);
     assert.ok(!start.loading, 'pas d\'écran de chargement');
-    const m = gen.generateMap(start.seed);
+    const m = pill.pillageMap(start.seed);
+    assert.ok(m.MAP_WIDTH > 110 && m.MAP_WIDTH < 180 && m.MAP_DEPTH > 110 && m.MAP_DEPTH < 180, 'étape 654 : une île deux fois plus petite');
+    assert.equal(m.LAKES.length + m.RIVERS.length + m.PLATEAUS.length + m.FALLS.length, 0, 'ni lacs, ni rivières, ni plateaux');
+    assert.equal(m.LAND[0].holes.length, 0);
     for (const a of start.armies) {
       assert.equal(a.kind, 'turret');
       assert.ok(m.SPAWNS.some(([x, z]) => x === a.x && z === a.z));
     }
   });
 
-  const pill = await import(pathToFileURL(path.join(__dirname, '..', 'src', 'engine', 'pillage.js')).href);
-  await step('la conduite (mêmes règles ici et dans le navigateur) : on roule sur la terre, on glisse contre l\'eau et le vide', async () => {
-    const m = gen.generateMap(start.seed);
+  await step('la conduite (mêmes règles ici et dans le navigateur) : on roule sur la terre, on glisse contre le vide ; de l\'inertie', async () => {
+    const m = pill.pillageMap(start.seed);
     for (const [sx, sz] of m.SPAWNS) for (const [mx, mz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1]]) {
-      let x = sx, z = sz;
-      for (let k = 0; k < 600; k++) { [x, z] = pill.stepTurret(m, x, z, mx, mz, 0.05); assert.ok(gen.walkableAt(m, x, z), 'toujours sur la terre ferme'); }
+      let st = { x: sx, z: sz };
+      for (let k = 0; k < 600; k++) {
+        st = pill.stepTurret(m, st, mx, mz, 0.05);
+        assert.ok(gen.walkableAt(m, st.x, st.z), 'toujours sur la terre ferme');
+        assert.ok(Math.hypot(st.vx, st.vz) <= pill.TURRET_SPEED + 1e-9);
+      }
     }
-    const [x1, z1] = pill.stepTurret(m, m.SPAWNS[0][0], m.SPAWNS[0][1], 0, 0, 1);
-    assert.deepEqual([x1, z1], m.SPAWNS[0], 'sans touche, elle ne bouge pas');
-    for (const [sx, sz] of m.SPAWNS) for (let a = 0; a < 6.28; a += 0.5) {
-      const [tx, tz] = pill.shotImpact(m, sx, sz, a);
-      assert.ok(Math.hypot(tx - sx, tz - sz) <= pill.SHOT_RANGE + 0.01 && gen.onIsland(m, tx, tz), 'l\'obus tombe sur l\'île, à portée');
+    const still = pill.stepTurret(m, { x: m.SPAWNS[0][0], z: m.SPAWNS[0][1] }, 0, 0, 1);
+    assert.deepEqual([still.x, still.z], m.SPAWNS[0], 'à l\'arrêt, sans touche, elle ne bouge pas');
+    // (de l'élan : elle accélère, puis, les touches lâchées, glisse encore avant de s'arrêter)
+    const c = m.SPAWNS.reduce((b, p) => (Math.hypot(p[0], p[1]) < Math.hypot(b[0], b[1]) ? p : b));
+    let st = { x: c[0], z: c[1] };
+    st = pill.stepTurret(m, st, 1, 0, 0.1);
+    assert.ok(st.vx > 0 && st.vx < pill.TURRET_SPEED, 'elle accélère');
+    for (let k = 0; k < 4; k++) st = pill.stepTurret(m, st, -Math.sign(c[0]) || 1, 0, 0.1);
+    const x0 = st.x;
+    let glide = 0;
+    for (let k = 0; k < 30 && Math.hypot(st.vx, st.vz) > 0; k++) { const nx = pill.stepTurret(m, st, 0, 0, 0.05); glide += Math.abs(nx.x - st.x); st = nx; }
+    assert.ok(glide > 0.5 && Math.hypot(st.vx, st.vz) === 0, `elle glisse jusqu'à l'arrêt (${glide.toFixed(2)} m)`);
+    assert.ok(Math.abs(st.x - x0) > 0.5);
+    // (la tête : elle rejoint la visée en douceur, sans dépasser la vitesse limite)
+    let h = { a: 0, w: 0 };
+    for (let k = 0; k < 6; k++) { const prev = h.a; h = pill.turnHead(h, 2, 0.05); assert.ok(Math.abs(h.a - prev) <= pill.HEAD_MAX_SPEED * 0.05 + 1e-9); }
+    assert.ok(h.a > 0 && h.a < 2, 'pas d\'un coup');
+    for (let k = 0; k < 60; k++) h = pill.turnHead(h, 2, 0.05);
+    assert.ok(Math.abs(h.a - 2) < 0.02, 'puis elle y arrive');
+    for (const [sx, sz] of m.SPAWNS) for (let a = 0; a < 6.28; a += 0.5) for (const d of [5, 100]) {
+      const [tx, tz] = pill.shotImpact(m, sx, sz, a, d);
+      const got = Math.hypot(tx - sx, tz - sz);
+      assert.ok(got <= Math.min(d, pill.SHOT_RANGE) + 0.01 && gen.onIsland(m, tx, tz), 'l\'obus tombe sur l\'île, au curseur, dans la portée');
     }
   });
 
   await step('ma tourelle roule (position vérifiée par le serveur, transmise à tous) ; un saut impossible est refusé', async () => {
-    const m = gen.generateMap(start.seed);
+    const m = pill.pillageMap(start.seed);
     const t = start.armies.find((a) => a.owner === me);
-    let [x, z] = [t.x, t.z];
-    for (let k = 0; k < 4; k++) [x, z] = pill.stepTurret(m, x, z, 1, 0, 0.1);
+    let st = { x: t.x, z: t.z };
+    for (let k = 0; k < 4; k++) st = pill.stepTurret(m, st, 1, 0, 0.1);
+    const { x, z } = st;
     await sleep(120);
     net.send('drive', { x, z, aim: 1.2 });
     const msg = await expect('turrets');
@@ -129,11 +155,11 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   });
 
   await step('elle tire : le tir est montré à tous ; deux tirs trop rapprochés : le second est ignoré', async () => {
-    net.send('fire', { aim: 0.5 });
+    net.send('fire', { aim: 0.5, dist: 8 });
     const shot = await expect('turret_shot');
     assert.equal(shot.owner, me);
-    assert.ok(Math.hypot(shot.tx - shot.x, shot.tz - shot.z) <= pill.SHOT_RANGE + 0.01);
-    net.send('fire', { aim: 0.5 });
+    assert.ok(Math.hypot(shot.tx - shot.x, shot.tz - shot.z) <= 8.01, 'au curseur');
+    net.send('fire', { aim: 0.5, dist: 8 });
     await sleep(150);
     assert.ok(!got.some((q) => q.type === 'turret_shot' || q.type === 'error'), 'ignoré, sans message d\'erreur');
   });

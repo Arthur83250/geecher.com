@@ -1,14 +1,17 @@
 // Le Grand Pillage (étape 652) — le deuxième jeu du Biome Abondance. La carte générée (map-gen.js, la même graine que le
-// serveur), dessinée avec les couches et les shaders de la Guerre des Dieux-Rois (île flottante, herbe, plateaux, lacs et
-// rivières, cascades dans le vide) ; une caméra isométrique FIXE qui cadre toute l'île ; toujours le jour, sans musique.
+// serveur), dessinée avec les couches et les shaders de la Guerre des Dieux-Rois ; une caméra isométrique qui cadre toute l'île ;
+// toujours le jour, sans musique.
 // Étape 653 : chaque joueur pilote une TOURELLE MOBILE — Z Q S D (les touches à cette place sur un clavier QWERTY : W A S D)
-// pour rouler (vers le haut, la gauche, le bas, la droite de l'écran), la souris pour tourner sa tête, le clic gauche pour tirer.
+// pour rouler (vers le haut, la gauche, le bas, la droite de l'écran), la souris pour viser, le clic gauche pour tirer.
+// Étape 654 : une île deux fois plus petite (donc vue deux fois plus près), toute en herbe ; la molette zoome un peu (la caméra
+// suit alors ma tourelle) ; le curseur est le point d'impact (dans la portée : le cercle autour de ma tourelle) ; la tourelle a
+// de l'inertie (elle glisse jusqu'à l'arrêt) et sa tête tourne en douceur.
 // Ma tourelle bouge tout de suite, ici (mêmes règles que le serveur : engine/pillage.js), et le serveur vérifie sa position.
 // L'interface autour (sortie, paramètres) vient du salon ; ici : plein écran, volume, la liste des joueurs.
 
 import * as THREE from 'three';
-import { generateMap, terrainOf } from '../../biomes/abondance/map-gen.js';
-import { stepTurret, shotImpact, SHOT_COOLDOWN_MS, SHOT_SPEED, SEND_MS } from '../../engine/pillage.js';
+import { terrainOf } from '../../biomes/abondance/map-gen.js';
+import { pillageMap, stepTurret, turnHead, shotImpact, SHOT_RANGE, SHOT_COOLDOWN_MS, SHOT_SPEED, SEND_MS } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -24,15 +27,16 @@ import { playSfx, preloadSfx } from '../../sound.js';
 
 const ELEVATION = Math.PI / 4; // la même vue que la Guerre : 45°, la carte alignée sur l'écran
 const CAM_DISTANCE = 800;
-const MARGIN = 14;             // m autour de l'île
-const BOTTOM_EXTRA = 18;       // m de plus en bas : un peu de la roche qui pend sous l'île
+const MARGIN = 8;              // m autour de l'île
+const BOTTOM_EXTRA = 10;       // m de plus en bas : un peu de la roche qui pend sous l'île
+const ZOOM_MIN = 0.85, ZOOM_MAX = 1.6; // la molette : un peu plus loin, un peu plus près (1 = toute l'île à l'écran)
+const ZOOM_STEP = 1.1;         // par cran de molette
 const RING_R = 3.4;            // m : l'arc qui tourne au pied de MA tourelle
 // Les touches (position physique : Z Q S D sur un clavier AZERTY = W A S D sur un QWERTY ; les flèches aussi) -> direction à l'écran
 const KEYS = { KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 const SFX_SHOT = new URL('../../../audio/abondance/effets/tourelle-tir.mp3', import.meta.url).href;
 
 const r2 = (v) => Math.round(v * 100) / 100;
-const angleTo = (from, to) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)); // (l'angle `to`, ramené près de `from`)
 
 function defaultRendererFactory(canvas) {
   return new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'default' });
@@ -40,7 +44,7 @@ function defaultRendererFactory(canvas) {
 
 export async function createGame({ container, game = {}, onDrive, onFire, onClientLog, rendererFactory = defaultRendererFactory } = {}) {
   // ----- La carte -----
-  const map = generateMap(game.seed ?? 1);
+  const map = pillageMap(game.seed ?? 1);
   const terrain = terrainOf(map);
 
   // ----- Rendu -----
@@ -62,9 +66,11 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
 
   const scene = new THREE.Scene();
   const island = createIsland(terrain);
-  const ocean = createOcean({ outline: terrain.smooth(map.WATER_OUTER), holes: (map.WATER_HOLES ?? []).map((h) => terrain.smooth(h)), terrain });
-  const falls = createFalls(terrain);
-  scene.add(ocean.mesh, island.group, island.under, falls.group);
+  const hasWater = (map.LAKES?.length ?? 0) + (map.RIVERS?.length ?? 0) > 0; // (étape 654 : l'île du Grand Pillage n'en a plus)
+  const ocean = hasWater ? createOcean({ outline: terrain.smooth(map.WATER_OUTER), holes: (map.WATER_HOLES ?? []).map((h) => terrain.smooth(h)), terrain }) : null;
+  const falls = hasWater ? createFalls(terrain) : null;
+  scene.add(island.group, island.under);
+  if (ocean) scene.add(ocean.mesh, falls.group);
   scene.add(new THREE.HemisphereLight(0xdff3ff, 0x4a6b3a, 1.35));
   const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
   sun.position.set(-60, 110, 80);
@@ -72,12 +78,13 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
   const effects = createEffects({ scene, groundY: GROUND_Y });
   preloadSfx([SFX_SHOT]);
 
-  // ----- Caméra fixe : toute l'île à l'écran, quelle que soit la taille de la fenêtre -----
+  // ----- Caméra : toute l'île à l'écran (zoom 1) ; la molette zoome un peu, la caméra suit alors ma tourelle -----
   const box = terrain.landBounds();
   const cx = (box.minX + box.maxX) / 2, cz = (box.minZ + box.maxZ) / 2;
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, CAM_DISTANCE * 4);
-  camera.position.set(cx, Math.sin(ELEVATION) * CAM_DISTANCE, cz + Math.cos(ELEVATION) * CAM_DISTANCE);
-  camera.lookAt(cx, 0, cz);
+  const fit = { half: 1, top: 1, bottom: 1 }; // le cadre de l'île entière (zoom 1), en m à l'écran autour de son centre
+  let zoom = 1, zoomGoal = 1;
+  const focus = new THREE.Vector2(cx, cz); // le point du sol au centre de l'écran
   function resize() {
     const width = Math.max(2, container.clientWidth || window.innerWidth);
     const height = Math.max(2, container.clientHeight || window.innerHeight);
@@ -90,9 +97,16 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
     const aspect = width / height;
     if (2 * halfW / (top + bottom) > aspect) { const add = (2 * halfW / aspect - (top + bottom)) / 2; top += add; bottom += add; } // (fenêtre haute : de l'air en haut et en bas)
     else half = ((top + bottom) * aspect) / 2; // (fenêtre large : de l'air sur les côtés)
-    Object.assign(camera, { left: -half, right: half, top, bottom: -bottom });
+    Object.assign(fit, { half, top, bottom });
+    placeCamera();
+  }
+  /** La caméra au-dessus de `focus`, au zoom courant. */
+  function placeCamera() {
+    Object.assign(camera, { left: -fit.half / zoom, right: fit.half / zoom, top: fit.top / zoom, bottom: -fit.bottom / zoom });
     camera.updateProjectionMatrix();
-    mouseDirty = true;
+    camera.position.set(focus.x, Math.sin(ELEVATION) * CAM_DISTANCE, focus.y + Math.cos(ELEVATION) * CAM_DISTANCE);
+    camera.lookAt(focus.x, 0, focus.y);
+    camera.updateMatrixWorld(true);
   }
 
   // ----- Les joueurs -----
@@ -118,7 +132,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
   topLeft.append(topRow);
   const hint = document.createElement('div');
   hint.className = 'gp-hint';
-  hint.textContent = 'Z Q S D : rouler · Souris : viser · Clic gauche : tirer';
+  hint.textContent = 'Z Q S D : rouler · Souris : viser · Clic gauche : tirer · Molette : zoom';
   hint.style.cssText = 'position:absolute;left:50%;bottom:1rem;transform:translateX(-50%);z-index:12;padding:.35rem .8rem;border-radius:999px;background:rgba(10,12,24,.6);color:#eef;font-size:.85rem;pointer-events:none;white-space:nowrap';
   container.append(topLeft, side, hint);
 
@@ -133,28 +147,33 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
   syncClock(game.serverTime);
   const armies = createArmies({ scene, groundY: GROUND_Y, container, camera, clock, badges: false });
   let armyList = [];
-  const shown = new Map(); // id -> { x, z, aim } : ce qui est affiché (la mienne : ma conduite ; les autres : en douceur vers le serveur)
+  // id -> ce qui est affiché : { x, z, vx, vz, a, w } — la mienne : ma conduite ; les autres : en douceur vers le serveur
+  const shown = new Map();
   const mine = () => armyList.find((a) => a.owner === myId) ?? null;
 
   /** Une nouvelle liste du serveur. La mienne garde la position de ma conduite (le serveur la suit, avec un peu de retard). */
   function setList(list) {
     armyList = list ?? [];
-    for (const a of armyList) if (!shown.has(a.id)) shown.set(a.id, { x: a.x, z: a.z, aim: a.aim ?? 0 });
+    for (const a of armyList) if (!shown.has(a.id)) shown.set(a.id, { x: a.x, z: a.z, vx: 0, vz: 0, a: a.aim ?? 0, w: 0 });
     for (const id of [...shown.keys()]) if (!armyList.some((a) => a.id === id)) shown.delete(id);
     armies.set(armyList, colorOf, false);
   }
   setList(game.armies);
 
-  // L'arc au pied de MA tourelle, et le point où tomberait mon tir
+  // Au pied de MA tourelle : l'arc qui tourne, le cercle de sa portée ; et le point d'impact (le curseur, dans la portée)
   const ringMat = noFog(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }));
   const ring = new THREE.Mesh(selRingGeometry(RING_R), ringMat);
   ring.renderOrder = 1;
   ring.visible = false;
-  const markMat = noFog(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));
-  const mark = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.5, 32).rotateX(-Math.PI / 2), markMat);
+  const rangeMat = noFog(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }));
+  const range = new THREE.Mesh(new THREE.RingGeometry(SHOT_RANGE - 0.12, SHOT_RANGE + 0.12, 96).rotateX(-Math.PI / 2), rangeMat);
+  range.renderOrder = 1;
+  range.visible = false;
+  const markMat = noFog(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide }));
+  const mark = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.1, 32).rotateX(-Math.PI / 2), markMat);
   mark.renderOrder = 1;
   mark.visible = false;
-  scene.add(ring, mark);
+  scene.add(ring, range, mark);
 
   // ----- Clavier : la conduite -----
   const held = new Set();
@@ -170,26 +189,32 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onBlur);
 
-  // ----- Souris : la visée, le tir -----
+  // ----- Souris : la visée (le curseur = le point d'impact), le tir, le zoom -----
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -GROUND_Y);
   const mouse = { x: 0, y: 0, in: false }, aimPoint = new THREE.Vector3();
-  let mouseDirty = false, hasAim = false;
-  const updateAimPoint = () => {
-    if (!mouse.in) return;
+  let hasAim = false;
+  const updateAimPoint = () => { // (à chaque image : la caméra peut bouger sous un curseur immobile)
+    if (!mouse.in) { hasAim = false; return; }
     const r = canvas.getBoundingClientRect();
     ndc.set(((mouse.x - r.left) / r.width) * 2 - 1, -((mouse.y - r.top) / r.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
     hasAim = !!raycaster.ray.intersectPlane(groundPlane, aimPoint);
   };
-  const onMove = (e) => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.in = true; mouseDirty = true; };
+  /** Le tir visé par le curseur depuis (x, z) : { aim, dist, tx, tz } (dans la portée, sans passer le bord de l'île). */
+  const target = (x, z) => {
+    const aim = Math.atan2(aimPoint.x - x, aimPoint.z - z), dist = Math.min(SHOT_RANGE, Math.hypot(aimPoint.x - x, aimPoint.z - z));
+    const [tx, tz] = shotImpact(map, x, z, aim, dist);
+    return { aim, dist, tx, tz };
+  };
+  const onMove = (e) => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.in = true; };
   let lastShot = 0;
   /** Un tir montré à l'écran : le feu aux deux canons, deux obus, l'explosion à l'impact. */
   const timers = new Set();
   function showShot(id, tx, tz) {
     const p = shown.get(id);
-    const muzzles = armies.turretShot(id, tx, tz) ?? (p ? [[p.x, 6, p.z]] : []);
+    const muzzles = armies.turretShot(id, tx, tz, false) ?? (p ? [[p.x, 6, p.z]] : []);
     let flight = 0;
     for (const m of muzzles) {
       effects.muzzleFlash(m[0], m[1], m[2], tx - m[0], tz - m[2], 0.55);
@@ -198,8 +223,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
     }
     const t = setTimeout(() => { timers.delete(t); if (!document.hidden) effects.fireball(tx, tz, 2.4, 0.3); }, flight * 1000);
     timers.add(t);
-    const me = p && id === mine()?.id;
-    playSfx(SFX_SHOT, { volume: me ? 0.7 : 0.45 });
+    playSfx(SFX_SHOT, { volume: id === mine()?.id ? 0.7 : 0.45 });
   }
   const onDown = (e) => {
     canvas.focus({ preventScroll: true });
@@ -207,62 +231,79 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
     if (e.button !== 0) return;
     const t = mine(), s = t && shown.get(t.id);
     if (!s || performance.now() - lastShot < SHOT_COOLDOWN_MS) return;
+    updateAimPoint();
+    if (!hasAim) return;
     lastShot = performance.now();
-    const [tx, tz] = shotImpact(map, s.x, s.z, s.aim);
-    showShot(t.id, tx, tz); // (tout de suite, ici ; les autres le voient par le serveur)
-    onFire?.(r2(s.aim));
+    const shot = target(s.x, s.z);
+    showShot(t.id, shot.tx, shot.tz); // (tout de suite, ici ; les autres le voient par le serveur)
+    onFire?.(r2(shot.aim), r2(shot.dist));
   };
   const onLeave = () => { mouse.in = false; };
+  const onWheel = (e) => {
+    e.preventDefault();
+    zoomGoal = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoomGoal * (e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP)));
+  };
   const noMenu = (e) => e.preventDefault();
   canvas.addEventListener('pointerdown', onDown);
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerleave', onLeave);
+  canvas.addEventListener('wheel', onWheel, { passive: false });
   canvas.addEventListener('contextmenu', noMenu);
 
   resize();
   const ro = new ResizeObserver(resize);
   ro.observe(container);
 
-  // ----- Boucle : conduite, envois, affichage -----
+  // ----- Boucle : conduite, envois, caméra, affichage -----
   let raf = 0, last = performance.now(), sentAt = 0, sent = null;
-  const t0 = last;
   const frame = (now) => {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    const s = (now - t0) / 1000;
-    ocean.update(s);
-    falls.update(s);
-    if (mouseDirty) { mouseDirty = false; updateAimPoint(); }
-    // Ma tourelle : je la conduis
+    const s = now / 1000;
+    ocean?.update(s);
+    falls?.update(s);
+    // Ma tourelle : je la conduis (avec son inertie), sa tête suit le curseur en douceur
     const t = mine(), me = t && shown.get(t.id);
     if (me) {
       let mx = 0, mz = 0;
       for (const k of held) { mx += KEYS[k][0]; mz += KEYS[k][1]; }
-      [me.x, me.z] = stepTurret(map, me.x, me.z, Math.sign(mx), Math.sign(mz), dt);
-      if (hasAim && mouse.in && Math.hypot(aimPoint.x - me.x, aimPoint.z - me.z) > 0.5) me.aim = Math.atan2(aimPoint.x - me.x, aimPoint.z - me.z);
-      armies.drive(t.id, me.x, me.z, me.aim, true);
-      const changed = !sent || Math.abs(sent.x - me.x) > 0.01 || Math.abs(sent.z - me.z) > 0.01 || Math.abs(Math.atan2(Math.sin(sent.aim - me.aim), Math.cos(sent.aim - me.aim))) > 0.03;
-      if (changed && now - sentAt >= SEND_MS) { sentAt = now; sent = { x: r2(me.x), z: r2(me.z), aim: r2(me.aim) }; onDrive?.(sent.x, sent.z, sent.aim); }
-      ring.visible = true;
-      ringMat.color.set(colorOf(myId));
+      Object.assign(me, stepTurret(map, me, Math.sign(mx), Math.sign(mz), dt));
+    }
+    // La caméra : le zoom (en douceur) ; zoomée, elle se rapproche de ma tourelle (sans quitter l'île)
+    zoom += (zoomGoal - zoom) * (1 - Math.exp(-dt * 10));
+    const follow = me ? Math.max(0, Math.min(1, (zoom - 1) / (ZOOM_MAX - 1))) : 0;
+    const gx = me ? cx + (me.x - cx) * follow : cx, gz = me ? cz + (me.z - cz) * follow : cz;
+    const k = 1 - Math.exp(-dt * 6);
+    focus.x += (gx - focus.x) * k; focus.y += (gz - focus.y) * k;
+    placeCamera();
+    updateAimPoint();
+    if (me) {
+      const shot = hasAim ? target(me.x, me.z) : null;
+      if (shot && Math.hypot(aimPoint.x - me.x, aimPoint.z - me.z) > 0.5) Object.assign(me, turnHead(me, shot.aim, dt));
+      else Object.assign(me, turnHead(me, me.a, dt));
+      armies.drive(t.id, me.x, me.z, me.a, true);
+      const changed = !sent || Math.abs(sent.x - me.x) > 0.01 || Math.abs(sent.z - me.z) > 0.01 || Math.abs(Math.atan2(Math.sin(sent.aim - me.a), Math.cos(sent.aim - me.a))) > 0.03;
+      if (changed && now - sentAt >= SEND_MS) { sentAt = now; sent = { x: r2(me.x), z: r2(me.z), aim: r2(me.a) }; onDrive?.(sent.x, sent.z, sent.aim); }
+      const color = colorOf(myId);
+      ring.visible = range.visible = true;
+      ringMat.color.set(color); rangeMat.color.set(color); markMat.color.set(color);
       ring.position.set(me.x, GROUND_Y + 0.15, me.z);
-      ring.rotation.y = (now / 1000) * SEL_RING_SPIN;
-      const [ix, iz] = shotImpact(map, me.x, me.z, me.aim);
-      mark.visible = mouse.in;
-      mark.position.set(ix, GROUND_Y + 0.12, iz);
-      markMat.color.set(colorOf(myId));
-    } else { ring.visible = false; mark.visible = false; }
-    // Les autres : en douceur vers leur position annoncée
-    const k = 1 - Math.exp(-dt * 12);
+      ring.rotation.y = s * SEL_RING_SPIN;
+      range.position.set(me.x, GROUND_Y + 0.1, me.z);
+      mark.visible = !!shot;
+      if (shot) mark.position.set(shot.tx, GROUND_Y + 0.12, shot.tz);
+    } else { ring.visible = range.visible = mark.visible = false; }
+    // Les autres : en douceur vers leur position annoncée ; leur tête tourne comme la mienne
+    const kp = 1 - Math.exp(-dt * 10);
     for (const a of armyList) {
       if (a.owner === myId) continue;
       const o = shown.get(a.id);
       if (!o) continue;
       if (Math.hypot(a.x - o.x, a.z - o.z) > 20) { o.x = a.x; o.z = a.z; } // (trop loin : d'un coup)
-      else { o.x += (a.x - o.x) * k; o.z += (a.z - o.z) * k; }
-      o.aim = angleTo(o.aim, a.aim ?? o.aim);
-      armies.drive(a.id, o.x, o.z, o.aim, false);
+      else { o.x += (a.x - o.x) * kp; o.z += (a.z - o.z) * kp; }
+      Object.assign(o, turnHead(o, a.aim ?? o.a, dt));
+      armies.drive(a.id, o.x, o.z, o.a, true);
     }
     effects.update(dt);
     armies.update(dt, clock(), container.clientWidth, container.clientHeight);
@@ -290,7 +331,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
       if (msg?.type === 'turret_shot' && msg.owner !== myId) showShot(msg.id, msg.tx, msg.tz);
       if (msg?.type === 'turret_fix') {
         const o = shown.get(msg.id);
-        if (o) { o.x = msg.x; o.z = msg.z; sent = null; }
+        if (o) { Object.assign(o, { x: msg.x, z: msg.z, vx: 0, vz: 0 }); sent = null; }
       }
     },
     setCountdown() {},
@@ -307,11 +348,12 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
       canvas.removeEventListener('pointerdown', onDown);
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerleave', onLeave);
+      canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', noMenu);
       if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); }
       try { volume.dispose?.(); fullscreen.dispose?.(); rosterPanel.dispose?.(); armies.dispose(); effects.dispose(); } catch (err) { console.error(err); }
-      island.dispose(); ocean.dispose(); falls.dispose();
-      ringMat.dispose(); mark.geometry.dispose(); markMat.dispose(); // (la forme de l'arc est partagée : sel-ring.js)
+      island.dispose(); ocean?.dispose(); falls?.dispose();
+      ringMat.dispose(); range.geometry.dispose(); rangeMat.dispose(); mark.geometry.dispose(); markMat.dispose(); // (la forme de l'arc est partagée : sel-ring.js)
       renderer.dispose();
       container.classList.remove('dn-void');
       container.replaceChildren();

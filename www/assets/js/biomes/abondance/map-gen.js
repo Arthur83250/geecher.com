@@ -47,32 +47,41 @@ function wobble(rng, r, amps) {
 }
 
 /** Une carte (ou null si la graine donne une carte impossible). */
-function attempt(seed) {
+/**
+ * Les réglages d'une carte (étape 654) : `radius` (m, le rayon moyen de l'île), `water` (lacs et rivières), `plateaus` (les
+ * hauteurs). Par défaut : la carte de l'étape 652 (~300 m, lacs, rivières, plateaux).
+ */
+export const DEFAULT_MAP_OPTIONS = Object.freeze({ radius: ISLAND_R, water: true, plateaus: true });
+
+function attempt(seed, o) {
+  const R = o.radius;
   const rng = mulberry32(seed);
   // ----- L'île -----
-  const islandR = wobble(rng, ISLAND_R, [[2, 0.07], [3, 0.06], [4, 0.04], [6, 0.025], [9, 0.015]]);
+  const islandR = wobble(rng, R, [[2, 0.07], [3, 0.06], [4, 0.04], [6, 0.025], [9, 0.015]]);
   const squash = 0.92 + rng() * 0.12; // (un peu ovale)
   const blob = (x, z) => islandR(Math.atan2(z / squash, x)) - Math.hypot(x, z / squash); // > 0 : dans l'île
 
   // ----- Les lacs -----
   const lakes = [];
-  const lakeCount = 2 + (rng() < 0.5 ? 1 : 0);
+  const lakeCount = o.water ? 2 + (rng() < 0.5 ? 1 : 0) : 0;
   for (let t = 0; t < 200 && lakes.length < lakeCount; t++) {
-    const a = rng() * TAU, d = rng() * ISLAND_R * 0.6, r = 13 + rng() * 11;
+    const a = rng() * TAU, d = rng() * R * 0.6, r = 13 + rng() * 11;
     const x = Math.cos(a) * d, z = Math.sin(a) * d;
     if (blob(x, z) < r * 1.3 + 40) continue;
     if (lakes.some((l) => Math.hypot(l.x - x, l.z - z) < (l.r + r) * 1.3 + GAP + 14)) continue;
     lakes.push({ x, z, r, shape: wobble(rng, r, [[2, 0.12], [3, 0.1], [5, 0.05]]) });
   }
-  if (lakes.length < 2) return null;
+  if (o.water && lakes.length < 2) return null;
   const lakeField = (l, x, z) => Math.hypot(x - l.x, z - l.z) - l.shape(Math.atan2(z - l.z, x - l.x)); // > 0 : hors du lac
 
   // ----- Les rivières : d'un lac (ou d'une source) jusqu'au vide -----
   const rivers = []; // { line, lake (indice ou -1) }
   const sources = [];
-  for (let i = 0; i < lakes.length; i++) if (i === 0 || rng() < 0.6) sources.push(i);
-  while (sources.length < 2) sources.push(-1);
-  if (sources.length < 3 && rng() < 0.4) sources.push(-1);
+  if (o.water) {
+    for (let i = 0; i < lakes.length; i++) if (i === 0 || rng() < 0.6) sources.push(i);
+    while (sources.length < 2) sources.push(-1);
+    if (sources.length < 3 && rng() < 0.4) sources.push(-1);
+  }
   for (const src of sources) {
     let ok = false;
     for (let t = 0; t < 40 && !ok; t++) {
@@ -83,7 +92,7 @@ function attempt(seed) {
         const rr = l.shape(dir) - 3;
         sx = l.x + Math.cos(dir) * rr; sz = l.z + Math.sin(dir) * rr;
       } else {
-        const a = rng() * TAU, d = ISLAND_R * (0.25 + rng() * 0.3);
+        const a = rng() * TAU, d = R * (0.25 + rng() * 0.3);
         sx = Math.cos(a) * d; sz = Math.sin(a) * d;
         dir = a + (rng() - 0.5) * 1.2;
         if (lakes.some((l) => lakeField(l, sx, sz) < GAP + RIVER_HALF + 6)) continue;
@@ -115,7 +124,7 @@ function attempt(seed) {
       ok = true;
     }
   }
-  if (rivers.length < 2) return null;
+  if (o.water && rivers.length < 2) return null;
   // Lacs sans rivière : loin du bord (déjà) ; lacs avec rivière : déjà reliés au bord par elle seule.
 
   const waterField = (x, z) => {
@@ -128,9 +137,9 @@ function attempt(seed) {
 
   // ----- Les plateaux (les hauteurs) -----
   const plateaus = [];
-  const plateauCount = 2 + Math.floor(rng() * 3);
+  const plateauCount = o.plateaus ? 2 + Math.floor(rng() * 3) : 0;
   for (let t = 0; t < 300 && plateaus.length < plateauCount; t++) {
-    const a = rng() * TAU, d = rng() * ISLAND_R * 0.75, r = 9 + rng() * 8;
+    const a = rng() * TAU, d = rng() * R * 0.75, r = 9 + rng() * 8;
     const x = Math.cos(a) * d, z = Math.sin(a) * d;
     if (blob(x, z) < r * 1.3 + GAP + 6) continue;
     if (waterField(x, z) < r * 1.3 + GAP) continue;
@@ -225,7 +234,7 @@ function attempt(seed) {
     });
     pick = best;
   }
-  if (Math.sqrt(Math.min(...spawns.flatMap((a, i) => spawns.slice(i + 1).map((b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2)))) < 50) return null;
+  if (Math.sqrt(Math.min(...spawns.flatMap((a, i) => spawns.slice(i + 1).map((b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2)))) < 50 * (R / ISLAND_R)) return null;
 
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (const [x, z] of outer) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); }
@@ -349,15 +358,17 @@ function clearance(walk) {
 }
 
 const CACHE = new Map();
-/** La carte de la graine `seed` (la même partout) ; une graine impossible passe à la suivante. Gardée en mémoire (8 au plus). */
-export function generateMap(seed) {
+/** La carte de la graine `seed` (la même partout), selon `options` (DEFAULT_MAP_OPTIONS) ; une graine impossible passe à la suivante. Gardée en mémoire (8 au plus). */
+export function generateMap(seed, options = DEFAULT_MAP_OPTIONS) {
+  const o = { ...DEFAULT_MAP_OPTIONS, ...options };
+  const key = `${seed >>> 0}|${o.radius}|${o.water ? 1 : 0}|${o.plateaus ? 1 : 0}`;
   seed = seed >>> 0;
-  if (CACHE.has(seed)) return CACHE.get(seed);
+  if (CACHE.has(key)) return CACHE.get(key);
   let map = null;
-  for (let k = 0; k < 400 && !map; k++) map = attempt((seed + k * 7919) >>> 0);
+  for (let k = 0; k < 400 && !map; k++) map = attempt((seed + k * 7919) >>> 0, o);
   if (!map) throw new Error('map-gen : aucune carte possible');
   if (CACHE.size >= 8) CACHE.delete(CACHE.keys().next().value);
-  CACHE.set(seed, map);
+  CACHE.set(key, map);
   return map;
 }
 
