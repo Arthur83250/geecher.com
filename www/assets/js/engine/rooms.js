@@ -720,8 +720,8 @@ class RoomManager {
     room.phase = 'playing';
     room.game = pillage.newGame(room.sortedPlayers(), now);
     room.bots = []; // (les IA de ce jeu ne sont pas encore prêtes : leur armée attend)
-    const { spawns, startAt, seed, armies, starts, level, levelFrom, levelAt } = room.game;
-    room.broadcast({ type: 'game_start', spawns, startAt, serverTime: now, seed, armies, starts, level, levelFrom, levelAt }); // (étape 658 : les zones de départ, le décompte du niveau)
+    const { spawns, startAt, seed, armies, mines, starts, level, levelFrom, levelAt } = room.game;
+    room.broadcast({ type: 'game_start', spawns, startAt, serverTime: now, seed, armies, mines, starts, level, levelFrom, levelAt }); // (étape 659 : les mines du niveau) // (étape 658 : les zones de départ, le décompte du niveau)
     this.log('partie lancée (Grand Pillage)', room.code, seed);
     return { ok: true };
   }
@@ -4332,6 +4332,7 @@ class RoomManager {
   /** Le pas du moteur (appelé 20 fois par seconde) : combat, constructions, IA, brouillard, envois. */
   tick(now = Date.now()) {
     for (const room of this.rooms.values()) {
+      if (room.phase === 'playing' && room.game?.pillage) for (const ev of pillage.step(room.game, now)) room.broadcast(ev); // (étape 659 : les mines)
       if (room.game?.pillage && room.game.dirty && now - (room.game.sentAt ?? 0) >= pillage.SEND_MS) { // (étape 653 : les tourelles, 10 fois par seconde au plus)
         room.game.dirty = false;
         room.game.sentAt = now;

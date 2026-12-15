@@ -19,6 +19,12 @@
 // par joueur (donc 5 joueurs au plus), à sa couleur ; sa tourelle y apparaît au début de chaque niveau, et aucun ennemi ne pourra
 // y apparaître (inStartZone). Chaque niveau commence par un DÉCOMPTE (LEVEL_COUNTDOWN_MS) : on ne peut ni rouler ni tirer avant
 // `levelAt` (le serveur refuse) ; c'est le moment où les ennemis seront placés.
+//
+// Étape 659 : le NIVEAU 1 — des MINES (l'araignée mécanique de la Guerre), placées au hasard pendant le décompte (hors des zones
+// de départ), qui courent ensuite d'un point au hasard à l'autre (deux fois plus vite que la tourelle). Une mine qui touche une
+// tourelle explose (MINE.damage) ; un tir abîme les mines dans son souffle (SHOT_BLAST) des dégâts de la tourelle. Deux nouvelles
+// caractéristiques : les PV de la tourelle et ses dégâts. Une mine se déplace en ligne droite ({ x, z, path: [[x1, z1]], at,
+// speed } : sa position se calcule à toute heure — le serveur n'envoie un trajet qu'à chaque changement de direction).
 // Ce fichier est partagé avec le navigateur (copie : www/assets/js/engine/pillage.js).
 
 import { generateMap, walkableAt, onIsland } from '../biomes/abondance/map-gen.js';
@@ -38,6 +44,8 @@ export const TURRET_STATS = Object.freeze({
   speed:   Object.freeze({ base: 4.5, step: 0.075,  unit: 'm/s' }), // vitesse de pointe (étape 657 : deux fois moins) : 4,5 m/s → 8,18 m/s
   startup: Object.freeze({ base: 1,   step: -0.014, unit: 's' }),   // mise en route (de l'arrêt à pleine vitesse) : 1 s → 0,31 s
   head:    Object.freeze({ base: 180, step: 10,     unit: '°/s' }), // vitesse de la tête : 180 °/s → 670 °/s
+  hp:      Object.freeze({ base: 50,  step: 5,      unit: 'PV' }),  // points de vie (étape 659) : 50 → 295
+  damage:  Object.freeze({ base: 10,  step: 1,      unit: 'PV' }),  // dégâts d'un tir (étape 659) : 10 → 59
 });
 export const STAT_KEYS = Object.freeze(Object.keys(TURRET_STATS));
 /** Un niveau valable (entier, entre 1 et le plafond). */
@@ -56,6 +64,7 @@ export function turretStats(levels = {}) {
   return {
     range: v('range'), reloadMs: Math.round(v('reload') * 1000), speed, accel: speed / v('startup'),
     glide: speed / GLIDE_TIME, headMax: head, headK: HEAD_STIFFNESS * Math.sqrt(head / Math.PI),
+    hp: v('hp'), damage: v('damage'),
   };
 }
 export const GLIDE_TIME = 0.6;         // s : la glisse depuis la pleine vitesse quand on lâche les touches (le freinage s'y ajuste)
@@ -64,6 +73,13 @@ export const SHOT_MIN = 4;             // m : le tir le plus court (hors du cerc
 export const START_ZONE_COUNT = 5;     // les zones de départ (et donc les joueurs, au plus)
 export const START_ZONE_R = 6;         // m : le rayon d'une zone de départ
 export const LEVEL_COUNTDOWN_MS = 5000; // ms : le décompte au début d'un niveau (ni conduite ni tir)
+export const SHOT_BLAST = 2.5;         // m : le souffle d'un tir (les mines à cette distance de l'impact sont touchées)
+/** Étape 659 : la mine — ses PV, ses dégâts (en touchant une tourelle), sa vitesse, la distance à laquelle elle touche. */
+export const MINE = Object.freeze({ hp: 10, damage: 25, speedMult: 2, touch: 2.6 });
+/** Les niveaux : leurs ennemis. */
+export const LEVELS = Object.freeze([
+  Object.freeze({ n: 1, mines: 10 }),
+]);
 export const SEND_MS = 100;            // les positions sont transmises au plus 10 fois par seconde
 // (Les valeurs au niveau 1.)
 export const TURRET_SPEED = statValue('speed', 1);
@@ -75,6 +91,13 @@ const BASE = turretStats();
 const MAPS = new WeakMap(); // partie -> sa carte (gardée hors de l'état envoyé aux joueurs)
 
 const round2 = (v) => Math.round(v * 100) / 100;
+/** Le hasard d'une partie (mulberry32 sur game.rs : le même tirage pour la même graine — utile aux tests). */
+const rand = (game) => {
+  let t = (game.rs = (game.rs + 0x6D2B79F5) | 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export const pillageMap = (seed) => generateMap(seed, MAP_OPTIONS);
 const mapOf = (game) => {
@@ -179,11 +202,92 @@ export function newGame(players, now, seed = randomInt(2 ** 31)) {
     const [x, z] = zones[k];
     starts.push({ owner: p.id, x, z });
     const aim = Math.atan2(-x, -z); // (la tête tournée vers le centre de l'île)
-    armies.push({ id: i + 1, owner: p.id, kind: 'turret', level: 1, stats: baseLevels(), x, z, aim: round2(aim), path: [], at: now });
+    const stats = baseLevels(), hp = turretStats(stats).hp;
+    armies.push({ id: i + 1, owner: p.id, kind: 'turret', level: 1, stats, hp, maxHp: hp, x, z, aim: round2(aim), path: [], at: now });
   });
-  const game = { pillage: true, seed: map.seed, spawns, startAt: now, armies, starts, level: 1, levelFrom: now, levelAt: now + LEVEL_COUNTDOWN_MS };
+  const game = { pillage: true, seed: map.seed, rs: (map.seed ^ 0x2545f491) | 0, spawns, startAt: now, armies, starts, mines: [], nextMineId: 1001 };
   MAPS.set(game, map);
+  startLevel(game, 1, now);
   return game;
+}
+
+/**
+ * Étape 659 : un niveau commence — le décompte, les tourelles remises à neuf, et ses ennemis placés au hasard (sur la terre
+ * ferme, hors des zones de départ, écartés les uns des autres) ; ils partent à la fin du décompte.
+ */
+export function startLevel(game, n, now) {
+  const def = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, n - 1))], map = mapOf(game);
+  Object.assign(game, { level: n, levelFrom: now, levelAt: now + LEVEL_COUNTDOWN_MS, mines: [] });
+  for (const t of game.armies) t.hp = t.maxHp = turretStats(t.stats).hp;
+  const R = MAP_OPTIONS.radius * 1.4, speed = TURRET_SPEED * MINE.speedMult;
+  for (let tries = 0; game.mines.length < def.mines && tries < 4000; tries++) {
+    const x = (rand(game) * 2 - 1) * R, z = (rand(game) * 2 - 1) * R;
+    if (!walkableAt(map, x, z) || inStartZone(game, x, z, 6)) continue;
+    if (game.mines.some((m) => Math.hypot(m.x - x, m.z - z) < 8)) continue;
+    const m = { id: game.nextMineId++, kind: 'mine', owner: 'enemy', dark: true, hp: MINE.hp, maxHp: MINE.hp, x: round2(x), z: round2(z), path: [], at: game.levelAt, speed };
+    const q = waypoint(game, map, m.x, m.z);
+    if (q) m.path = [q];
+    game.mines.push(m);
+  }
+  game.dirty = true;
+}
+
+/** Où est une mine à l'heure `now` (en ligne droite vers path[0], partie à `at`) : { x, z, arrived, end } (end : l'heure d'arrivée). */
+export function minePos(m, now) {
+  const q = m.path?.[0];
+  if (!q) return { x: m.x, z: m.z, arrived: true, end: m.at };
+  const len = Math.hypot(q[0] - m.x, q[1] - m.z), end = m.at + (len / m.speed) * 1000;
+  if (now >= end || len < 1e-6) return { x: q[0], z: q[1], arrived: true, end };
+  const k = Math.max(0, now - m.at) / (end - m.at);
+  return { x: m.x + (q[0] - m.x) * k, z: m.z + (q[1] - m.z) * k, arrived: false, end };
+}
+
+/** Le prochain point d'une mine : au hasard, à 10–35 m, le trajet entier sur la terre ferme et hors des zones de départ. */
+function waypoint(game, map, x, z) {
+  for (let k = 0; k < 40; k++) {
+    const a = rand(game) * Math.PI * 2, d = 10 + rand(game) * 25;
+    const qx = x + Math.sin(a) * d, qz = z + Math.cos(a) * d;
+    let ok = true;
+    for (let s = 1; s <= Math.ceil(d) && ok; s++) {
+      const px = x + (qx - x) * (s / Math.ceil(d)), pz = z + (qz - z) * (s / Math.ceil(d));
+      if (!walkableAt(map, px, pz) || inStartZone(game, px, pz, 2)) ok = false;
+    }
+    if (ok) return [round2(qx), round2(qz)];
+  }
+  return null;
+}
+
+/**
+ * Le pas des ennemis (appelé par le serveur 20 fois par seconde) : les mines arrivées repartent ailleurs ; une mine qui touche
+ * une tourelle explose. Rend les événements à envoyer à tous.
+ */
+export function step(game, now) {
+  const events = [];
+  if (!game.mines?.length || now < (game.levelAt ?? 0)) return events;
+  const map = mapOf(game);
+  for (const m of [...game.mines]) {
+    let p = minePos(m, now);
+    for (let guard = 0; p.arrived && guard < 4; guard++) { // (arrivée : elle repart de là, à l'heure où elle y est arrivée)
+      const at = m.path?.length ? Math.min(now, p.end) : now;
+      Object.assign(m, { x: round2(p.x), z: round2(p.z), at, path: [] });
+      const q = waypoint(game, map, m.x, m.z);
+      if (q) m.path = [q];
+      game.dirty = true;
+      if (!q) break;
+      p = minePos(m, now);
+    }
+    const t = game.armies.find((a) => a.kind === 'turret' && Math.hypot(a.x - p.x, a.z - p.z) <= MINE.touch);
+    if (!t) continue;
+    game.mines = game.mines.filter((o) => o !== m);
+    t.hp = Math.max(0, t.hp - MINE.damage);
+    events.push({ type: 'mine_boom', id: m.id, x: round2(p.x), z: round2(p.z), target: t.id, hp: t.hp, serverTime: now });
+    if (t.hp <= 0) {
+      game.armies = game.armies.filter((a) => a !== t);
+      events.push({ type: 'turret_down', id: t.id, owner: t.owner, x: t.x, z: t.z, serverTime: now });
+    }
+    game.dirty = true;
+  }
+  return events;
 }
 
 /** Ma tourelle a bougé (ou tourné la tête) : msg = { x, z, aim }. Refusé (avec la bonne position) si c'est impossible. */
@@ -218,8 +322,16 @@ export function fire(game, playerId, msg, now) {
   t.shotAt = now;
   t.aim = round2(aim);
   const [tx, tz] = shotImpact(mapOf(game), t.x, t.z, aim, typeof msg.dist === 'number' ? msg.dist : st.range, st.range);
+  const hits = []; // (étape 659 : les mines dans le souffle)
+  for (const m of [...(game.mines ?? [])]) {
+    const p = minePos(m, now);
+    if (Math.hypot(p.x - tx, p.z - tz) > SHOT_BLAST) continue;
+    m.hp = Math.max(0, m.hp - st.damage);
+    hits.push({ id: m.id, x: round2(p.x), z: round2(p.z), hp: m.hp });
+    if (m.hp <= 0) game.mines = game.mines.filter((o) => o !== m);
+  }
   game.dirty = true;
-  return { ok: true, shot: { type: 'turret_shot', id: t.id, owner: playerId, x: t.x, z: t.z, aim: round2(aim), tx, tz, serverTime: now } };
+  return { ok: true, shot: { type: 'turret_shot', id: t.id, owner: playerId, x: t.x, z: t.z, aim: round2(aim), tx, tz, hits, serverTime: now } };
 }
 
 /** Un joueur quitte la partie : sa tourelle disparaît. */
@@ -229,4 +341,9 @@ export function removePlayer(game, playerId) {
 }
 
 /** Le message envoyé à tous : les tourelles (positions, têtes). */
-export const armiesMessage = (game, now) => ({ type: 'turrets', armies: game.armies.map(({ id, owner, kind, level, stats, x, z, aim }) => ({ id, owner, kind, level, stats, x, z, aim, path: [], at: now })), starts: game.starts ?? [], serverTime: now });
+export const armiesMessage = (game, now) => ({
+  type: 'turrets',
+  armies: game.armies.map(({ id, owner, kind, level, stats, hp, maxHp, x, z, aim }) => ({ id, owner, kind, level, stats, hp, maxHp, x, z, aim, path: [], at: now })),
+  mines: (game.mines ?? []).map(({ id, kind, owner, dark, hp, maxHp, x, z, path, at, speed }) => ({ id, kind, owner, dark, hp, maxHp, x, z, path, at, speed })), // (étape 659)
+  starts: game.starts ?? [], level: game.level, levelFrom: game.levelFrom, levelAt: game.levelAt, serverTime: now,
+});

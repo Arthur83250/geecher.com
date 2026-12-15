@@ -854,6 +854,8 @@ function handleMessage(msg) {
 
     case 'turret_shot': // … un tir
     case 'turret_fix':  // … ma position refusée par le serveur : la dernière valable
+    case 'mine_boom':   // … étape 659 : une mine explose contre une tourelle
+    case 'turret_down': // … une tourelle détruite
       gameHandle?.onEvent?.(msg);
       return;
 

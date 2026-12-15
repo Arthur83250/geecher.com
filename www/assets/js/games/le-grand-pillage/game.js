@@ -15,6 +15,9 @@
 // Étape 658 : le cercle de visée est l'arc de sélection (fin, non fermé, qui tourne) ; chaque joueur a sa ZONE DE DÉPART (un
 // cercle fin à sa couleur, au bord de l'île), où sa tourelle apparaît ; au début d'un niveau, une barre traverse le haut de
 // l'écran : le décompte, pendant lequel on ne peut ni rouler ni tirer.
+// Étape 659 : le niveau s'annonce comme une phase de la Guerre (« Niveau 1 », avec son son) ; à la fin du décompte, les zones de
+// départ s'effacent ; les MINES (l'araignée mécanique, aux yeux violets) courent sur l'île : un tir les détruit, elles explosent
+// contre une tourelle ; ma jauge de vie au-dessus de ma tourelle ; deux caractéristiques de plus (PV, dégâts).
 // Ma tourelle bouge tout de suite, ici (mêmes règles que le serveur : engine/pillage.js), et le serveur vérifie sa position.
 // L'interface autour (sortie, paramètres) vient du salon ; ici : plein écran, volume, la liste des joueurs.
 
@@ -28,7 +31,7 @@ import { noFog } from '../../biomes/abondance/fog-of-war.js';
 import { createArmies } from '../../biomes/abondance/army.js';
 import { createEffects } from '../../biomes/abondance/effects.js';
 import { loadKeys, createKeySettings } from './keys.js';
-import { selRingGeometry, SEL_RING_SPIN } from '../../biomes/abondance/sel-ring.js';
+import { selRingGeometry, SEL_RING_SPIN, SEL_RING_WIDTH } from '../../biomes/abondance/sel-ring.js';
 import { setGameSettings } from '../../sound-settings.js';
 import { createRosterPanel } from '../shared/roster-panel.js';
 import { colorFor } from '../shared/palette.js';
@@ -43,12 +46,19 @@ const BOTTOM_EXTRA = 10;       // m de plus en bas : un peu de la roche qui pend
 const ZOOM_MIN = 0.85, ZOOM_MAX = 1.6; // la molette : un peu plus loin, un peu plus près (1 = toute l'île à l'écran)
 const ZOOM_STEP = 1.1;         // par cran de molette
 const SFX_SHOT = new URL('../../../audio/abondance/effets/tourelle-tir.mp3', import.meta.url).href;
+const SFX_LEVEL = new URL('../../../audio/abondance/ui/annonce-phase.mp3', import.meta.url).href;          // (étape 659 : comme une phase de la Guerre)
+const SFX_MINE_BOOM = new URL('../../../audio/abondance/effets/mine-explosion.mp3', import.meta.url).href;
+const SFX_MINE_DOWN = new URL('../../../audio/abondance/effets/mine-destruction.mp3', import.meta.url).href;
+const SFX_TURRET_DOWN = new URL('../../../audio/abondance/effets/tourelle-destruction.mp3', import.meta.url).href;
+const ENEMY_COLOR = '#b44dff'; // les yeux des mines ennemies
+const ZONE_FADE_MS = 1500;     // (étape 659 : les zones de départ s'effacent après le décompte)
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const fr = (v, digits = 1) => Number(v.toFixed(digits)).toLocaleString('fr-FR'); // (11,3 — la virgule française)
 const AIM_R = 2.2; // m : le rayon du cercle de visée
 const BAR_Y = 9.8; // m : la hauteur de la barre de recharge, au-dessus de la tête de la tourelle
 const AIM_SWEEP_S = 1.2; // s pour aller d'un bout à l'autre
+const AIM_WIDTH = SEL_RING_WIDTH * 2, AIM_SPIN = SEL_RING_SPIN * 2; // (étape 659 : le trait deux fois plus épais, deux fois plus vite)
 // Étape 656 : les caractéristiques montrées (dans cet ordre) : leur nom, leurs couleurs (le dégradé), leur icône, la valeur réelle
 const svg = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const STAT_UI = [
@@ -56,6 +66,8 @@ const STAT_UI = [
   { key: 'reload', label: 'Recharge', c1: '#6d28d9', c2: '#c084fc', icon: svg('<path d="M7 3h10M7 21h10"/><path d="M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/>'), real: (v) => `${fr(v, 2)} s entre deux tirs` },
   { key: 'speed', label: 'Vitesse', c1: '#0e7490', c2: '#22d3ee', icon: svg('<path d="M4 6l6 6-6 6M12 6l6 6-6 6"/>'), real: (v) => `${fr(v, 2)} m/s` },
   { key: 'startup', label: 'Accélération', c1: '#15803d', c2: '#4ade80', icon: svg('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'), real: (v) => `pleine vitesse en ${fr(v, 2)} s` },
+  { key: 'hp', label: 'Points de vie', c1: '#b91c1c', c2: '#f87171', icon: svg('<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/>'), real: (v) => `${fr(v, 0)} PV` },
+  { key: 'damage', label: 'Dégâts', c1: '#a16207', c2: '#facc15', icon: svg('<path d="M12 2l2.2 5.6L20 6l-3 5.2L22 14l-5.8.9L17 21l-5-3.6L7 21l.8-6.1L2 14l5-2.8L4 6l5.8 1.6z"/>'), real: (v) => `${fr(v, 0)} PV par tir` },
   { key: 'head', label: 'Rotation de la tête', c1: '#be185d', c2: '#f472b6', icon: svg('<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 3v5h-5"/>'), real: (v) => `${fr(v, 0)} °/s` },
 ];
 
@@ -97,7 +109,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
   sun.position.set(-60, 110, 80);
   scene.add(sun);
   const effects = createEffects({ scene, groundY: GROUND_Y });
-  preloadSfx([SFX_SHOT]);
+  preloadSfx([SFX_SHOT, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN]);
 
   // ----- Caméra : toute l'île à l'écran (zoom 1) ; la molette zoome un peu, la caméra suit alors ma tourelle -----
   const box = terrain.landBounds();
@@ -133,7 +145,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
   // ----- Les joueurs -----
   let myId = null;
   const spawnOf = {};
-  const colorOf = (id) => colorFor(spawnOf[id] ?? 1);
+  const colorOf = (id) => (id === 'enemy' ? ENEMY_COLOR : colorFor(spawnOf[id] ?? 1));
   const rosterPanel = createRosterPanel();
   const side = document.createElement('div');
   side.className = 'game-side';
@@ -218,6 +230,33 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
   cdText.style.cssText = 'display:inline-block;margin-top:.55rem;padding:.3rem 1rem;border-radius:999px;background:rgba(10,12,24,.7);border:1px solid rgba(255,255,255,.18);color:#fff;font-weight:800;letter-spacing:.03em;font-size:1rem;text-shadow:0 1px 2px rgba(0,0,0,.5)';
   countdown.append(cdTrack, cdText);
   container.append(countdown);
+  // Étape 659 : ma jauge de vie, au-dessus de ma tourelle (au-dessus de la barre de recharge)
+  const hpBar = document.createElement('div');
+  hpBar.className = 'gp-hp';
+  hpBar.style.cssText = 'position:absolute;left:0;top:0;z-index:11;width:54px;height:7px;margin:-14px 0 0 -27px;border-radius:99px;background:rgba(18,10,20,.75);border:1px solid rgba(255,255,255,.35);overflow:hidden;pointer-events:none;display:none';
+  const hpFill = document.createElement('div');
+  hpFill.style.cssText = 'height:100%;width:100%;border-radius:99px;background:#22c55e';
+  hpBar.append(hpFill);
+  container.append(hpBar);
+  // Étape 659 : l'annonce d'un niveau, comme une phase de la Guerre (le même bandeau, le même son)
+  const banner = document.createElement('div');
+  banner.className = 'dn-cycle-banner';
+  banner.hidden = true;
+  const bannerName = document.createElement('strong');
+  bannerName.className = 'dn-cycle-name';
+  banner.append(bannerName);
+  container.append(banner);
+  let bannerTimer = 0;
+  function announce(text, sound = true) {
+    bannerName.textContent = text;
+    banner.hidden = false;
+    banner.classList.remove('is-on');
+    void banner.offsetWidth; // (relance l'animation)
+    banner.classList.add('is-on');
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => { banner.hidden = true; banner.classList.remove('is-on'); }, 5200);
+    if (sound) playSfx(SFX_LEVEL);
+  }
   let level = { n: game.level ?? 1, from: game.levelFrom ?? 0, at: game.levelAt ?? 0 }; // (heures du serveur)
   container.append(topLeft, side);
   // Étape 657 : pas de sélection de texte ni de cadre de focus sur l'écran de jeu
@@ -239,10 +278,11 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
   const clock = () => Date.now() + (offsets.length ? Math.max(...offsets) : 0);
   syncClock(game.serverTime);
   const armies = createArmies({ scene, groundY: GROUND_Y, container, camera, clock, badges: false });
-  let armyList = [];
+  let armyList = [], mineList = game.mines ?? []; // les tourelles ; les mines (étape 659)
+  const pushArmies = () => armies.set(armyList.concat(mineList), colorOf, false);
   // id -> ce qui est affiché : { x, z, vx, vz, a, w } — la mienne : ma conduite ; les autres : en douceur vers le serveur
   const shown = new Map();
-  const mine = () => armyList.find((a) => a.owner === myId) ?? null;
+  const myTurret = () => armyList.find((a) => a.owner === myId) ?? null;
   let st = turretStats(); // (les valeurs de ma tourelle, selon ses niveaux)
   let aimDist = st.range, aimDir = -1; // le cercle de visée : sa distance, et le sens où F le fait aller (−1 : vers moi)
 
@@ -251,8 +291,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
     armyList = list ?? [];
     for (const a of armyList) if (!shown.has(a.id)) shown.set(a.id, { x: a.x, z: a.z, vx: 0, vz: 0, a: a.aim ?? 0, w: 0 });
     for (const id of [...shown.keys()]) if (!armyList.some((a) => a.id === id)) shown.delete(id);
-    armies.set(armyList, colorOf, false);
-    const t = mine();
+    pushArmies();
+    const t = myTurret();
     if (t) {
       const levels = { ...baseLevels(), ...(t.stats ?? {}) };
       showStats(levels);
@@ -264,7 +304,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
 
   // Au pied de MA tourelle : l'arc qui tourne, le cercle de sa portée ; et le point d'impact (le curseur, dans la portée)
   const markMat = noFog(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide }));
-  const mark = new THREE.Mesh(selRingGeometry(AIM_R), markMat); // (étape 658 : le même arc que la sélection)
+  const mark = new THREE.Mesh(selRingGeometry(AIM_R, AIM_WIDTH), markMat); // (étape 658 : le même arc que la sélection)
   mark.renderOrder = 1;
   mark.visible = false;
   scene.add(mark);
@@ -289,6 +329,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
   showStarts();
   const locked = () => clock() < level.at; // (le décompte : ni conduite ni tir)
   setList(game.armies);
+  announce(`Niveau ${level.n}`); // (étape 659 : le niveau s'annonce au début du décompte)
 
   // ----- Clavier : la conduite -----
   const held = new Set();
@@ -325,13 +366,13 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
     const muzzles = armies.turretShot(id, tx, tz, false) ?? (p ? [[p.x, 6, p.z]] : []);
     for (const m of muzzles) effects.muzzleFlash(m[0], m[1], m[2], tx - m[0], tz - m[2], 0.55);
     if (!document.hidden) effects.fireball(tx, tz, 2.4, 0.3);
-    playSfx(SFX_SHOT, { volume: id === mine()?.id ? 0.7 : 0.45 });
+    playSfx(SFX_SHOT, { volume: id === myTurret()?.id ? 0.7 : 0.45 });
   }
   const onDown = (e) => {
     canvas.focus({ preventScroll: true });
     onMove(e);
     if (e.button !== 0) return;
-    const t = mine(), s = t && shown.get(t.id);
+    const t = myTurret(), s = t && shown.get(t.id);
     if (!s || locked() || performance.now() - lastShot < st.reloadMs) return; // (le décompte, ou encore en recharge)
     lastShot = performance.now();
     const [tx, tz] = shotImpact(map, s.x, s.z, s.a, aimDist, st.range); // (droit devant les canons, sur le cercle de visée)
@@ -365,7 +406,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
     ocean?.update(s);
     falls?.update(s);
     // Ma tourelle : je la conduis (avec son inertie), sa tête suit le curseur en douceur
-    const t = mine(), me = t && shown.get(t.id);
+    const t = myTurret(), me = t && shown.get(t.id);
     const frozen = locked();
     if (me) {
       let mx = 0, mz = 0;
@@ -401,7 +442,15 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
       const [ix, iz] = shotImpact(map, me.x, me.z, me.a, aimDist, st.range); // (là où tomberait le tir : le cercle de visée)
       mark.visible = true;
       mark.position.set(ix, GROUND_Y + 0.12, iz);
-      mark.rotation.y = s * SEL_RING_SPIN;
+      mark.rotation.y = s * AIM_SPIN;
+      // Ma jauge de vie
+      const hk = Math.max(0, Math.min(1, (t.hp ?? 1) / Math.max(1, t.maxHp ?? t.hp ?? 1)));
+      _bar.set(me.x, GROUND_Y + BAR_Y, me.z).project(camera);
+      hpBar.style.display = 'block';
+      hpBar.style.transform = `translate(${((_bar.x + 1) / 2) * container.clientWidth}px, ${((1 - _bar.y) / 2) * container.clientHeight}px)`;
+      hpFill.style.width = `${hk * 100}%`;
+      hpFill.style.background = `hsl(${hk * 120}, 75%, 48%)`;
+      hpBar.title = `${t.hp ?? '?'} / ${t.maxHp ?? '?'} PV`;
       // La barre de recharge : elle se remplit en temps de recharge, puis s'efface (un instant pleine : prête)
       const k = (now - lastShot) / st.reloadMs;
       if (k < 1.25) {
@@ -411,7 +460,10 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
         reloadFill.style.width = `${Math.min(1, k) * 100}%`;
         reload.style.opacity = k < 1 ? '1' : String(Math.max(0, (1.25 - k) / 0.25));
       } else reload.style.display = 'none';
-    } else { mark.visible = false; reload.style.display = 'none'; }
+    } else { mark.visible = false; reload.style.display = hpBar.style.display = 'none'; }
+    // Étape 659 : à la fin du décompte, les zones de départ s'effacent
+    const zk = level.at ? Math.max(0, Math.min(1, (clock() - level.at) / ZONE_FADE_MS)) : 0;
+    for (const m of zoneMeshes.values()) { m.material.opacity = 0.9 * (1 - zk); m.visible = zk < 1; }
     // Le décompte du niveau : la barre se remplit, puis « C'est parti ! » un instant
     const left = level.at - clock(), span = Math.max(1, level.at - level.from);
     if (left > -1200 && level.at) {
@@ -445,19 +497,54 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
       myId = me;
       for (const p of players) spawnOf[p.id] = spawns[p.id] ?? 1;
       rosterPanel.update({ list: players.map((p) => ({ id: p.id, name: p.name, connected: p.connected, bot: p.bot ?? null, spawn: spawns[p.id] ?? 1 })), me, hostId });
-      armies.set([], colorOf); armies.set(armyList, colorOf, false); // (les couleurs sont connues)
+      armies.set([], colorOf); pushArmies(); // (les couleurs sont connues)
       showStarts();
     },
     /** Étape 653 : les tourelles (positions, têtes) annoncées par le serveur. */
     onTurrets(msg) {
       syncClock(msg.serverTime);
+      if (msg.mines) mineList = msg.mines;
       setList(msg.armies);
       if (msg.starts) { starts = msg.starts; showStarts(); }
-      if (msg.levelAt) level = { n: msg.level ?? level.n, from: msg.levelFrom ?? level.from, at: msg.levelAt };
+      if (msg.levelAt) {
+        if (msg.level !== level.n || msg.levelAt !== level.at) { if (msg.level !== level.n) announce(`Niveau ${msg.level}`); }
+        level = { n: msg.level ?? level.n, from: msg.levelFrom ?? level.from, at: msg.levelAt };
+      }
     },
     /** Un tir (d'un autre joueur : le mien est déjà montré), ou ma position refusée par le serveur. */
     onEvent(msg) {
       if (msg?.type === 'turret_shot' && msg.owner !== myId) showShot(msg.id, msg.tx, msg.tz);
+      if (msg?.type === 'turret_shot' && msg.hits?.length) { // (étape 659 : des mines touchées — détruites à 0 PV)
+        syncClock(msg.serverTime);
+        let gone = false;
+        for (const h of msg.hits) {
+          const m = mineList.find((q) => q.id === h.id);
+          if (!m) continue;
+          if (h.hp > 0) { m.hp = h.hp; continue; }
+          armies.die('mine', h.x, h.z);
+          mineList = mineList.filter((q) => q !== m);
+          gone = true;
+        }
+        if (gone) { pushArmies(); playSfx(SFX_MINE_DOWN, { volume: 0.7 }); }
+      }
+      if (msg?.type === 'mine_boom') { // une mine explose contre une tourelle
+        syncClock(msg.serverTime);
+        mineList = mineList.filter((q) => q.id !== msg.id);
+        armies.die('mine', msg.x, msg.z);
+        const t = armyList.find((a) => a.id === msg.target);
+        if (t) t.hp = msg.hp;
+        pushArmies();
+        if (!document.hidden) effects.fireball(msg.x, msg.z, 3.2, 0.45);
+        playSfx(SFX_MINE_BOOM, { volume: t?.owner === myId ? 0.85 : 0.5 });
+      }
+      if (msg?.type === 'turret_down') { // une tourelle détruite
+        armies.die('turret', msg.x, msg.z);
+        armyList = armyList.filter((a) => a.id !== msg.id);
+        shown.delete(msg.id);
+        pushArmies();
+        playSfx(SFX_TURRET_DOWN, { volume: 0.8 });
+        if (msg.owner === myId) announce('Tourelle détruite', false);
+      }
       if (msg?.type === 'turret_fix') {
         const o = shown.get(msg.id);
         if (o) { Object.assign(o, { x: msg.x, z: msg.z, vx: 0, vz: 0 }); sent = null; }
@@ -469,6 +556,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
       if (disposed) return;
       disposed = true;
       cancelAnimationFrame(raf);
+      clearTimeout(bannerTimer);
       ro.disconnect();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

@@ -126,6 +126,62 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(pill.inStartZone(start, z.x + 2, z.z) && !pill.inStartZone(start, z.x + pill.START_ZONE_R + 1, z.z), 'aucun ennemi ici');
   });
 
+  await step('niveau 1 : 10 mines (10 PV, 25 dégâts) placées pendant le décompte, sur la terre ferme, hors des zones de départ', async () => {
+    const m = pill.pillageMap(start.seed);
+    assert.equal(start.mines.length, pill.LEVELS[0].mines);
+    assert.equal(pill.LEVELS[0].mines, 10);
+    assert.deepEqual([pill.MINE.hp, pill.MINE.damage], [10, 25]);
+    const t = start.armies.find((a) => a.owner === me);
+    assert.deepEqual([t.hp, t.maxHp], [50, 50], 'la tourelle : 50 PV');
+    for (const q of start.mines) {
+      assert.equal(q.kind, 'mine');
+      assert.ok(gen.walkableAt(m, q.x, q.z) && !pill.inStartZone(start, q.x, q.z, 5), 'hors des zones de départ');
+      assert.equal(q.speed, pill.TURRET_SPEED * 2, 'deux fois plus vite que la tourelle');
+      assert.equal(q.at, start.levelAt, 'elles partent à la fin du décompte');
+    }
+  });
+
+  await step('les mines courent au hasard (sur la terre, hors des zones de départ) ; contre une tourelle, elles explosent', async () => {
+    const g = pill.newGame([{ id: 'a', color: 0 }], 0, 4242);
+    const m = pill.pillageMap(g.seed);
+    const p0 = g.mines.map((q) => pill.minePos(q, 0));
+    assert.equal(pill.step(g, 1000).length, 0, 'pendant le décompte : rien');
+    for (let t = g.levelAt; t < g.levelAt + 40000; t += 50) {
+      assert.equal(pill.step(g, t).length, 0);
+      for (const q of g.mines) {
+        const p = pill.minePos(q, t);
+        assert.ok(gen.walkableAt(m, p.x, p.z) && !pill.inStartZone(g, p.x, p.z, 1), 'sur la terre, hors des zones');
+      }
+    }
+    const moved = g.mines.filter((q, i) => { const p = pill.minePos(q, g.levelAt + 40000); return Math.hypot(p.x - p0[i].x, p.z - p0[i].z) > 1; });
+    assert.ok(moved.length >= 8, 'elles bougent');
+    // (une tourelle sur le chemin d'une mine : boum, −25 PV ; deux fois : détruite)
+    const now = g.levelAt + 40000, tur = g.armies[0];
+    for (const hp of [25, 0]) {
+      const p = pill.minePos(g.mines[0], now);
+      Object.assign(tur, { x: p.x, z: p.z });
+      const ev = pill.step(g, now);
+      assert.equal(ev[0].type, 'mine_boom');
+      assert.equal(ev[0].hp, hp);
+      assert.equal(tur.hp, hp);
+      if (!hp) assert.equal(ev[1].type, 'turret_down');
+    }
+    assert.equal(g.mines.length, 8);
+    assert.equal(g.armies.length, 0, 'la tourelle détruite');
+  });
+
+  await step('un tir détruit une mine dans son souffle (10 dégâts contre 10 PV)', async () => {
+    const g = pill.newGame([{ id: 'a', color: 0 }], 0, 99);
+    const t = g.armies[0], now = g.levelAt + 1;
+    const aim = Math.atan2(-t.x, -t.z);
+    const q = g.mines[0];
+    Object.assign(q, { x: Math.round((t.x + Math.sin(aim) * 8) * 100) / 100, z: Math.round((t.z + Math.cos(aim) * 8) * 100) / 100, path: [], at: now });
+    const res = pill.fire(g, 'a', { aim, dist: 8 }, now);
+    assert.ok(res.ok);
+    assert.deepEqual(res.shot.hits.map((h) => [h.id, h.hp]), [[q.id, 0]]);
+    assert.ok(!g.mines.includes(q), 'détruite');
+  });
+
   await step('le décompte du niveau : ni conduite ni tir avant la fin', async () => {
     const t = start.armies.find((a) => a.owner === me);
     net.send('drive', { x: t.x + 0.5, z: t.z, aim: 0 });
@@ -181,9 +237,10 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     for (let k = 0; k < 4; k++) st = pill.stepTurret(m, st, 1, 0, 0.1);
     const { x, z } = st;
     await sleep(120);
+    got.length = 0; // (étape 659 : les mines envoient aussi des « turrets » — on attend celui qui suit la conduite)
     net.send('drive', { x, z, aim: 1.2 });
-    const msg = await expect('turrets');
-    const a = msg.armies.find((q) => q.id === t.id);
+    let a;
+    for (let k = 0; k < 50 && !(a && a.aim === 1.2); k++) a = (await expect('turrets')).armies.find((q) => q.id === t.id);
     assert.equal(a.kind, 'turret');
     assert.ok(Math.abs(a.x - x) < 0.02 && Math.abs(a.z - z) < 0.02 && a.aim === 1.2);
     net.send('drive', { x: x + 80, z, aim: 1.2 });
@@ -193,7 +250,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
 
   await step('les caractéristiques ont des niveaux (1 à 50, plafonnés), aux valeurs rondes au niveau 1 ; la distance du tir est bornée', async () => {
     assert.equal(pill.STAT_MAX_LEVEL, 50);
-    assert.deepEqual(pill.STAT_KEYS.map((k) => pill.statValue(k, 1)), [12, 3, 4.5, 1, 180]);
+    assert.deepEqual(pill.STAT_KEYS.map((k) => pill.statValue(k, 1)), [12, 3, 4.5, 1, 180, 50, 10]);
     assert.equal(pill.statValue('head', 2), 190);
     for (const k of pill.STAT_KEYS) {
       assert.equal(pill.statValue(k, 999), pill.statValue(k, 50), 'plafonné');
