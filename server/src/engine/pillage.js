@@ -156,10 +156,10 @@ export const DROP_CHANCE = Object.freeze({ heal: 0.1, boost: 0.5 });
  */
 /**
  * Étape 685 : les CANONNIERS (kind 'archer', dans game.warriors) — ils vont tout droit comme les guerriers (même vitesse) ; une
- * tourelle dans leur zone d'influence (`range` m, celle des canonniers de la Guerre) : ils s'arrêtent, lui font face et tirent
+ * tourelle dans leur zone d'influence (`range` m ; étape 686 : 5 m — 15 m avant, comme la Guerre) : ils s'arrêtent, lui font face et tirent
  * (`damage` toutes les `cadence` s, toujours touchée), puis reprennent leur direction quand elle en sort.
  */
-export const GUNNER = Object.freeze({ range: 15, damage: 25, cadence: 2 });
+export const GUNNER = Object.freeze({ range: 5, damage: 25, cadence: 2 });
 export const PILLAGER = Object.freeze({ speed: armySpeedOf('infantry', 2), followMs: 400 });
 export const WARRIOR = Object.freeze({ hp: 1, damage: 25, cadence: 2, speed: armySpeedOf('infantry', 2), edge: 1, minRun: 8 }); // (étape 683 : edge — la marge au bord ; minRun — le plus court trajet voulu) // (étape 679 : damage — 25 par coup, pour l'armée entière, comme une mine)
 /** Le rayon (m) d'une armée de `men` soldats (sa formation : le soldat le plus éloigné du centre, et sa carrure — army.js). */

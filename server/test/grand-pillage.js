@@ -386,8 +386,8 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(Math.hypot(ex - t.x, ez - t.z) < Math.hypot(w.x - t.x, w.z - t.z), 'vers elle');
   });
 
-  await step('étape 685 : niveau 3 — 5 guerriers, 5 pilleurs, 5 canonniers ; un canonnier tire (25 toutes les 2 s) sur une tourelle dans sa zone de 15 m, puis reprend sa route', async () => {
-    assert.deepEqual({ ...pill.GUNNER }, { range: 15, damage: 25, cadence: 2 });
+  await step('étape 685 : niveau 3 — 5 guerriers, 5 pilleurs, 5 canonniers ; un canonnier tire (25 toutes les 2 s) sur une tourelle dans sa zone de 5 m (étape 686), puis reprend sa route', async () => {
+    assert.deepEqual({ ...pill.GUNNER }, { range: 5, damage: 25, cadence: 2 });
     const g = pill.newGame([{ id: 'a', color: 0 }], 0, 64);
     pill.gotoLevel(g, 3, 0);
     assert.equal(g.mines.length, 0);
@@ -407,14 +407,14 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     // (une tourelle à 14 m : il s'arrête, lui fait face, tire)
     now += 100;
     const q = zsPos(w, now);
-    Object.assign(t, { x: Math.round((q.x + 14) * 100) / 100, z: q.z });
+    Object.assign(t, { x: Math.round((q.x + 4.8) * 100) / 100, z: q.z });
     let ev = pill.step(g, now).filter((e) => e.type === 'gunner_shot');
     assert.deepEqual([ev.length, ev[0]?.dmg, ev[0]?.target, t.hp, w.engaged, w.target, w.path.length], [1, 25, t.id, 975, true, t.id, 0]);
     assert.equal(pill.step(g, now + 1000).filter((e) => e.type === 'gunner_shot').length, 0, 'la cadence');
     assert.equal(pill.step(g, now + 2000).filter((e) => e.type === 'gunner_shot').length, 1, '2 s plus tard');
     assert.equal(pill.armiesMessage(g, now + 2000).warriors[0].engaged, true);
     // (elle sort de la zone : il reprend sa direction)
-    Object.assign(t, { x: Math.round((w.x + 16) * 100) / 100, z: w.z });
+    Object.assign(t, { x: Math.round((w.x + 6) * 100) / 100, z: w.z });
     assert.equal(pill.step(g, now + 2100).filter((e) => e.type === 'gunner_shot').length, 0);
     assert.ok(!w.engaged && w.path.length, 'il repart');
     assert.ok(Math.abs(w.dir - dir) < 1e-9, 'dans sa direction');
