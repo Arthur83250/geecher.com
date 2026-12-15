@@ -396,6 +396,7 @@ async function enterGame(game) {
       onBuyWorker: (qty = 1) => net.send('buy_worker', { qty }),
       onBuildArmy: (kind = 'infantry', barracks = undefined) => net.send('build_army', { kind, ...(barracks !== undefined && { barracks }) }), // type d'armée, dans une caserne (étape 133)
       onDrive: (x, z, aim, boost = false) => net.send('drive', { x, z, aim, ...(boost && { boost: true }) }), // (étape 653 : Le Grand Pillage — ma tourelle ; étape 662 : en boost)
+      onNextLevel: () => net.send('next_level'), // (étape 671 : Tourelle shoot — l'hôte lance le niveau suivant)
       onUpgradeStat: (stat) => net.send('upgrade_stat', { stat }), // (étape 669 : Tourelle shoot — une capacité passive, contre des roues crantées)
       onFire: (aim, dist) => net.send('fire', { aim, dist }), // (étape 656 : droit devant les canons, sur le cercle de visée)
       onMoveArmy: (id, x, z, opts = {}) => net.send('move_army', { id, x, z, ...(opts.group && { group: true }) }), // (étape 161 : en groupe, les chemins convergent)

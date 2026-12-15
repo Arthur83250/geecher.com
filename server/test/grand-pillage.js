@@ -239,7 +239,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(g.pickups.length, 0);
   });
 
-  await step('niveau gagné (plus d\'ennemis) → pause, puis le niveau 2 : 10 armées de 10 guerriers et 10 mines ; les tourelles reviennent à leur zone', async () => {
+  await step('niveau gagné (plus d\'ennemis) → on attend l\'hôte (étape 671), puis le niveau 2 : 10 armées de 10 guerriers et 10 mines ; les tourelles reviennent à leur zone', async () => {
     const g = pill.newGame([{ id: 'a', color: 0 }, { id: 'b', color: 1 }], 0, 55);
     let now = g.levelAt + 1000;
     const [ta, tb] = g.armies;
@@ -248,11 +248,14 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     g.mines = [];
     let ev = pill.step(g, now);
     const clear = ev.find((e) => e.type === 'level_clear');
-    assert.ok(clear && clear.level === 1, 'niveau 1 gagné');
-    assert.deepEqual(pill.step(g, now + 100), [], 'la pause');
-    now = clear.nextAt;
-    ev = pill.step(g, now);
-    assert.ok(ev.some((e) => e.type === 'level_start' && e.level === 2));
+    assert.ok(clear && clear.level === 1 && clear.next === 2, 'niveau 1 gagné');
+    assert.ok(g.cleared && pill.armiesMessage(g, now).cleared);
+    assert.deepEqual(pill.step(g, now + 60000), [], 'rien ne se passe : on attend l\'hôte');
+    assert.equal(g.level, 1);
+    now += 60000;
+    const res = pill.nextLevel(g, now);
+    assert.ok(res.ok && res.event.type === 'level_start' && res.event.level === 2);
+    assert.equal(pill.nextLevel(g, now).code, 'bad_phase', 'une seule fois');
     assert.equal(g.level, 2);
     assert.equal(g.levelAt, now + pill.LEVEL_COUNTDOWN_MS, 'un nouveau décompte');
     assert.equal(g.mines.length, 10);
@@ -273,7 +276,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     const g = pill.newGame([{ id: 'a', color: 0 }], 0, 56);
     g.mines = [];
     pill.step(g, g.levelAt + 1);
-    pill.step(g, g.nextAt);
+    pill.nextLevel(g, g.levelAt + 2);
     assert.equal(g.level, 2);
     g.mines = []; // (seulement les guerriers)
     const t = g.armies[0];
@@ -284,7 +287,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(hits[0].dmg, 10, '10 soldats × 1');
     // (un tir sur une armée : −10 PV, un soldat de moins)
     const g2 = pill.newGame([{ id: 'a', color: 0 }], 0, 57);
-    g2.mines = []; pill.step(g2, g2.levelAt + 1); pill.step(g2, g2.nextAt);
+    g2.mines = []; pill.step(g2, g2.levelAt + 1); pill.nextLevel(g2, g2.levelAt + 2);
     g2.mines = [];
     const t2 = g2.armies[0], w = g2.warriors[0], aim = 0.4, at = g2.levelAt + 1;
     Object.assign(w, { x: Math.round((t2.x + Math.sin(aim) * 8) * 100) / 100, z: Math.round((t2.z + Math.cos(aim) * 8) * 100) / 100, path: [], at });
@@ -338,7 +341,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.deepEqual([5, 10, 19, 20, 30, 45].map((m) => zs.squareSlots(zs.squareSide(m)).length), [1, 4, 4, 9, 16, 25]);
     assert.ok(pill.armyRadius(20) > pill.armyRadius(10) && pill.armyRadius(10) < 3);
     const g = pill.newGame([{ id: 'a', color: 0 }], 0, 62);
-    g.mines = []; pill.step(g, g.levelAt + 1); pill.step(g, g.nextAt);
+    g.mines = []; pill.step(g, g.levelAt + 1); pill.nextLevel(g, g.levelAt + 2);
     const t = g.armies[0], aim = 1, now = g.levelAt + 1;
     const at = (d) => [Math.round((t.x + Math.sin(aim) * d) * 100) / 100, Math.round((t.z + Math.cos(aim) * d) * 100) / 100];
     const [w, m] = [g.warriors[0], g.mines[0]];
@@ -370,8 +373,11 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.deepEqual(g.armies.map((q) => q.owner), [ps[2].id]);
     assert.ok(!g.over);
     g.mines = []; manager.tick(t); // (niveau gagné par C)
-    t = g.nextAt; for (const w of ws) w.sent.length = 0;
-    manager.tick(t);
+    for (const w of ws) w.sent.length = 0;
+    manager.tick(t + 60000);
+    assert.equal(g.level, 1, 'on attend l\'hôte');
+    assert.equal(manager.pillageNext(room, ps[1], t).code, 'not_host', 'seul l\'hôte lance le niveau suivant');
+    assert.ok(manager.pillageNext(room, ps[0], t + 60000).ok);
     assert.equal(g.level, 2);
     assert.deepEqual(g.armies.map((q) => q.owner).sort(), ps.map((p) => p.id).sort(), 'les trois tourelles');
     for (const q of g.armies) assert.equal(q.hp, q.maxHp);
@@ -381,7 +387,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
 
   await step('le dernier niveau gagné : victoire, fin de partie', async () => {
     const g = pill.newGame([{ id: 'a', color: 0 }], 0, 58);
-    g.mines = []; pill.step(g, g.levelAt + 1); pill.step(g, g.nextAt);
+    g.mines = []; pill.step(g, g.levelAt + 1); pill.nextLevel(g, g.levelAt + 2);
     assert.equal(g.level, pill.LEVELS.length);
     g.mines = []; g.warriors = [];
     const ev = pill.step(g, g.levelAt + 1);

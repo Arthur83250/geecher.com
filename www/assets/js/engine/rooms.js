@@ -1521,6 +1521,17 @@ class RoomManager {
     return reply(true, `Niveau ${n}.`);
   }
 
+  /** Étape 671 : Tourelle shoot — l'hôte lance le niveau suivant (après un niveau gagné). */
+  pillageNext(room, player, now = Date.now()) {
+    if (room.phase !== 'playing' || !room.game?.pillage) return fail('bad_phase');
+    if (room.hostId !== player.id) return fail('not_host');
+    const res = pillage.nextLevel(room.game, now);
+    if (!res.ok) return res;
+    room.broadcast(res.event);
+    room.broadcast(pillage.armiesMessage(room.game, now)); room.game.sentAt = now; room.game.dirty = false;
+    return res;
+  }
+
   /** Étape 669 : Tourelle shoot — augmenter une capacité passive (msg = { stat }) contre des roues crantées. */
   pillageUpgrade(room, player, msg) {
     if (room.phase !== 'playing' || !room.game?.pillage) return fail('bad_phase');

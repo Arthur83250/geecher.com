@@ -42,7 +42,7 @@
 // Étape 663 : le NIVEAU 2 — 10 armées de GUERRIERS (10 soldats chacune, l'armée de la Guerre des Dieux-Rois, à sa vitesse avec
 // l'amélioration « Augmentation vitesse des armées ») et 10 mines. Les guerriers suivent la tourelle la plus proche et la frappent
 // au contact (WARRIOR) ; un tir abîme l'armée (ses PV : WARRIOR.hp par soldat — elle perd ses soldats un à un). Un niveau est
-// gagné quand tous ses ennemis sont détruits : après une pause (LEVEL_PAUSE_MS), le suivant commence (les tourelles détruites
+// gagné quand tous ses ennemis sont détruits : (étape 671 : quand l'hôte le décide — nextLevel) le suivant commence (les tourelles détruites
 // reviennent, toutes repartent de leur zone de départ) ; après le dernier, la partie est gagnée (game.over, reason 'victory').
 //
 // Étape 664 : une armée de guerriers a 1 PV par soldat (10 soldats : 10 PV) ; mines et armées classiques (pas obscures).
@@ -125,7 +125,6 @@ export const LEVELS = Object.freeze([
  * de la Guerre, avec l'amélioration de vitesse : 1,7 × 1,8 m/s), et le délai entre deux recalculs de leur chemin.
  */
 export const WARRIOR = Object.freeze({ hp: 1, damage: 1, cadence: 2, speed: armySpeedOf('infantry', 2), followMs: 400 });
-export const LEVEL_PAUSE_MS = 3000;    // ms : entre la fin d'un niveau et le début du suivant
 /** Le rayon (m) d'une armée de `men` soldats (sa formation : le soldat le plus éloigné du centre, et sa carrure — army.js). */
 export function armyRadius(men) { // (étape 670 : la formation carrée — n × n bonshommes)
   const n = squareSide(men);
@@ -275,7 +274,7 @@ export function newGame(players, now, seed = randomInt(2 ** 31)) {
 export function startLevel(game, n, now) {
   const def = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, n - 1))], map = mapOf(game);
   Object.assign(game, { level: n, levelFrom: now, levelAt: now + LEVEL_COUNTDOWN_MS, mines: [], warriors: [], pickups: [] });
-  delete game.nextAt;
+  delete game.cleared; // (étape 671 : le niveau d'avant, gagné)
   // (étape 663 : les tourelles détruites reviennent ; toutes repartent de leur zone de départ, remises à neuf)
   for (const t of Object.values(game.fallen ?? {})) if (game.starts.some((z) => z.owner === t.owner)) game.armies.push(t);
   game.fallen = {};
@@ -384,11 +383,8 @@ function waypoint(game, map, x, z) {
 export function step(game, now) {
   const events = [];
   if (game.over) return events;
-  // (étape 663 : un niveau gagné — après la pause, le suivant ; après le dernier, la victoire)
-  if (game.nextAt !== undefined) {
-    if (now >= game.nextAt) { startLevel(game, game.level + 1, now); events.push({ type: 'level_start', level: game.level, levelFrom: game.levelFrom, levelAt: game.levelAt, serverTime: now }); }
-    return events;
-  }
+  // (étape 663 : un niveau gagné ; étape 671 : on attend que l'hôte lance le suivant — nextLevel ; les bonus restent à ramasser)
+  if (game.cleared) { for (const t of game.armies) events.push(...collect(game, t, now)); return events; }
   if (now < (game.levelAt ?? 0)) return events;
   const map = mapOf(game);
   for (const m of [...game.mines]) {
@@ -443,8 +439,8 @@ export function step(game, now) {
   // (étape 663 : plus aucun ennemi : le niveau est gagné)
   if (!game.over && !game.mines.length && !(game.warriors ?? []).length) {
     if (game.level < LEVELS.length) {
-      game.nextAt = now + LEVEL_PAUSE_MS;
-      events.push({ type: 'level_clear', level: game.level, nextAt: game.nextAt, serverTime: now });
+      game.cleared = true; // (étape 671 : l'hôte lance le suivant)
+      events.push({ type: 'level_clear', level: game.level, next: game.level + 1, serverTime: now });
     } else {
       game.over = { reason: 'victory', level: game.level, durationMs: Math.max(0, now - (game.startAt ?? now)) };
       events.push({ type: 'game_over', ...game.over, serverTime: now });
@@ -555,6 +551,15 @@ export function checkOver(game, now) {
 }
 
 /**
+ * Étape 671 : l'hôte lance le niveau suivant (après un niveau gagné) — rend { ok, event } (le début du niveau, pour tous).
+ */
+export function nextLevel(game, now) {
+  if (game.over || !game.cleared) return fail('bad_phase');
+  startLevel(game, game.level + 1, now);
+  return { ok: true, event: { type: 'level_start', level: game.level, levelFrom: game.levelFrom, levelAt: game.levelAt, serverTime: now } };
+}
+
+/**
  * Étape 665 : l'écran de chargement est fini — la partie (le décompte du niveau, l'apparition des ennemis, leur départ) commence
  * à `from` : toutes ses heures sont décalées d'autant.
  */
@@ -610,5 +615,5 @@ export const armiesMessage = (game, now) => ({
   gears: game.gears ?? {}, // (étape 669 : les roues crantées de chacun)
   mines: (game.mines ?? []).map(({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt }) => ({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt })), // (étape 659)
   warriors: (game.warriors ?? []).map(({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged }) => ({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged: !!engaged })), // (étape 663)
-  starts: game.starts ?? [], level: game.level, levelFrom: game.levelFrom, levelAt: game.levelAt, serverTime: now,
+  starts: game.starts ?? [], cleared: !!game.cleared, /* (étape 671 : niveau gagné — en attente de l'hôte) */ level: game.level, levelFrom: game.levelFrom, levelAt: game.levelAt, serverTime: now,
 });

@@ -165,6 +165,9 @@ function createDispatcher(manager, { log = () => {}, stats = null, onEnter = () 
       case 'upgrade':
         result = manager.upgrade(room, player, msg);
         break;
+      case 'next_level': // (étape 671 : Tourelle shoot — l'hôte lance le niveau suivant)
+        result = manager.pillageNext(room, player);
+        break;
       case 'upgrade_stat': // (étape 669 : Tourelle shoot — une capacité passive, contre des roues crantées)
         result = manager.pillageUpgrade(room, player, msg);
         break;

@@ -91,7 +91,7 @@ function defaultRendererFactory(canvas) {
   return new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'default' });
 }
 
-export async function createGame({ container, game = {}, onDrive, onFire, onUpgradeStat, onCloseGame, onRetry, onCheat, onClientLog, rendererFactory = defaultRendererFactory } = {}) {
+export async function createGame({ container, game = {}, onDrive, onFire, onUpgradeStat, onNextLevel, onCloseGame, onRetry, onCheat, onClientLog, rendererFactory = defaultRendererFactory } = {}) {
   // ----- La carte -----
   const map = pillageMap(game.seed ?? 1);
   const terrain = terrainOf(map);
@@ -234,8 +234,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       plus = document.createElement('button');
       plus.type = 'button';
       plus.tabIndex = -1; // (jamais le focus : Espace, c'est le boost)
-      plus.innerHTML = `<span style="font-size:.95rem;font-weight:800;line-height:1">+1</span><span style="display:flex;align-items:center;gap:.15rem;font-size:.62rem;font-weight:700;opacity:.9">${svg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>').replace('width="20" height="20"', 'width="11" height="11"')}${UPGRADE_COST}</span>`;
-      plus.style.cssText = 'flex:none;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.1rem;width:2.6rem;height:2.4rem;padding:0;border-radius:9px;cursor:pointer;color:#fff;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.55);text-shadow:0 1px 2px rgba(0,0,0,.5);transition:transform .08s,background .15s,opacity .15s';
+      plus.textContent = '+1'; // (étape 671 : sans le prix dessous — il est dans l'infobulle)
+      plus.style.cssText = 'flex:none;pointer-events:auto;display:flex;align-items:center;justify-content:center;font-size:1rem;font-weight:800;line-height:1;width:2.6rem;height:2.4rem;padding:0;border-radius:9px;cursor:pointer;color:#fff;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.55);text-shadow:0 1px 2px rgba(0,0,0,.5);transition:transform .08s,background .15s,opacity .15s';
       plus.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
       plus.addEventListener('click', (e) => { e.preventDefault(); if (plus.disabled) return; plus.style.transform = 'scale(.9)'; setTimeout(() => { plus.style.transform = ''; }, 90); onUpgradeStat?.(u.key); });
       box.append(plus);
@@ -353,6 +353,31 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   overBtns.append(retryBtn, overBtn);
   over.append(overTitle, overSub, overBtns);
   container.append(spectator, over);
+  // Étape 671 : un niveau gagné — l'hôte lance le suivant (un bouton) ; les autres l'attendent
+  const nextBox = document.createElement('div');
+  nextBox.className = 'gp-next';
+  nextBox.hidden = true;
+  nextBox.style.cssText = 'position:absolute;left:50%;top:64%;transform:translateX(-50%);z-index:15;display:flex;flex-direction:column;align-items:center;gap:.6rem';
+  const nextBtn = document.createElement('button');
+  nextBtn.type = 'button';
+  nextBtn.tabIndex = -1; // (jamais le focus : Espace, c'est le boost)
+  nextBtn.style.cssText = 'font-size:1.1rem;padding:.75rem 1.8rem';
+  nextBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
+  nextBtn.addEventListener('click', () => { if (nextBtn.disabled) return; nextBtn.disabled = true; onNextLevel?.(); });
+  const nextWait = document.createElement('span');
+  nextWait.textContent = 'En attente de l’hôte pour le niveau suivant…';
+  nextWait.style.cssText = 'padding:.45rem 1.1rem;border-radius:999px;background:rgba(10,12,24,.7);border:1px solid rgba(255,255,255,.18);color:#fff;font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.5)';
+  nextBox.append(nextBtn, nextWait);
+  container.append(nextBox);
+  let hostId = null, cleared = null; // (cleared : le numéro du niveau suivant, en attente de l'hôte)
+  function showNext(n) {
+    cleared = n;
+    const host = myId !== null && myId === hostId;
+    nextBox.hidden = n === null || ended;
+    nextBtn.hidden = !host; nextWait.hidden = host;
+    nextBtn.textContent = `Lancer le niveau ${n ?? ''}`;
+    nextBtn.disabled = false;
+  }
   let ended = false;
   showGears(0);
   function showOver(o = {}) {
@@ -367,12 +392,14 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     over.hidden = false;
     overBtn.disabled = retryBtn.disabled = false;
     showGears(gears);
+    nextBox.hidden = true;
   }
   let level = { n: game.level ?? 1, from: game.levelFrom ?? 0, at: game.levelAt ?? 0 }; // (heures du serveur)
   /** Étape 663 : un nouveau niveau — annoncé ; ma tourelle (revenue à sa zone, ou de retour) repart de là, rechargée. */
   let levelTimer = 0;
   function newLevel(n, from, at) {
     level = { n, from, at };
+    showNext(null); // (étape 671 : le niveau suivant est lancé)
     clearTimeout(levelTimer); // (étape 665 : annoncé à son début — après l'écran de chargement)
     const wait = from - clock();
     if (wait > 50) levelTimer = setTimeout(() => announce(`Niveau ${n}`), wait); else announce(`Niveau ${n}`);
@@ -635,8 +662,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   let disposed = false;
   return {
     /** La liste des joueurs (à droite) et leurs couleurs. */
-    setPlayers({ players, me, hostId, spawns = {} }) {
-      myId = me;
+    setPlayers({ players, me, hostId: host, spawns = {} }) {
+      myId = me; hostId = host ?? null;
+      if (cleared !== null) showNext(cleared); // (étape 671 : l'hôte a changé — le bouton passe à lui)
       for (const p of players) spawnOf[p.id] = spawns[p.id] ?? 1;
       armies.set([], colorOf); setList(armyList); // (les couleurs sont connues ; ma tourelle aussi : ses caractéristiques, sa réserve de boost)
       showStarts();
@@ -647,6 +675,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       if (msg.mines || msg.warriors) mineList = enemiesOf(msg);
       if (msg.pickups) pickups.set(msg.pickups);
       if (msg.gears && myId) gears = msg.gears[myId] ?? 0; // (étape 669 : montré par setList — et ci-dessous, ma tourelle détruite)
+      if (msg.cleared && cleared === null && !ended) showNext(level.n + 1); // (étape 671 : une reconnexion, niveau gagné)
       if (msg.levelAt && msg.levelAt !== level.at) newLevel(msg.level ?? level.n, msg.levelFrom ?? level.from, msg.levelAt); // (avant la liste : ma tourelle reprend sa place)
       setList(msg.armies);
       if (msg.gears) showGears(gears);
@@ -709,12 +738,16 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         if (t) t.hp = msg.hp;
         if (t?.owner === myId) playSfx(SFX_WARRIOR_HIT, { volume: 0.45 });
       }
-      if (msg?.type === 'level_clear') announce(`Niveau ${msg.level} terminé`, false);
+      if (msg?.type === 'level_clear') { announce(`Niveau ${msg.level} terminé`, false); showNext(msg.next ?? msg.level + 1); } // (étape 671 : l'hôte lance le suivant)
       if (msg?.type === 'level_start' || msg?.type === 'game_retry') { // (étape 664 : la console — « niveau N » —, ou « Réessayer » : les ennemis restants détruits)
         syncClock(msg.serverTime);
-        if (msg.type === 'game_retry') { ended = false; over.hidden = true; held.clear(); showGears(0); }
-        for (const k of msg.killed ?? []) armies.die(k.kind, k.x, k.z, { id: k.id });
-        if (msg.killed?.length) { mineList = []; pickups.set([]); pushArmies(); playSfx(SFX_MINE_DOWN, { volume: 0.6 }); }
+        if (msg.type === 'game_retry') { // (étape 671 : « Réessayer » — les ennemis disparaissent d'un coup, sans leur mort animée)
+          ended = false; over.hidden = true; held.clear(); showGears(0);
+          mineList = []; pickups.set([]); pushArmies();
+        } else {
+          for (const k of msg.killed ?? []) armies.die(k.kind, k.x, k.z, { id: k.id });
+          if (msg.killed?.length) { mineList = []; pickups.set([]); pushArmies(); playSfx(SFX_MINE_DOWN, { volume: 0.6 }); }
+        }
         if (msg.levelAt !== level.at) newLevel(msg.level, msg.levelFrom, msg.levelAt);
       }
       if (msg?.type === 'game_over') showOver(msg); // (étape 660)
