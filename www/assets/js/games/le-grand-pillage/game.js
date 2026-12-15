@@ -876,7 +876,12 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         const t = armyList.find((a) => a.id === msg.target);
         if (t) t.hp = msg.hp;
         const p = armies.positionOf(msg.id, clock());
-        if (!document.hidden) effects.volley(armies.gunnerShot(msg.id, msg.tx, msg.tz) ?? [[p?.x ?? msg.x, 1.5, p?.z ?? msg.z]], msg.tx, msg.tz);
+        if (!document.hidden) { // (étape 687 : la salve de la Guerre, à peine visible de si haut — un éclair à chaque fusil et une petite explosion sur la cible)
+          const muzzles = armies.gunnerShot(msg.id, msg.tx, msg.tz) ?? [[p?.x ?? msg.x, 1.5, p?.z ?? msg.z]];
+          for (const [x, y, z] of muzzles) effects.muzzleFlash(x, y, z, msg.tx - x, msg.tz - z, 0.35);
+          effects.volley(muzzles, msg.tx, msg.tz);
+          effects.fireball(msg.tx, msg.tz, 1.8, 0.3);
+        }
       }
       if (msg?.type === 'warrior_hit') { // (étape 663 : des guerriers frappent une tourelle)
         const t = armyList.find((a) => a.id === msg.target);

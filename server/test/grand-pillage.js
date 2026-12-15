@@ -107,7 +107,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(msg.warriors.length === 5 && msg.warriors.every((q) => q.spawnAt > go.startAt && q.at === msg.levelAt), 'les ennemis aussi');
     start = { ...start, mines: msg.mines, warriors: msg.warriors, armies: msg.armies, levelFrom: msg.levelFrom, levelAt: msg.levelAt, serverTime: msg.serverTime };
     // (étape 683 : l'île grandit — étape 684 : 30 m de rayon au niveau 1, 10 m de plus à chaque niveau ; toujours un cercle parfait)
-    assert.deepEqual([1, 2, 3, 4].map(pill.levelRadius), [30, 40, 50, 60]);
+    assert.deepEqual([1, 2, 3, 4].map(pill.levelRadius), [30, 35, 40, 45]);
     for (const [radius, m] of [[30, pill.pillageMap(start.seed, 30)], [40, pill.pillageMap(start.seed, 40)], [50, pill.pillageMap(start.seed, 50)]]) {
       assert.ok(Math.abs(m.MAP_WIDTH - radius * 2) < 1 && Math.abs(m.MAP_DEPTH - radius * 2) < 1, `${radius * 2} m de diamètre`);
       assert.ok(m.LAND[0].outer.every(([x, z]) => Math.abs(Math.hypot(x, z) - radius) < 0.05), 'un cercle parfait');
@@ -186,6 +186,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(moved.length >= 4, 'elles bougent');
     // (une tourelle sur le chemin d'une mine : boum, −25 PV ; deux fois : détruite)
     const now = g.levelAt + 40000, tur = g.armies[0];
+    for (const q of g.mines) delete q.drop; // (pas de croix de santé sous la tourelle)
     for (const hp of [25, 0]) {
       const p = pill.minePos(g.mines[0], now);
       Object.assign(tur, { x: p.x, z: p.z });
@@ -315,10 +316,10 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
       assert.deepEqual([t.x, t.z, t.maxHp], [z.x, z.z, 50], 'à sa zone de départ');
     }
     assert.equal(ta.hp, 23, 'étape 673 : elle garde ses PV');
-    // (étape 683 : l'île a grandi — 55 m ; les zones de départ ont suivi son bord)
-    const zs = pill.startZones(pill.pillageMap(g.seed, 40));
+    // (étape 683 : l'île a grandi — 35 m au niveau 2 (étape 687) ; les zones de départ ont suivi son bord)
+    const zs = pill.startZones(pill.pillageMap(g.seed, 35));
     for (const z of g.starts) assert.deepEqual([z.x, z.z], zs[z.k]);
-    assert.ok(g.starts.every((z) => Math.hypot(z.x, z.z) > 25), 'au bord de la grande île (40 m)');
+    assert.ok(g.starts.every((z) => Math.hypot(z.x, z.z) > 20), 'au bord de la grande île (35 m)');
     assert.equal(tb.hp, pill.RESPAWN_HP, 'étape 673 : la détruite revient avec 10 PV');
     assert.equal(pill.RESPAWN_HP, 10);
   });
@@ -386,8 +387,8 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(Math.hypot(ex - t.x, ez - t.z) < Math.hypot(w.x - t.x, w.z - t.z), 'vers elle');
   });
 
-  await step('étape 685 : niveau 3 — 5 guerriers, 5 pilleurs, 5 canonniers ; un canonnier tire (25 toutes les 2 s) sur une tourelle dans sa zone de 5 m (étape 686), puis reprend sa route', async () => {
-    assert.deepEqual({ ...pill.GUNNER }, { range: 5, damage: 25, cadence: 2 });
+  await step('étape 685 : niveau 3 — 5 guerriers, 5 pilleurs, 5 canonniers ; un canonnier tire (25 toutes les 2 s) sur une tourelle dans sa zone de 10 m (étape 687), puis reprend sa route', async () => {
+    assert.deepEqual({ ...pill.GUNNER }, { range: 10, damage: 25, cadence: 2 });
     const g = pill.newGame([{ id: 'a', color: 0 }], 0, 64);
     pill.gotoLevel(g, 3, 0);
     assert.equal(g.mines.length, 0);
@@ -407,14 +408,14 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     // (une tourelle à 14 m : il s'arrête, lui fait face, tire)
     now += 100;
     const q = zsPos(w, now);
-    Object.assign(t, { x: Math.round((q.x + 4.8) * 100) / 100, z: q.z });
+    Object.assign(t, { x: Math.round((q.x + 9.5) * 100) / 100, z: q.z });
     let ev = pill.step(g, now).filter((e) => e.type === 'gunner_shot');
     assert.deepEqual([ev.length, ev[0]?.dmg, ev[0]?.target, t.hp, w.engaged, w.target, w.path.length], [1, 25, t.id, 975, true, t.id, 0]);
     assert.equal(pill.step(g, now + 1000).filter((e) => e.type === 'gunner_shot').length, 0, 'la cadence');
     assert.equal(pill.step(g, now + 2000).filter((e) => e.type === 'gunner_shot').length, 1, '2 s plus tard');
     assert.equal(pill.armiesMessage(g, now + 2000).warriors[0].engaged, true);
     // (elle sort de la zone : il reprend sa direction)
-    Object.assign(t, { x: Math.round((w.x + 6) * 100) / 100, z: w.z });
+    Object.assign(t, { x: Math.round((w.x + 11) * 100) / 100, z: w.z });
     assert.equal(pill.step(g, now + 2100).filter((e) => e.type === 'gunner_shot').length, 0);
     assert.ok(!w.engaged && w.path.length, 'il repart');
     assert.ok(Math.abs(w.dir - dir) < 1e-9, 'dans sa direction');
