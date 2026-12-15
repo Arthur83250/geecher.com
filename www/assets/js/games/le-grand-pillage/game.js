@@ -432,11 +432,15 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   // (étape 661 : une mine n'est montrée qu'à son heure — spawnAt — et surgit de rien)
   const visibleMines = () => { const now = clock(); return mineList.filter((m) => (m.spawnAt ?? 0) <= now); };
   let minesShown = 0;
+  // (étape 674 : la tourelle de chaque joueur a l'asset de la tourelle ancienne d'Atlasien — ses règles restent celles de la tourelle ;
+  // la tourelle mécanique, la boule, est celle des tourelles ennemies)
+  const ancientOf = new WeakMap();
+  const asAncient = (a) => { let o = ancientOf.get(a); if (!o) { o = { ...a, kind: 'ancient' }; ancientOf.set(a, o); } return o; };
   const pushArmies = (animate = false) => {
     for (const m of mineList) m.popFull = true;
     const vis = visibleMines();
     minesShown = vis.length;
-    armies.set(armyList.concat(vis), colorOf, animate);
+    armies.set(armyList.map(asAncient).concat(vis), colorOf, animate);
   };
   // id -> ce qui est affiché : { x, z, vx, vz, a, w } — la mienne : ma conduite ; les autres : en douceur vers le serveur
   const shown = new Map();
@@ -523,12 +527,12 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const onMove = (e) => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.in = true; };
   let lastShot = -Infinity; // (performance.now() de mon dernier tir)
   /** Un tir montré à l'écran : le feu aux deux canons et, aussitôt (étape 655 : sans boulet), l'explosion à l'impact. */
-  function showShot(id, tx, tz) {
+  function showShot(id, tx, tz, snap = false, volume = null) { // (étape 674 : snap — une tourelle ennemie se tourne d'un coup vers sa cible)
     const p = shown.get(id);
-    const muzzles = armies.turretShot(id, tx, tz, false) ?? (p ? [[p.x, 6, p.z]] : []);
+    const muzzles = armies.turretShot(id, tx, tz, snap) ?? (p ? [[p.x, 6, p.z]] : []);
     for (const m of muzzles) effects.muzzleFlash(m[0], m[1], m[2], tx - m[0], tz - m[2], 0.55);
     if (!document.hidden) effects.fireball(tx, tz, 2.4, 0.3);
-    playSfx(SFX_SHOT, { volume: id === myTurret()?.id ? 0.7 : 0.45 });
+    playSfx(SFX_SHOT, { volume: volume ?? (id === myTurret()?.id ? 0.7 : 0.45) });
   }
   const onDown = (e) => {
     canvas.focus({ preventScroll: true });
@@ -648,7 +652,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     }
     // Étape 661 : les ennemis surgissent un par un pendant le décompte
     if (mineList.some((m) => (m.spawnAt ?? 0) <= clock()) && visibleMines().length !== minesShown) pushArmies(true);
-    for (const w of mineList) { // (étape 672 : une armée qui frappe une tourelle lui fait face)
+    for (const w of mineList) { // (étape 672 : une armée qui frappe une tourelle lui fait face ; étape 674 : une tourelle ennemie la vise)
       if (!w.engaged || w.target == null) continue;
       const o = shown.get(w.target);
       if (o) armies.aimTurret(w.id, o.x, o.z);
@@ -690,7 +694,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       if (msg?.type === 'turret_shot' && msg.owner !== myId) showShot(msg.id, msg.tx, msg.tz);
       if (msg?.type === 'turret_shot' && msg.hits?.length) { // (étape 659 : des mines touchées — détruites à 0 PV)
         syncClock(msg.serverTime);
-        let gone = false, changed = false, mineDown = false, warriorDown = false;
+        let gone = false, changed = false, mineDown = false, warriorDown = false, foeDown = false;
         for (const h of msg.hits) {
           const m = mineList.find((q) => q.id === h.id);
           if (!m) continue;
@@ -701,11 +705,12 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
           armies.die(m.kind ?? 'mine', h.x, h.z, { id: h.id });
           mineList = mineList.filter((q) => q !== m);
           gone = true;
-          if (m.kind === 'mine') mineDown = true; else warriorDown = true;
+          if (m.kind === 'mine') mineDown = true; else if (m.kind === 'turret') foeDown = true; else warriorDown = true;
         }
         if (gone || changed) pushArmies();
         if (mineDown) playSfx(SFX_MINE_DOWN, { volume: 0.7 });
         if (warriorDown) playSfx(SFX_WARRIOR_DOWN, { volume: 0.7 });
+        if (foeDown) playSfx(SFX_TURRET_DOWN, { volume: 0.7 }); // (étape 674 : une tourelle ennemie détruite)
       }
       if (msg?.type === 'turret_shot') for (const d of msg.drops ?? []) pickups.add(d);
       if (msg?.type === 'turret_shot' && msg.gain && msg.owner === myId) { showGears(msg.gears ?? gears + msg.gain); gearIcon.pulse(); playSfx(SFX_GEARS, { volume: 0.6 }); } // (étape 669 : des roues crantées gagnées)
@@ -731,12 +736,17 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         playSfx(SFX_MINE_BOOM, { volume: t?.owner === myId ? 0.85 : 0.5 });
       }
       if (msg?.type === 'turret_down') { // une tourelle détruite
-        armies.die('turret', msg.x, msg.z, { id: msg.id }); // (étape 670 : celle-là — pas une alliée tout près)
+        armies.die('ancient', msg.x, msg.z, { id: msg.id }); // (étape 670 : celle-là — pas une alliée tout près ; étape 674 : la tourelle ancienne)
         armyList = armyList.filter((a) => a.id !== msg.id);
         shown.delete(msg.id);
         pushArmies();
         playSfx(SFX_TURRET_DOWN, { volume: 0.8 });
         if (msg.owner === myId) { announce('Tourelle détruite', false); if (!ended) spectator.hidden = false; }
+      }
+      if (msg?.type === 'foe_shot') { // (étape 674 : une tourelle ennemie tire sur une tourelle — toujours touchée)
+        const t = armyList.find((a) => a.id === msg.target);
+        if (t) t.hp = msg.hp;
+        showShot(msg.id, msg.tx, msg.tz, true, t?.owner === myId ? 0.7 : 0.45);
       }
       if (msg?.type === 'warrior_hit') { // (étape 663 : des guerriers frappent une tourelle)
         const t = armyList.find((a) => a.id === msg.target);
@@ -780,6 +790,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         const warm = createArmies({ scene: root, groundY, container: null, camera: cam, clock: () => 0, badges: false, banners: false, square: true });
         const list = [
           { id: 1, owner: 'w', kind: 'turret', level: 1, hp: 50, maxHp: 50, x: X, z: Z, aim: 0, path: [], at: 0 },
+          { id: 3, owner: 'w', kind: 'ancient', level: 1, hp: 50, maxHp: 50, x: X - 12, z: Z, aim: 0, path: [], at: 0 }, // (étape 674 : les tourelles des joueurs)
           { id: 2, owner: 'w', kind: 'mine', hp: 10, maxHp: 10, x: X + 12, z: Z, path: [[X + 40, Z]], at: 0, speed: 9 },
         ];
         [10, 9, 5, 1].forEach((men, i) => {
@@ -790,7 +801,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         warm.set(list, () => ENEMY_COLOR, true);
         warm.update(0.016, 100, 800, 600);
         warm.warmDeaths?.();
-        warm.die('turret', X, Z); warm.die('mine', X + 12, Z); warm.die('infantry', X + 20, Z + 30); // (leurs morts : éclats, corps)
+        warm.die('turret', X, Z); warm.die('ancient', X - 12, Z); warm.die('mine', X + 12, Z); warm.die('infantry', X + 20, Z + 30); // (leurs morts : éclats, corps)
         warm.update(0.016, 200, 800, 600);
         const pk = createPickups({ scene: root, groundY });
         pk.add({ id: 1, kind: 'boost', x: X, z: Z + 50 }); pk.add({ id: 2, kind: 'heal', x: X + 10, z: Z + 50 });

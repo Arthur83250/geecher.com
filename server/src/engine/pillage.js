@@ -119,7 +119,16 @@ export const MINE_HIT = MINE.radius + SHOT_BLAST;
 export const LEVELS = Object.freeze([
   Object.freeze({ n: 1, mines: 10 }),
   Object.freeze({ n: 2, mines: 5, warriors: 5, men: 10 }), // (étape 672 : 5 armées de 10 guerriers, 5 mines)
+  Object.freeze({ n: 3, mines: 5, warriors: 5, men: 10, turrets: 5 }), // (étape 674 : et 5 tourelles mobiles ennemies)
 ]);
+/**
+ * Étape 674 : les TOURELLES MOBILES ENNEMIES (dans game.warriors, kind 'turret') — les caractéristiques d'une tourelle au niveau 1
+ * (50 PV, 10 dégâts, recharge 3 s, portée 12 m, 4,5 m/s). Elles roulent vers la tourelle la plus proche, s'arrêtent à `stand` ×
+ * leur portée et lui tirent dessus (toujours touchée) dès qu'elle est à portée.
+ */
+export const FOE_TURRET = Object.freeze({ stand: 0.75 });
+/** Étape 673 : les PV d'une tourelle détruite qui revient au début du niveau suivant (les autres gardent les leurs). */
+export const RESPAWN_HP = 10;
 /**
  * Étape 672 : ce que lâche un ennemi détruit — un seul tirage par ennemi (au début du niveau) : une croix de santé (`heal`, la
  * tourelle qui la ramasse retrouve tous ses PV) à 10 %, sinon un bonus de boost à 50 %, sinon rien.
@@ -273,19 +282,21 @@ export function newGame(players, now, seed = randomInt(2 ** 31)) {
 }
 
 /**
- * Étape 659 : un niveau commence — le décompte, les tourelles remises à neuf, et ses ennemis placés au hasard (sur la terre
+ * Étape 659 : un niveau commence — le décompte, les tourelles replacées (étape 673 : avec les PV qu'elles avaient), et ses ennemis placés au hasard (sur la terre
  * ferme, hors des zones de départ, écartés les uns des autres) ; ils partent à la fin du décompte.
  */
 export function startLevel(game, n, now) {
   const def = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, n - 1))], map = mapOf(game);
   Object.assign(game, { level: n, levelFrom: now, levelAt: now + LEVEL_COUNTDOWN_MS, mines: [], warriors: [], pickups: [] });
   delete game.cleared; // (étape 671 : le niveau d'avant, gagné)
-  // (étape 663 : les tourelles détruites reviennent ; toutes repartent de leur zone de départ, remises à neuf)
-  for (const t of Object.values(game.fallen ?? {})) if (game.starts.some((z) => z.owner === t.owner)) game.armies.push(t);
+  // (étape 663 : les tourelles détruites reviennent ; toutes repartent de leur zone de départ)
+  // (étape 673 : les PV ne sont plus remis au maximum — chacune garde les siens ; une détruite revient avec RESPAWN_HP)
+  for (const t of Object.values(game.fallen ?? {})) if (game.starts.some((z) => z.owner === t.owner)) { t.hp = RESPAWN_HP; game.armies.push(t); }
   game.fallen = {};
   for (const t of game.armies) {
     const st = turretStats(t.stats), z = game.starts.find((q) => q.owner === t.owner);
-    t.hp = t.maxHp = st.hp; t.boost = t.boostMax = st.boost; // (étape 662 : la réserve de boost pleine)
+    t.maxHp = st.hp; t.hp = Math.max(0, Math.min(t.maxHp, t.hp ?? t.maxHp));
+    t.boost = t.boostMax = st.boost; // (étape 662 : la réserve de boost pleine)
     if (z) Object.assign(t, { x: z.x, z: z.z, aim: round2(Math.atan2(-z.x, -z.z)), movedAt: now, drivenAt: now, shotAt: undefined });
   }
   const R = MAP_OPTIONS.radius * 1.4, all = [];
@@ -312,6 +323,12 @@ export function startLevel(game, n, now) {
     const men = def.men ?? 10, hp = men * WARRIOR.hp;
     const w = { id: game.nextMineId++, kind: 'infantry', owner: 'enemy', men, hp, maxHp: hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: WARRIOR.speed };
     game.warriors.push(w); all.push(w);
+  }
+  for (let k = 0; k < (def.turrets ?? 0); k++) { // (étape 674 : les tourelles mobiles ennemies)
+    const p = spot(10);
+    if (!p) break;
+    const f = { id: game.nextMineId++, kind: 'turret', owner: 'enemy', hp: BASE.hp, maxHp: BASE.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: BASE.speed };
+    game.warriors.push(f); all.push(f);
   }
   for (const e of all) { // (étape 672 : chaque ennemi, sa chance de lâcher un bonus — DROP_CHANCE)
     const r = rand(game);
@@ -422,6 +439,7 @@ export function step(game, now) {
     let t = null, best = Infinity;
     for (const a of game.armies) { const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < best) { best = d; t = a; } }
     if (!t) { if (w.path?.length) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: false }); game.dirty = true; } continue; }
+    if (w.kind === 'turret') { foeStep(game, map, w, p, t, best, events, now); continue; } // (étape 674 : une tourelle ennemie)
     const contact = armyRadius(w.men) + TURRET_R;
     if (best <= contact + 0.3) {
       if (w.path?.length || !w.engaged || w.target !== t.id) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: true, target: t.id }); game.dirty = true; } // (étape 672 : la tourelle frappée — l'armée lui fait face)
@@ -433,16 +451,7 @@ export function step(game, now) {
       }
       continue;
     }
-    if (w.engaged || now - (w.followAt ?? -Infinity) >= WARRIOR.followMs || !w.path?.length) {
-      w.followAt = now;
-      const k = (best - contact + 0.2) / best; // (jusqu'au contact)
-      const gx = p.x + (t.x - p.x) * k, gz = p.z + (t.z - p.z) * k;
-      let path = [[round2(gx), round2(gz)]];
-      const n = Math.ceil(Math.hypot(gx - p.x, gz - p.z));
-      for (let s2 = 1; s2 <= n; s2++) if (!walkableAt(map, p.x + ((gx - p.x) * s2) / n, p.z + ((gz - p.z) * s2) / n)) { path = findPath(map, p.x, p.z, gx, gz) ?? []; break; }
-      Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: path.map(([a, b]) => [round2(a), round2(b)]), engaged: false });
-      game.dirty = true;
-    }
+    if (w.engaged || now - (w.followAt ?? -Infinity) >= WARRIOR.followMs || !w.path?.length) chase(game, map, w, p, t, best, contact - 0.2, now, false);
   }
   if (!game.over) for (const t of game.armies) events.push(...collect(game, t, now)); // (étape 662 : un bonus tombé sous une tourelle)
   // (étape 663 : plus aucun ennemi : le niveau est gagné)
@@ -457,6 +466,34 @@ export function step(game, now) {
     game.dirty = true;
   }
   return events;
+}
+
+/** Étape 663 : `w` (en p) part vers la tourelle `t` (à `best` m), jusqu'à `stop` m d'elle (en ligne droite, sinon par un chemin). */
+function chase(game, map, w, p, t, best, stop, now, engaged) {
+  w.followAt = now;
+  const k = Math.max(0, best - stop) / best;
+  const gx = p.x + (t.x - p.x) * k, gz = p.z + (t.z - p.z) * k;
+  let path = [[round2(gx), round2(gz)]];
+  const n = Math.ceil(Math.hypot(gx - p.x, gz - p.z));
+  for (let s2 = 1; s2 <= n; s2++) if (!walkableAt(map, p.x + ((gx - p.x) * s2) / n, p.z + ((gz - p.z) * s2) / n)) { path = findPath(map, p.x, p.z, gx, gz) ?? []; break; }
+  Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: path.map(([a, b]) => [round2(a), round2(b)]), engaged, target: t.id });
+  game.dirty = true;
+}
+
+/**
+ * Étape 674 : le pas d'une tourelle ennemie `f` (en p) — la tourelle la plus proche `t` (à `best` m) : à portée, elle lui tire
+ * dessus (toujours touchée : 'foe_shot') ; elle roule vers elle jusqu'à FOE_TURRET.stand × sa portée, puis s'arrête.
+ */
+function foeStep(game, map, f, p, t, best, events, now) {
+  const inRange = best <= BASE.range, stand = BASE.range * FOE_TURRET.stand;
+  if (best <= stand) {
+    if (f.path?.length || !f.engaged || f.target !== t.id) { Object.assign(f, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: true, target: t.id }); game.dirty = true; }
+  } else if (f.engaged !== inRange || f.target !== t.id || now - (f.followAt ?? -Infinity) >= WARRIOR.followMs || !f.path?.length) chase(game, map, f, p, t, best, stand - 0.5, now, inRange);
+  if (!inRange || now - (f.shotAt ?? -Infinity) < BASE.reloadMs) return;
+  f.shotAt = now;
+  const dmg = BASE.damage;
+  events.push({ type: 'foe_shot', id: f.id, target: t.id, x: round2(p.x), z: round2(p.z), tx: t.x, tz: t.z, aim: round2(Math.atan2(t.x - p.x, t.z - p.z)), dmg, hp: Math.max(0, t.hp - dmg), serverTime: now });
+  hurt(game, t, dmg, events, now);
 }
 
 /** Ma tourelle a bougé (ou tourné la tête) : msg = { x, z, aim }. Refusé (avec la bonne position) si c'est impossible. */
@@ -508,7 +545,7 @@ export function fire(game, playerId, msg, now) {
   for (const w of game.warriors ?? []) {
     if ((w.spawnAt ?? 0) > now) continue;
     const p = armyPosAt(w, now), d = Math.hypot(p.x - tx, p.z - tz);
-    if (d <= armyRadius(w.men) + SHOT_BLAST && d < bestD) { best = { e: w, p, mine: false }; bestD = d; }
+    if (d <= (w.kind === 'turret' ? TURRET_R : armyRadius(w.men)) + SHOT_BLAST && d < bestD) { best = { e: w, p, mine: false }; bestD = d; } // (étape 674 : une tourelle ennemie, sa boule)
   }
   if (best?.mine) {
     const { e: m, p } = best;
@@ -518,8 +555,11 @@ export function fire(game, playerId, msg, now) {
   } else if (best) { // (étape 663 : une armée de guerriers perd des PV, donc des soldats)
     const { e: w, p } = best;
     w.hp = Math.max(0, w.hp - st.damage);
-    w.men = Math.ceil(w.hp / WARRIOR.hp);
-    hits.push({ id: w.id, x: round2(p.x), z: round2(p.z), hp: w.hp, men: w.men });
+    if (w.kind === 'turret') hits.push({ id: w.id, x: round2(p.x), z: round2(p.z), hp: w.hp }); // (étape 674 : une tourelle ennemie)
+    else {
+      w.men = Math.ceil(w.hp / WARRIOR.hp);
+      hits.push({ id: w.id, x: round2(p.x), z: round2(p.z), hp: w.hp, men: w.men });
+    }
     if (w.hp <= 0) { game.warriors = game.warriors.filter((o) => o !== w); const d = dropOf(game, w, p.x, p.z); if (d) drops.push(d); }
   }
   const kills = hits.filter((h) => h.hp <= 0).length, gain = kills * GEARS_PER_KILL; // (étape 669 : les roues crantées gagnées)
@@ -602,7 +642,7 @@ export function gotoLevel(game, n, now) {
 export function retry(game, now) {
   for (const t of Object.values(game.fallen ?? {})) if (game.starts.some((z) => z.owner === t.owner)) game.armies.push(t);
   game.fallen = {};
-  for (const t of game.armies) { t.stats = baseLevels(); t.level = 1; }
+  for (const t of game.armies) { t.stats = baseLevels(); t.level = 1; t.hp = t.maxHp = turretStats(t.stats).hp; } // (étape 673 : tous les PV — une nouvelle partie)
   game.gears = {}; // (étape 669 : plus de roues crantées)
   delete game.over;
   game.startAt = now;

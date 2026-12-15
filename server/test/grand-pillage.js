@@ -261,11 +261,11 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(g.pickups.length, 0);
   });
 
-  await step('niveau gagné (plus d\'ennemis) → on attend l\'hôte (étape 671), puis le niveau 2 : 5 armées de 10 guerriers et 5 mines (étape 672) ; les tourelles reviennent à leur zone', async () => {
+  await step('niveau gagné (plus d\'ennemis) → on attend l\'hôte (étape 671), puis le niveau 2 (PV gardés ; une détruite revient avec 10 PV) : 5 armées de 10 guerriers et 5 mines (étape 672) ; les tourelles reviennent à leur zone', async () => {
     const g = pill.newGame([{ id: 'a', color: 0 }, { id: 'b', color: 1 }], 0, 55);
     let now = g.levelAt + 1000;
     const [ta, tb] = g.armies;
-    ta.x += 3; // (elle a roulé)
+    ta.x += 3; ta.hp = 23; // (elle a roulé ; elle a perdu des PV)
     g.armies = g.armies.filter((t) => t !== tb); g.fallen.b = tb; // (celle de b a été détruite)
     g.mines = [];
     let ev = pill.step(g, now);
@@ -290,8 +290,11 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(g.armies.length, 2, 'la tourelle détruite revient');
     for (const t of g.armies) {
       const z = g.starts.find((q) => q.owner === t.owner);
-      assert.deepEqual([t.x, t.z, t.hp], [z.x, z.z, t.maxHp], 'à sa zone de départ, remise à neuf');
+      assert.deepEqual([t.x, t.z, t.maxHp], [z.x, z.z, 50], 'à sa zone de départ');
     }
+    assert.equal(ta.hp, 23, 'étape 673 : elle garde ses PV');
+    assert.equal(tb.hp, pill.RESPAWN_HP, 'étape 673 : la détruite revient avec 10 PV');
+    assert.equal(pill.RESPAWN_HP, 10);
   });
 
   await step('les guerriers suivent la tourelle la plus proche et la frappent au contact ; un tir leur fait perdre des soldats', async () => {
@@ -362,6 +365,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     pill.retry(g, now + 10);
     assert.deepEqual(g.gears, {});
     assert.equal(ta.stats.damage, 1);
+    assert.deepEqual([ta.hp, ta.maxHp], [50, 50], 'étape 673 : « Réessayer » rend tous les PV');
   });
 
   await step('étape 670 : les armées en carré (10 soldats : 2 × 2 ; 20 : 3 × 3…) ; une armée et une mine superposées : le tir n\'en touche qu\'une', async () => {
@@ -408,19 +412,58 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(manager.pillageNext(room, ps[0], t + 60000).ok);
     assert.equal(g.level, 2);
     assert.deepEqual(g.armies.map((q) => q.owner).sort(), ps.map((p) => p.id).sort(), 'les trois tourelles');
-    for (const q of g.armies) assert.equal(q.hp, q.maxHp);
+    for (const q of g.armies) assert.equal(q.hp, q.owner === ps[2].id ? q.maxHp : pill.RESPAWN_HP, 'étape 673 : les détruites reviennent avec 10 PV');
     for (const w of ws) assert.ok(w.sent.some((msg) => msg.type === 'turrets' && msg.armies.length === 3), 'annoncé à tous');
     manager.shutdown?.();
   });
 
   await step('le dernier niveau gagné : victoire, fin de partie', async () => {
     const g = pill.newGame([{ id: 'a', color: 0 }], 0, 58);
-    g.mines = []; pill.step(g, g.levelAt + 1); pill.nextLevel(g, g.levelAt + 2);
+    for (let n = 1; n < pill.LEVELS.length; n++) { g.mines = []; g.warriors = []; pill.step(g, g.levelAt + 1); pill.nextLevel(g, g.levelAt + 2); }
     assert.equal(g.level, pill.LEVELS.length);
     g.mines = []; g.warriors = [];
     const ev = pill.step(g, g.levelAt + 1);
     const over = ev.find((e) => e.type === 'game_over');
     assert.ok(over && over.reason === 'victory' && g.over);
+  });
+
+  await step('étape 674 : niveau 3 — 5 mines, 5 armées de 10, 5 tourelles mobiles ennemies qui roulent vers la tourelle la plus proche et lui tirent dessus', async () => {
+    const g = pill.newGame([{ id: 'a', color: 0 }], 0, 59);
+    assert.equal(pill.gotoLevel(g, 3, g.levelAt).level, 3);
+    assert.equal(g.mines.length, 5);
+    const foes = g.warriors.filter((w) => w.kind === 'turret'), armies = g.warriors.filter((w) => w.kind === 'infantry');
+    assert.equal(armies.length, 5);
+    assert.ok(armies.every((w) => w.men === 10));
+    assert.equal(foes.length, 5);
+    for (const f of foes) assert.deepEqual([f.owner, f.hp, f.maxHp, f.speed], ['enemy', 50, 50, 4.5], 'les caractéristiques d\'une tourelle au niveau 1');
+    // (seules les tourelles ennemies : elles approchent, puis tirent — 10 dégâts toutes les 3 s)
+    g.mines = []; g.warriors = foes;
+    const t = g.armies[0];
+    t.hp = t.maxHp = 1000;
+    let now = g.levelAt;
+    const shots = [];
+    for (let k = 0; k < 1200 && !shots.length; k++) { now += 50; shots.push(...pill.step(g, now).filter((e) => e.type === 'foe_shot')); }
+    assert.ok(shots.length, 'elles l\'ont rattrapée et tirent');
+    const s0 = shots[0], f = foes.find((q) => q.id === s0.id);
+    assert.deepEqual([s0.target, s0.dmg, s0.hp, t.hp], [t.id, 10, 990, 990]);
+    const p = pill.armiesMessage(g, now).warriors.find((q) => q.id === f.id);
+    assert.ok(Math.hypot(p.x - t.x, p.z - t.z) <= 12.5, 'à portée');
+    assert.deepEqual([p.kind, p.engaged, p.target], ['turret', true, t.id], 'elle vise la tourelle');
+    const again = pill.step(g, now + 50).filter((e) => e.type === 'foe_shot' && e.id === f.id);
+    assert.equal(again.length, 0, 'la recharge');
+    // (un tir du joueur sur une tourelle ennemie : −10 PV, détruite en 5 tirs, 10 roues crantées)
+    const g2 = pill.newGame([{ id: 'a', color: 0 }], 0, 60);
+    pill.gotoLevel(g2, 3, g2.levelAt);
+    const t2 = g2.armies[0], foe = g2.warriors.find((w) => w.kind === 'turret'), aim = 0.4;
+    g2.mines = []; g2.warriors = [foe];
+    let at = g2.levelAt + 1;
+    for (let k = 0; k < 5; k++, at += 4000) {
+      Object.assign(foe, { x: Math.round((t2.x + Math.sin(aim) * 8) * 100) / 100, z: Math.round((t2.z + Math.cos(aim) * 8) * 100) / 100, path: [], at });
+      const res = pill.fire(g2, 'a', { aim, dist: 8 }, at);
+      assert.equal(res.shot.hits[0]?.hp, 40 - k * 10);
+    }
+    assert.ok(!g2.warriors.includes(foe));
+    assert.equal(g2.gears.a, 10);
   });
 
   await step('le collider des mines épouse leur contour : un tir les touche si son souffle atteint l\'araignée', async () => {
@@ -551,7 +594,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     const g = room.game;
     assert.ok(g?.pillage, 'lancée');
     let t = g.levelAt + 1000;
-    const kill = (owner) => { for (let k = 0; k < 2; k++) { const turret = g.armies.find((q) => q.owner === owner); if (!turret) return; const p = pill.minePos(g.mines[0], t); Object.assign(turret, { x: p.x, z: p.z }); manager.tick(t); t += 60; } };
+    const kill = (owner) => { for (let k = 0; k < 8; k++) { g.pickups = []; const turret = g.armies.find((q) => q.owner === owner); if (!turret) return; const p = pill.minePos(g.mines[0], t); Object.assign(turret, { x: p.x, z: p.z }); manager.tick(t); t += 60; } };
     kill(pa.id);
     assert.ok(wb.sent.some((m) => m.type === 'turret_down' && m.owner === pa.id), 'annoncé à Bob');
     assert.ok(!wa.sent.some((m) => m.type === 'game_over'), 'Bob joue encore');
