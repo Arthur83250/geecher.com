@@ -1,7 +1,8 @@
 // Le Grand Pillage (étape 652) : les règles de la partie. Une carte générée (map-gen.js, à partir d'une graine tirée au
 // lancement) et, pour chaque joueur, une TOURELLE MOBILE (étape 653) qu'il pilote au clavier (Z Q S D), dont il oriente la tête à
-// la souris, et qui tire au clic gauche, là où est le curseur (étape 654 : dans sa portée). Pas de phases (toujours le jour), pas
-// d'économie. Les IA ont leur tourelle, immobile (leur cerveau viendra plus tard).
+// la souris, et qui tire au clic gauche. Étape 655 : le tir part droit devant les canons (l'orientation de la tête), à portée, et
+// la tourelle doit ensuite recharger (RELOAD_MS). Pas de phases (toujours le jour), pas d'économie, pas d'IA dans le salon (le jeu
+// aura ses propres niveaux, avec leurs adversaires).
 //
 // Étape 654 : l'île est deux fois plus petite (rayon ~71 m), toute en herbe : ni lacs, ni rivières, ni plateaux. La tourelle a de
 // l'INERTIE : elle accélère, et glisse encore un peu quand on lâche les touches ; sa tête tourne en douceur (un ressort amorti).
@@ -22,9 +23,8 @@ export const TURRET_ACCEL = 20;        // m/s² : la mise en route (pleine vites
 export const TURRET_GLIDE = 13;        // m/s² : le freinage quand on lâche les touches (de pleine vitesse : ~0,7 s, ~3 m de glisse)
 export const HEAD_STIFFNESS = 7;       // la tête : un ressort amorti (pulsation, rad/s) — elle rejoint la visée en ~0,6 s
 export const HEAD_MAX_SPEED = Math.PI; // rad/s : la tête tourne d'un demi-tour par seconde au plus
-export const SHOT_RANGE = 22.5;        // m : la portée d'un tir (étape 654 : divisée par 2)
-export const SHOT_COOLDOWN_MS = 650;   // entre deux tirs
-export const SHOT_SPEED = 55;          // m/s : le vol de l'obus (l'affichage)
+export const SHOT_RANGE = 11.25;       // m : la portée d'un tir (étape 654 : 22,5 ; étape 655 : 11,25)
+export const RELOAD_MS = 3000;         // ms : le temps de recharge entre deux tirs (étape 655)
 export const SEND_MS = 100;            // les positions sont transmises au plus 10 fois par seconde
 const MAPS = new WeakMap(); // partie -> sa carte (gardée hors de l'état envoyé aux joueurs)
 
@@ -79,8 +79,8 @@ export function turnHead(h, target, dt) {
 }
 
 /**
- * Le point d'impact d'un tir depuis (x, z) dans la direction `aim` (rad, 0 = vers +z), à `dist` m (étape 654 : le curseur ; au
- * plus SHOT_RANGE), ou au bord du vide s'il est plus près.
+ * Le point d'impact d'un tir depuis (x, z) dans la direction `aim` (rad, 0 = vers +z : l'orientation de la tête), à `dist` m
+ * (au plus SHOT_RANGE), ou au bord du vide s'il est plus près.
  */
 export function shotImpact(map, x, z, aim, dist = SHOT_RANGE) {
   const ux = Math.sin(aim), uz = Math.cos(aim), max = Math.max(0, Math.min(SHOT_RANGE, Number.isFinite(dist) ? dist : SHOT_RANGE));
@@ -128,15 +128,19 @@ export function drive(game, playerId, msg, now) {
   return { ok: true };
 }
 
-/** Ma tourelle tire vers `aim`, à `dist` m (le curseur, dans la portée) : le tir (pour tous), ou un refus (trop tôt). */
+/**
+ * Ma tourelle tire droit devant ses canons (msg.aim : l'orientation de sa tête), à portée : le tir (pour tous), ou un refus
+ * (encore en recharge).
+ */
 export function fire(game, playerId, msg, now) {
-  const aim = msg?.aim, dist = msg?.dist ?? SHOT_RANGE;
-  if (typeof aim !== 'number' || !Number.isFinite(aim) || typeof dist !== 'number' || !Number.isFinite(dist)) return fail('bad_message');
+  const aim = msg?.aim;
+  if (typeof aim !== 'number' || !Number.isFinite(aim)) return fail('bad_message');
   const t = game.armies.find((a) => a.owner === playerId);
   if (!t) return fail('bad_phase', { silent: true });
-  if (now - (t.shotAt ?? 0) < SHOT_COOLDOWN_MS * 0.85) return fail('too_soon', { silent: true }); // (un peu de marge pour le réseau)
+  if (now - (t.shotAt ?? -Infinity) < RELOAD_MS * 0.9) return fail('reloading', { silent: true }); // (un peu de marge pour le réseau)
   t.shotAt = now;
-  const [tx, tz] = shotImpact(mapOf(game), t.x, t.z, aim, dist);
+  t.aim = round2(aim);
+  const [tx, tz] = shotImpact(mapOf(game), t.x, t.z, aim);
   game.dirty = true;
   return { ok: true, shot: { type: 'turret_shot', id: t.id, owner: playerId, x: t.x, z: t.z, aim: round2(aim), tx, tz, serverTime: now } };
 }

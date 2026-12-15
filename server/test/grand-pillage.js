@@ -73,14 +73,15 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   net.connect();
   await opened;
   let me;
-  await step('un salon du Grand Pillage : 6 places, une IA peut en prendre une', async () => {
+  await step('un salon du Grand Pillage : 6 places, sans IA (étape 655 : le jeu aura ses niveaux)', async () => {
     net.send('create_room', { game: 'le-grand-pillage', name: 'Solo' });
     const w = await expect('welcome');
     me = w.playerId;
     assert.equal(w.gameId, 'le-grand-pillage');
     assert.equal(w.maxPlayers, 6);
     net.send('set_slot', { slot: 1, value: 'normal' });
-    await expect('player_joined');
+    const err = await expect('error');
+    assert.equal(err.code, 'bad_message', 'pas d\'IA');
   });
 
   let start;
@@ -89,7 +90,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     net.send('start_game');
     start = await expect('game_start');
     assert.ok(Number.isInteger(start.seed));
-    assert.equal(start.armies.length, 2);
+    assert.equal(start.armies.length, 1, 'seul : une tourelle');
     assert.ok(!start.loading, 'pas d\'écran de chargement');
     const m = pill.pillageMap(start.seed);
     assert.ok(m.MAP_WIDTH > 110 && m.MAP_WIDTH < 180 && m.MAP_DEPTH > 110 && m.MAP_DEPTH < 180, 'étape 654 : une île deux fois plus petite');
@@ -154,12 +155,15 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(Math.abs(fix.x - x) < 0.02, 'la dernière position valable');
   });
 
-  await step('elle tire : le tir est montré à tous ; deux tirs trop rapprochés : le second est ignoré', async () => {
-    net.send('fire', { aim: 0.5, dist: 8 });
+  await step('elle tire droit devant ses canons, à portée ; pendant la recharge (3 s), un autre tir est ignoré', async () => {
+    net.send('fire', { aim: 0.5 });
     const shot = await expect('turret_shot');
     assert.equal(shot.owner, me);
-    assert.ok(Math.hypot(shot.tx - shot.x, shot.tz - shot.z) <= 8.01, 'au curseur');
-    net.send('fire', { aim: 0.5, dist: 8 });
+    const d = Math.hypot(shot.tx - shot.x, shot.tz - shot.z);
+    assert.ok(d <= pill.SHOT_RANGE + 0.01, 'à portée');
+    if (d > 0.5) assert.ok(Math.abs(Math.atan2(shot.tx - shot.x, shot.tz - shot.z) - 0.5) < 0.02, 'dans l\'orientation de la tête');
+    assert.equal(pill.RELOAD_MS, 3000);
+    net.send('fire', { aim: 0.5 });
     await sleep(150);
     assert.ok(!got.some((q) => q.type === 'turret_shot' || q.type === 'error'), 'ignoré, sans message d\'erreur');
   });

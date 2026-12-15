@@ -25,6 +25,7 @@ const SOLO = salon.dataset.solo === '1';
 // Étape 115 : la Guerre des Dieux-Rois se joue sur 6 places ; l'hôte peut mettre une IA dans une place libre
 const SLOTTED = gameId === 'guerre-des-dieux-rois' || gameId === 'le-grand-pillage'; // salon à 6 places : couleurs, IA (étape 652 : aussi Le Grand Pillage)
 const HEROES = gameId === 'guerre-des-dieux-rois'; // les Dieux-rois (équipes, portrait) : seulement la Guerre
+const BOTS = gameId !== 'le-grand-pillage'; // (étape 655 : Le Grand Pillage — pas d'IA dans le salon : le jeu a ses niveaux)
 const BOT_LABELS = { easy: 'IA facile', normal: 'IA normale', hard: 'IA difficile' };
 
 const els = {
@@ -390,7 +391,7 @@ async function enterGame(game) {
       onBuyWorker: (qty = 1) => net.send('buy_worker', { qty }),
       onBuildArmy: (kind = 'infantry', barracks = undefined) => net.send('build_army', { kind, ...(barracks !== undefined && { barracks }) }), // type d'armée, dans une caserne (étape 133)
       onDrive: (x, z, aim) => net.send('drive', { x, z, aim }), // (étape 653 : Le Grand Pillage — ma tourelle)
-      onFire: (aim, dist) => net.send('fire', { aim, dist }), // (étape 654 : dist — le curseur, dans la portée)
+      onFire: (aim) => net.send('fire', { aim }), // (étape 655 : le tir part droit devant les canons)
       onMoveArmy: (id, x, z, opts = {}) => net.send('move_army', { id, x, z, ...(opts.group && { group: true }) }), // (étape 161 : en groupe, les chemins convergent)
       onMoveBarracks: (id, x, z) => net.send('move_barracks', { id, x, z }), // (étape 162 : la caserne marche)
       onRecruit: (id, qty) => net.send('recruit', { id, qty }),
@@ -626,7 +627,7 @@ function renderSlots(isHost) {
         li.append(tag);
       }
       if (!p.connected) li.classList.add('offline');
-    } else if (isHost) { // place libre ou IA : l'hôte choisit
+    } else if (isHost && BOTS) { // place libre ou IA : l'hôte choisit
       const select = document.createElement('select');
       select.className = 'slot-select';
       select.setAttribute('aria-label', `Place ${slot + 1}`);

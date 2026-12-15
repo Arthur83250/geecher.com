@@ -507,6 +507,7 @@ class RoomManager {
     const { slot, value } = msg;
     if (!Number.isInteger(slot) || slot < 0 || slot >= room.def.maxPlayers) return fail('bad_message');
     if (value !== 'open' && !Object.hasOwn(zones.BOT_LEVELS, value)) return fail('bad_message');
+    if (value !== 'open' && room.def.bots === false) return fail('bad_message'); // (étape 655 : Le Grand Pillage — pas d'IA dans le salon : le jeu a ses niveaux)
     const there = [...room.players.values()].find((p) => p.slot === slot);
     if (there && !there.bot) return fail('slot_taken');
     if (value === 'open') {

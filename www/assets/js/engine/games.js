@@ -18,6 +18,7 @@ const GAMES = {
     biome: 'abondance',
     maxPlayers: ABONDANCE_MAX_PLAYERS,
     slots: true,
+    bots: false, // (étape 655 : pas d'IA dans le salon — le jeu aura ses propres niveaux, avec leurs adversaires)
     pillage: true, // les règles : pillage.js
   },
 };
