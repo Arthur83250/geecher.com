@@ -29,7 +29,7 @@
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { pillageMap, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET } from '../../engine/pillage.js';
+import { pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -91,8 +91,10 @@ function defaultRendererFactory(canvas) {
 
 export async function createGame({ container, game = {}, onDrive, onFire, onUpgradeStat, onNextLevel, onCloseGame, onRetry, onCheat, onPause, onResume, onClientLog, rendererFactory = defaultRendererFactory } = {}) {
   // ----- La carte -----
-  const map = pillageMap(game.seed ?? 1);
-  const terrain = terrainOf(map);
+  // (étape 683 : l'île grandit au fil des niveaux — la carte du niveau en cours, refaite quand son rayon change : setMapFor)
+  let mapRadius = levelRadius(game.level ?? 1);
+  let map = pillageMap(game.seed ?? 1, mapRadius);
+  let terrain = terrainOf(map);
 
   // ----- Rendu -----
   const canvas = document.createElement('canvas');
@@ -112,7 +114,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   container.classList.add('dn-void'); // (l'île flotte dans le vide, devant l'image de fond)
 
   const scene = new THREE.Scene();
-  const island = createIsland(terrain);
+  let island = createIsland(terrain);
   const hasWater = (map.LAKES?.length ?? 0) + (map.RIVERS?.length ?? 0) > 0; // (étape 654 : l'île du Grand Pillage n'en a plus)
   const ocean = hasWater ? createOcean({ outline: terrain.smooth(map.WATER_OUTER), holes: (map.WATER_HOLES ?? []).map((h) => terrain.smooth(h)), terrain }) : null;
   const falls = hasWater ? createFalls(terrain) : null;
@@ -128,8 +130,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   preloadSfx([SFX_PICKUP, SFX_SHOT, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN]);
 
   // ----- Caméra : toute l'île à l'écran (zoom 1) ; la molette zoome un peu, la caméra suit alors ma tourelle -----
-  const box = terrain.landBounds();
-  const cx = (box.minX + box.maxX) / 2, cz = (box.minZ + box.maxZ) / 2;
+  let box = terrain.landBounds();
+  let cx = (box.minX + box.maxX) / 2, cz = (box.minZ + box.maxZ) / 2;
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, CAM_DISTANCE * 4);
   const fit = { half: 1, top: 1, bottom: 1 }; // le cadre de l'île entière (zoom 1), en m à l'écran autour de son centre
   let zoom = 1, zoomGoal = 1;
@@ -148,6 +150,22 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     else half = ((top + bottom) * aspect) / 2; // (fenêtre large : de l'air sur les côtés)
     Object.assign(fit, { half, top, bottom });
     placeCamera();
+  }
+  /** Étape 683 : la carte du niveau `n` (l'île grandit) — l'île refaite, la caméra recadrée sur elle. */
+  function setMapFor(n) {
+    const radius = levelRadius(n);
+    if (radius === mapRadius) return;
+    mapRadius = radius;
+    map = pillageMap(game.seed ?? 1, radius);
+    terrain = terrainOf(map);
+    scene.remove(island.group, island.under);
+    island.dispose();
+    island = createIsland(terrain);
+    scene.add(island.group, island.under);
+    box = terrain.landBounds();
+    cx = (box.minX + box.maxX) / 2; cz = (box.minZ + box.maxZ) / 2;
+    focus.set(cx, cz);
+    resize();
   }
   /** La caméra au-dessus de `focus`, au zoom courant. */
   function placeCamera() {
@@ -463,6 +481,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   let levelTimer = 0;
   function newLevel(n, from, at) {
     level = { n, from, at };
+    setMapFor(n); // (étape 683 : l'île de ce niveau)
     showNext(null); // (étape 671 : le niveau suivant est lancé)
     clearTimeout(levelTimer); // (étape 665 : annoncé à son début — après l'écran de chargement)
     const wait = from - clock();
