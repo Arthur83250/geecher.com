@@ -158,16 +158,16 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
 
   await step('les caractéristiques ont des niveaux (1 à 50, plafonnés), aux valeurs rondes au niveau 1 ; la distance du tir est bornée', async () => {
     assert.equal(pill.STAT_MAX_LEVEL, 50);
-    assert.deepEqual(pill.STAT_KEYS.map((k) => pill.statValue(k, 1)), [12, 3, 9, 1, 180]);
+    assert.deepEqual(pill.STAT_KEYS.map((k) => pill.statValue(k, 1)), [12, 3, 4.5, 1, 180]);
     assert.equal(pill.statValue('head', 2), 190);
     for (const k of pill.STAT_KEYS) {
       assert.equal(pill.statValue(k, 999), pill.statValue(k, 50), 'plafonné');
       assert.equal(pill.statValue(k, -3), pill.statValue(k, 1));
       assert.ok(pill.TURRET_STATS[k].base + pill.TURRET_STATS[k].step * 49 > 0, 'toujours positif');
     }
-    assert.deepEqual([pill.SHOT_RANGE, pill.RELOAD_MS, pill.TURRET_SPEED, pill.HEAD_MAX_SPEED], [12, 3000, 9, Math.PI]);
+    assert.deepEqual([pill.SHOT_RANGE, pill.RELOAD_MS, pill.TURRET_SPEED, pill.HEAD_MAX_SPEED], [12, 3000, 4.5, Math.PI]);
     const top = pill.turretStats(Object.fromEntries(pill.STAT_KEYS.map((k) => [k, 50])));
-    assert.ok(top.range > 30 && top.reloadMs > 1000 && top.speed < 17 && top.headMax < 12, 'des maximums raisonnables');
+    assert.ok(top.range > 30 && top.reloadMs > 1000 && top.speed < 9 && top.headMax < 12, 'des maximums raisonnables');
     assert.equal(pill.shotDistance(1), pill.SHOT_MIN);
     assert.equal(pill.shotDistance(100), pill.SHOT_RANGE);
     assert.equal(pill.shotDistance(NaN), pill.SHOT_RANGE);

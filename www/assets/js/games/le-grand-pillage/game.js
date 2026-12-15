@@ -10,6 +10,8 @@
 // immédiat), puis la tourelle recharge (une barre violette au-dessus d'elle) ; ses caractéristiques s'affichent à gauche.
 // Étape 656 : la touche F (maintenue) rapproche puis éloigne le cercle de visée (en va-et-vient) dans la portée : le tir tombe
 // dessus ; les caractéristiques ont des niveaux (1 à 50), montrés dans des cases colorées avec leur icône.
+// Étape 657 : plus d'arc de sélection ni de cercle de portée (le cercle de visée, deux fois plus grand, suffit) ; plus d'aide en
+// bas de l'écran : les touches sont dans les Paramètres (la roue crantée), où chacune se change d'un clic (keys.js).
 // Ma tourelle bouge tout de suite, ici (mêmes règles que le serveur : engine/pillage.js), et le serveur vérifie sa position.
 // L'interface autour (sortie, paramètres) vient du salon ; ici : plein écran, volume, la liste des joueurs.
 
@@ -22,7 +24,8 @@ import { createFalls } from '../../biomes/abondance/falls.js';
 import { noFog } from '../../biomes/abondance/fog-of-war.js';
 import { createArmies } from '../../biomes/abondance/army.js';
 import { createEffects } from '../../biomes/abondance/effects.js';
-import { selRingGeometry, SEL_RING_SPIN } from '../../biomes/abondance/sel-ring.js';
+import { loadKeys, createKeySettings } from './keys.js';
+import { setGameSettings } from '../../sound-settings.js';
 import { createRosterPanel } from '../shared/roster-panel.js';
 import { colorFor } from '../shared/palette.js';
 import { createFullscreenButton } from '../guerre-des-dieux-rois/hud/fullscreen.js';
@@ -35,15 +38,11 @@ const MARGIN = 8;              // m autour de l'île
 const BOTTOM_EXTRA = 10;       // m de plus en bas : un peu de la roche qui pend sous l'île
 const ZOOM_MIN = 0.85, ZOOM_MAX = 1.6; // la molette : un peu plus loin, un peu plus près (1 = toute l'île à l'écran)
 const ZOOM_STEP = 1.1;         // par cran de molette
-const RING_R = 3.4;            // m : l'arc qui tourne au pied de MA tourelle
-// Les touches (position physique : Z Q S D sur un clavier AZERTY = W A S D sur un QWERTY ; les flèches aussi) -> direction à l'écran
-const KEYS = { KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 const SFX_SHOT = new URL('../../../audio/abondance/effets/tourelle-tir.mp3', import.meta.url).href;
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const fr = (v, digits = 1) => Number(v.toFixed(digits)).toLocaleString('fr-FR'); // (11,3 — la virgule française)
 const BAR_Y = 9.8; // m : la hauteur de la barre de recharge, au-dessus de la tête de la tourelle
-const AIM_KEY = 'KeyF';  // (maintenue : le cercle de visée va et vient entre SHOT_MIN et la portée)
 const AIM_SWEEP_S = 1.2; // s pour aller d'un bout à l'autre
 // Étape 656 : les caractéristiques montrées (dans cet ordre) : leur nom, leurs couleurs (le dégradé), leur icône, la valeur réelle
 const svg = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -201,11 +200,15 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
   reloadFill.style.cssText = 'height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#7c3aed,#c084fc);box-shadow:0 0 6px #a855f7';
   reload.append(reloadFill);
   container.append(reload);
-  const hint = document.createElement('div');
-  hint.className = 'gp-hint';
-  hint.textContent = 'Z Q S D : rouler · Souris : orienter la tourelle · F (maintenir) : rapprocher / éloigner la visée · Clic gauche : tirer · Molette : zoom';
-  hint.style.cssText = 'position:absolute;left:50%;bottom:1rem;transform:translateX(-50%);z-index:12;padding:.35rem .8rem;border-radius:999px;background:rgba(10,12,24,.6);color:#eef;font-size:.85rem;pointer-events:none;white-space:nowrap';
-  container.append(topLeft, side, hint);
+  container.append(topLeft, side);
+  // Étape 657 : pas de sélection de texte ni de cadre de focus sur l'écran de jeu
+  const prevSelect = container.style.userSelect;
+  container.style.userSelect = container.style.webkitUserSelect = 'none';
+  canvas.style.outline = 'none';
+  // Les touches : dans les Paramètres (à la place de la partie « Affichage »)
+  let keys = loadKeys();
+  const keySettings = createKeySettings((next) => { keys = next; held.clear(); });
+  setGameSettings(keySettings.element);
 
   // ----- Les tourelles (heure du serveur : l'écart avec la mienne, le meilleur des derniers messages) -----
   const offsets = [];
@@ -235,35 +238,24 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
       const levels = { ...baseLevels(), ...(t.stats ?? {}) };
       showStats(levels);
       const next = turretStats(levels);
-      if (next.range !== st.range) setRange(next.range);
       st = next;
       aimDist = shotDistance(aimDist, st.range);
     }
   }
 
   // Au pied de MA tourelle : l'arc qui tourne, le cercle de sa portée ; et le point d'impact (le curseur, dans la portée)
-  const ringMat = noFog(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }));
-  const ring = new THREE.Mesh(selRingGeometry(RING_R), ringMat);
-  ring.renderOrder = 1;
-  ring.visible = false;
-  const rangeMat = noFog(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }));
-  const ringOf = (r) => new THREE.RingGeometry(r - 0.12, r + 0.12, 96).rotateX(-Math.PI / 2);
-  const range = new THREE.Mesh(ringOf(st.range), rangeMat);
-  const setRange = (r) => { range.geometry.dispose(); range.geometry = ringOf(r); };
-  range.renderOrder = 1;
-  range.visible = false;
   const markMat = noFog(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide }));
-  const mark = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.1, 32).rotateX(-Math.PI / 2), markMat);
+  const mark = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.2, 48).rotateX(-Math.PI / 2), markMat);
   mark.renderOrder = 1;
   mark.visible = false;
-  scene.add(ring, range, mark);
+  scene.add(mark);
   setList(game.armies);
 
   // ----- Clavier : la conduite -----
   const held = new Set();
   const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '') || e.target?.isContentEditable;
   const onKeyDown = (e) => {
-    if ((!KEYS[e.code] && e.code !== AIM_KEY) || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!Object.values(keys).includes(e.code) || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
     held.add(e.code);
     e.preventDefault();
   };
@@ -337,10 +329,13 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
     const t = mine(), me = t && shown.get(t.id);
     if (me) {
       let mx = 0, mz = 0;
-      for (const k of held) if (KEYS[k]) { mx += KEYS[k][0]; mz += KEYS[k][1]; } // (F n'est pas une touche de conduite)
+      if (held.has(keys.up)) mz -= 1;
+      if (held.has(keys.down)) mz += 1;
+      if (held.has(keys.left)) mx -= 1;
+      if (held.has(keys.right)) mx += 1;
       Object.assign(me, stepTurret(map, me, Math.sign(mx), Math.sign(mz), dt, st));
       // F maintenue : le cercle de visée va et vient entre le plus court et la portée
-      if (held.has(AIM_KEY)) {
+      if (held.has(keys.aim)) {
         const lo = shotDistance(0, st.range), hi = st.range;
         aimDist += aimDir * ((hi - lo) / AIM_SWEEP_S) * dt;
         if (aimDist <= lo) { aimDist = lo; aimDir = 1; } else if (aimDist >= hi) { aimDist = hi; aimDir = -1; }
@@ -361,11 +356,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
       const changed = !sent || Math.abs(sent.x - me.x) > 0.01 || Math.abs(sent.z - me.z) > 0.01 || Math.abs(Math.atan2(Math.sin(sent.aim - me.a), Math.cos(sent.aim - me.a))) > 0.03;
       if (changed && now - sentAt >= SEND_MS) { sentAt = now; sent = { x: r2(me.x), z: r2(me.z), aim: r2(me.a) }; onDrive?.(sent.x, sent.z, sent.aim); }
       const color = colorOf(myId);
-      ring.visible = range.visible = true;
-      ringMat.color.set(color); rangeMat.color.set(color); markMat.color.set(color);
-      ring.position.set(me.x, GROUND_Y + 0.15, me.z);
-      ring.rotation.y = s * SEL_RING_SPIN;
-      range.position.set(me.x, GROUND_Y + 0.1, me.z);
+      markMat.color.set(color);
       const [ix, iz] = shotImpact(map, me.x, me.z, me.a, aimDist, st.range); // (là où tomberait le tir : le cercle de visée)
       mark.visible = true;
       mark.position.set(ix, GROUND_Y + 0.12, iz);
@@ -378,7 +369,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
         reloadFill.style.width = `${Math.min(1, k) * 100}%`;
         reload.style.opacity = k < 1 ? '1' : String(Math.max(0, (1.25 - k) / 0.25));
       } else reload.style.display = 'none';
-    } else { ring.visible = range.visible = mark.visible = false; reload.style.display = 'none'; }
+    } else { mark.visible = false; reload.style.display = 'none'; }
     // Les autres : en douceur vers leur position annoncée ; leur tête tourne comme la mienne
     const kp = 1 - Math.exp(-dt * 10);
     for (const a of armyList) {
@@ -437,7 +428,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
       if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); }
       try { volume.dispose?.(); fullscreen.dispose?.(); rosterPanel.dispose?.(); armies.dispose(); effects.dispose(); } catch (err) { console.error(err); }
       island.dispose(); ocean?.dispose(); falls?.dispose();
-      ringMat.dispose(); range.geometry.dispose(); rangeMat.dispose(); mark.geometry.dispose(); markMat.dispose(); // (la forme de l'arc est partagée : sel-ring.js)
+      mark.geometry.dispose(); markMat.dispose();
+      setGameSettings(null); keySettings.dispose();
+      container.style.userSelect = container.style.webkitUserSelect = prevSelect;
       renderer.dispose();
       container.classList.remove('dn-void');
       container.replaceChildren();

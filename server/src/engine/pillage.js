@@ -30,7 +30,7 @@ export const STAT_MAX_LEVEL = 50;
 export const TURRET_STATS = Object.freeze({
   range:   Object.freeze({ base: 12,  step: 0.5,    unit: 'm' }),   // portée du tir : 12 m → 36,5 m
   reload:  Object.freeze({ base: 3,   step: -0.04,  unit: 's' }),   // temps de recharge : 3 s → 1,04 s
-  speed:   Object.freeze({ base: 9,   step: 0.15,   unit: 'm/s' }), // vitesse de pointe : 9 m/s → 16,35 m/s
+  speed:   Object.freeze({ base: 4.5, step: 0.075,  unit: 'm/s' }), // vitesse de pointe (étape 657 : deux fois moins) : 4,5 m/s → 8,18 m/s
   startup: Object.freeze({ base: 1,   step: -0.014, unit: 's' }),   // mise en route (de l'arrêt à pleine vitesse) : 1 s → 0,31 s
   head:    Object.freeze({ base: 180, step: 10,     unit: '°/s' }), // vitesse de la tête : 180 °/s → 670 °/s
 });
@@ -50,10 +50,10 @@ export function turretStats(levels = {}) {
   const speed = v('speed'), head = (v('head') * Math.PI) / 180;
   return {
     range: v('range'), reloadMs: Math.round(v('reload') * 1000), speed, accel: speed / v('startup'),
-    glide: (speed * speed) / (2 * GLIDE_DIST), headMax: head, headK: HEAD_STIFFNESS * Math.sqrt(head / Math.PI),
+    glide: speed / GLIDE_TIME, headMax: head, headK: HEAD_STIFFNESS * Math.sqrt(head / Math.PI),
   };
 }
-export const GLIDE_DIST = 3;           // m : la glisse depuis la pleine vitesse quand on lâche les touches (le freinage s'y ajuste)
+export const GLIDE_TIME = 0.6;         // s : la glisse depuis la pleine vitesse quand on lâche les touches (le freinage s'y ajuste)
 export const HEAD_STIFFNESS = 7;       // la tête : un ressort amorti (pulsation, rad/s) — elle rejoint la visée en ~0,6 s
 export const SHOT_MIN = 4;             // m : le tir le plus court (hors du cercle de sélection de la tourelle)
 export const SEND_MS = 100;            // les positions sont transmises au plus 10 fois par seconde

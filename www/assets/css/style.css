@@ -5821,6 +5821,54 @@ button.confirm-danger:hover:not(:disabled) {
   font-size: .76rem;
 }
 
+/* Étape 657 : les touches d'un jeu (le Grand Pillage), modifiables d'un clic */
+.snd-key-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+}
+
+.snd-key {
+  min-width: 4.2rem;
+  padding: .3rem .6rem;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 800;
+  text-align: center;
+  color: var(--text);
+  background: rgba(255, 255, 255, .08);
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .35);
+  cursor: pointer;
+}
+
+.snd-key:hover {
+  border-color: #ffd27a;
+}
+
+.snd-key.is-waiting {
+  color: #ffd27a;
+  border-color: #ffd27a;
+  animation: snd-key-wait 1s ease-in-out infinite;
+}
+
+.snd-key.is-fixed {
+  cursor: default;
+  opacity: .7;
+  box-shadow: none;
+}
+
+.snd-key.is-fixed:hover {
+  border-color: var(--glass-border);
+}
+
+@keyframes snd-key-wait {
+  50% {
+    background: rgba(255, 210, 122, .18);
+  }
+}
+
 .snd-settings-title {
   margin: 0;
   font-size: .78rem;

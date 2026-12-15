@@ -6,11 +6,22 @@ import { getPref, setPref, onPrefChange } from './prefs.js';
 
 // Étape 303 : les PARAMÈTRES — le son, et l'affichage (didacticiel, jauges de vie sur la carte). La fenêtre s'ouvre au premier plan,
 // au centre de l'écran ; si le panneau « Partie en pause » est affiché, elle se place juste en dessous.
+export const settingsSection = (text) => { const h = document.createElement('p'); h.className = 'snd-settings-section'; h.textContent = text; return h; };
 const CHECKS = [
   { key: 'onboarding', label: 'Didacticiel', note: 'Les fenêtres d\'aide au fil de la partie' },
   { key: 'hpBars', label: 'Jauges de vie sur la carte', note: 'Au-dessus des bâtiments et des armées' },
   { key: 'zones', label: 'Montrer la zone d\'influence', note: 'Les cercles en pointillés autour du centre, des tours et des armées' }, // (étape 566)
 ];
+
+// Étape 657 : un jeu peut remplacer la partie « Affichage » par ses propres réglages (le Grand Pillage : ses touches) —
+// setGameSettings(élément), puis setGameSettings(null) en quittant la partie.
+let current = null; // { display, custom } : le panneau ouvert dans la page
+export function setGameSettings(el) {
+  if (!current) return;
+  current.custom.replaceChildren(...(el ? [el] : []));
+  current.custom.style.display = el ? 'flex' : 'none';
+  current.display.style.display = el ? 'none' : 'flex';
+}
 
 const ROWS = [
   { kind: 'music', label: 'Musique' },
@@ -67,7 +78,13 @@ export function createSoundSettings(parent) {
   reset.className = 'snd-settings-reset';
   reset.textContent = 'Valeurs par défaut';
   reset.addEventListener('click', () => { for (const [k, v] of Object.entries(DEFAULT_SOUND_MIX)) setMix(k, v); });
-  panel.append(note, reset, section('Affichage'));
+  const display = document.createElement('div');
+  const custom = document.createElement('div');
+  display.style.cssText = custom.style.cssText = 'display:flex;flex-direction:column;gap:.7rem';
+  custom.style.display = 'none';
+  panel.append(note, reset, display, custom);
+  current = { display, custom };
+  display.append(section('Affichage'));
   const checks = {};
   for (const { key, label, note: help } of CHECKS) {
     const row = document.createElement('label');
@@ -83,7 +100,7 @@ export function createSoundSettings(parent) {
     small.textContent = help;
     txt.append(strong, small);
     row.append(cb, txt);
-    panel.append(row);
+    display.append(row);
     checks[key] = cb;
   }
   onPrefChange((k, v) => { if (checks[k]) checks[k].checked = !!v; }); // (ex. : « Ignorer le didacticiel » le décoche)
