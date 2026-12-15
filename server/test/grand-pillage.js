@@ -305,8 +305,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.deepEqual(g.warriors.map((w) => w.kind).sort(), [...Array(5).fill('infantry'), ...Array(5).fill('saboteur')], 'étape 684 : 5 armées de guerriers, 5 de pilleurs');
     for (const w of g.warriors) {
       assert.deepEqual([w.men, w.hp, w.dark], [10, 10, undefined]); // (étape 664 : 1 PV par soldat ; armées classiques)
-      if (w.kind === 'infantry') assert.ok(Math.abs(w.speed - 1.7 * 1.8) < 1e-9, 'la vitesse des guerriers de la Guerre, améliorée');
-      else assert.equal(w.speed, 5.1, 'étape 684 : la vitesse des pilleurs de la Guerre, sans amélioration');
+      assert.ok(Math.abs(w.speed - 1.7 * 1.8) < 1e-9, 'la vitesse des guerriers de la Guerre, améliorée (étape 685 : pilleurs compris)');
       assert.ok(!pill.inStartZone(g, w.x, w.z, 2));
     }
     assert.equal(g.armies.length, 2, 'la tourelle détruite revient');

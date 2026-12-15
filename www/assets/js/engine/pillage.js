@@ -152,9 +152,9 @@ export const DROP_CHANCE = Object.freeze({ heal: 0.1, boost: 0.5 });
 /**
  * Étape 684 : les PILLEURS (kind 'saboteur', dans game.warriors) — eux suivent la tourelle la plus proche (leur chemin recalculé
  * toutes les `followMs` ms) et la frappent au contact comme les guerriers (25 toutes les 2 s) ; à la vitesse des pilleurs de la
- * Guerre des Dieux-Rois, sans amélioration (5,1 m/s).
+ * Guerre des Dieux-Rois, sans amélioration (5,1 m/s) ; étape 685 : finalement à la même vitesse que les guerriers (1,7 × 1,8 m/s).
  */
-export const PILLAGER = Object.freeze({ speed: armySpeedOf('saboteur', 1), followMs: 400 });
+export const PILLAGER = Object.freeze({ speed: armySpeedOf('infantry', 2), followMs: 400 });
 export const WARRIOR = Object.freeze({ hp: 1, damage: 25, cadence: 2, speed: armySpeedOf('infantry', 2), edge: 1, minRun: 8 }); // (étape 683 : edge — la marge au bord ; minRun — le plus court trajet voulu) // (étape 679 : damage — 25 par coup, pour l'armée entière, comme une mine)
 /** Le rayon (m) d'une armée de `men` soldats (sa formation : le soldat le plus éloigné du centre, et sa carrure — army.js). */
 export function armyRadius(men) { // (étape 670 : la formation carrée — n × n bonshommes)
