@@ -1,8 +1,8 @@
 'use strict';
 
 // Étape 652 : LE GRAND PILLAGE — la carte générée (d'un seul tenant, la même pour une même graine, des lacs, des rivières qui
-// se jettent dans le vide, 6 points de départ) ; en partie (solo, moteur dans le navigateur) : une armée de pilleurs par joueur,
-// qui marche où on l'envoie sans traverser l'eau.
+// se jettent dans le vide, 6 points de départ) ; en partie (solo, moteur dans le navigateur) : une tourelle mobile par joueur
+// (étape 653), pilotée par le joueur (position vérifiée par le serveur), qui tire.
 
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -15,7 +15,6 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
 
 (async () => {
   const gen = await import(pathToFileURL(path.join(__dirname, '..', 'src', 'biomes', 'abondance', 'map-gen.js')).href);
-  const zones = await import(pathToFileURL(path.join(__dirname, '..', 'src', 'biomes', 'abondance', 'zones.js')).href);
 
   await step('la carte : une seule terre, des lacs, des rivières jusqu\'au vide (une cascade chacune), 6 départs', async () => {
     for (const seed of [1, 42, 777, 123456, 99999999]) {
@@ -85,7 +84,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   });
 
   let start;
-  await step('lancée : la graine de la carte et une armée de pilleurs par joueur, chacune sur son départ', async () => {
+  await step('lancée : la graine de la carte et une tourelle mobile par joueur, chacune sur son départ', async () => {
     net.send('start_game');
     start = await expect('game_start');
     assert.ok(Number.isInteger(start.seed));
@@ -93,24 +92,50 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(!start.loading, 'pas d\'écran de chargement');
     const m = gen.generateMap(start.seed);
     for (const a of start.armies) {
-      assert.equal(a.kind, 'saboteur');
+      assert.equal(a.kind, 'turret');
       assert.ok(m.SPAWNS.some(([x, z]) => x === a.x && z === a.z));
     }
   });
 
-  await step('mon armée part où je l\'envoie (l\'armée de l\'IA ne m\'obéit pas)', async () => {
+  const pill = await import(pathToFileURL(path.join(__dirname, '..', 'src', 'engine', 'pillage.js')).href);
+  await step('la conduite (mêmes règles ici et dans le navigateur) : on roule sur la terre, on glisse contre l\'eau et le vide', async () => {
     const m = gen.generateMap(start.seed);
-    const mine = start.armies.find((a) => a.owner === me), other = start.armies.find((a) => a.owner !== me);
-    const [tx, tz] = m.SPAWNS.find(([x, z]) => x !== mine.x || z !== mine.z);
-    net.send('move_army', { id: mine.id, x: tx, z: tz });
-    const msg = await expect('raiders');
-    const a = msg.armies.find((q) => q.id === mine.id);
-    assert.deepEqual(a.path.at(-1), [tx, tz]);
-    const later = zones.armyPosAt(a, msg.serverTime + 1000);
-    assert.ok(Math.hypot(later.x - a.x, later.z - a.z) > 4, 'elle avance (pilleurs : rapides)');
-    net.send('move_army', { id: other.id, x: tx, z: tz });
-    const err = await expect('error');
-    assert.equal(err.code, 'not_yours');
+    for (const [sx, sz] of m.SPAWNS) for (const [mx, mz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1]]) {
+      let x = sx, z = sz;
+      for (let k = 0; k < 600; k++) { [x, z] = pill.stepTurret(m, x, z, mx, mz, 0.05); assert.ok(gen.walkableAt(m, x, z), 'toujours sur la terre ferme'); }
+    }
+    const [x1, z1] = pill.stepTurret(m, m.SPAWNS[0][0], m.SPAWNS[0][1], 0, 0, 1);
+    assert.deepEqual([x1, z1], m.SPAWNS[0], 'sans touche, elle ne bouge pas');
+    for (const [sx, sz] of m.SPAWNS) for (let a = 0; a < 6.28; a += 0.5) {
+      const [tx, tz] = pill.shotImpact(m, sx, sz, a);
+      assert.ok(Math.hypot(tx - sx, tz - sz) <= pill.SHOT_RANGE + 0.01 && gen.onIsland(m, tx, tz), 'l\'obus tombe sur l\'île, à portée');
+    }
+  });
+
+  await step('ma tourelle roule (position vérifiée par le serveur, transmise à tous) ; un saut impossible est refusé', async () => {
+    const m = gen.generateMap(start.seed);
+    const t = start.armies.find((a) => a.owner === me);
+    let [x, z] = [t.x, t.z];
+    for (let k = 0; k < 4; k++) [x, z] = pill.stepTurret(m, x, z, 1, 0, 0.1);
+    await sleep(120);
+    net.send('drive', { x, z, aim: 1.2 });
+    const msg = await expect('turrets');
+    const a = msg.armies.find((q) => q.id === t.id);
+    assert.equal(a.kind, 'turret');
+    assert.ok(Math.abs(a.x - x) < 0.02 && Math.abs(a.z - z) < 0.02 && a.aim === 1.2);
+    net.send('drive', { x: x + 80, z, aim: 1.2 });
+    const fix = await expect('turret_fix');
+    assert.ok(Math.abs(fix.x - x) < 0.02, 'la dernière position valable');
+  });
+
+  await step('elle tire : le tir est montré à tous ; deux tirs trop rapprochés : le second est ignoré', async () => {
+    net.send('fire', { aim: 0.5 });
+    const shot = await expect('turret_shot');
+    assert.equal(shot.owner, me);
+    assert.ok(Math.hypot(shot.tx - shot.x, shot.tz - shot.z) <= pill.SHOT_RANGE + 0.01);
+    net.send('fire', { aim: 0.5 });
+    await sleep(150);
+    assert.ok(!got.some((q) => q.type === 'turret_shot' || q.type === 'error'), 'ignoré, sans message d\'erreur');
   });
 
   net.close?.();

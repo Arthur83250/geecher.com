@@ -606,7 +606,7 @@ function tones(hex, kind = 'infantry', dark = false) {
   return { men: new THREE.Color('#b0843f'), flag: base.clone(), pole: new THREE.Color('#4a3422'), gear: new THREE.Color('#b9c1cb'), skin: new THREE.Color('#dcaa82'), ...((kind === 'infantry' || kind === 'archer' || kind === 'saboteur') && { skin: new THREE.Color('#ffffff') }), ...Object.fromEntries((BRONZE_PARTS[kind] ?? []).map((k) => [k, new THREE.Color(BRONZE)])) }; // (étapes 617-618 : la tête texturée ; étape 619 : le bronze) // (étape 616 : l'armure et le casque du guerrier ; étape 617 : bronze lisse, la tête texturée — peau) (étape 243-244 : skin = le corps des soldats, faces « default.color » — beige couleur de peau)
 }
 
-export function createArmies({ scene, groundY = 0, container = null, camera = null, clock = Date.now }) { // clock : heure de la partie (figée en pause)
+export function createArmies({ scene, groundY = 0, container = null, camera = null, clock = Date.now, badges = true }) { // (étape 653 : badges — false : pas de pastille au-dessus des armées) // clock : heure de la partie (figée en pause)
   const group = new THREE.Group();
   scene.add(group);
   let hiddenFn = null; // brouillard de guerre
@@ -840,7 +840,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
   }
   const R = ZONE_RADIUS - 0.1;
   // Pastilles du nombre d'hommes, affichées EN PERMANENCE au-dessus de la bannière (couche HTML, une par armée)
-  const layer = container ? document.createElement('div') : null;
+  const layer = container && badges ? document.createElement('div') : null;
   if (layer) { layer.className = 'army-badges'; container.append(layer); }
 
   function add(army, hex, animate) {
@@ -1100,6 +1100,23 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
      * Tourelle mécanique qui tire vers (x, z) : sa tête se tourne aussitôt vers la cible (et y reste un moment). Renvoie la
      * position des bouches de ses deux canons [[x, y, z], [x, y, z]], ou null.
      */
+    /**
+     * Étape 653 : une tourelle PILOTÉE (Le Grand Pillage) — posée en (x, z) (sa sphère roule d'elle-même), sa tête tournée vers
+     * `aim` (rad, comme `heading` : 0 = vers +z) ; `instant` : tout de suite (la mienne, à la souris), sinon en douceur.
+     */
+    drive(id, x, z, aim = null, instant = false) {
+      const it = items.get(id);
+      if (!it) return;
+      if (it.data.x !== x || it.data.z !== z || it.data.path?.length) it.data = { ...it.data, x, z, path: [] };
+      it.cx = it.cz = 0; // (pas de rattrapage : la position est déjà la bonne)
+      place(it, clock());
+      if (aim !== null && it.turret) {
+        it.aimHeading = aim;
+        it.aimUntil = Infinity;
+        if (instant) it.turret.head.rotation.y = aim;
+      }
+    },
+
     turretShot(id, x, z) {
       const it = items.get(id);
       if (!it?.turret) return null;

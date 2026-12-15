@@ -188,8 +188,8 @@ function attempt(seed) {
   if (outers.length !== 1) return null; // (une seule terre)
   const outer = orient(outers[0], 1);
   const holes = rings.filter((r) => r !== outers[0]).map((r) => orient(r, -1));
-  const blobField = new Float32Array(N * N);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) blobField[j * N + i] = blob(nodeX(i), nodeX(j)) - WATER_INSET;
+  const blobField = new Float32Array(N * N), isle = new Uint8Array(N * N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const b = blob(nodeX(i), nodeX(j)); blobField[j * N + i] = b - WATER_INSET; isle[j * N + i] = b > 0 ? 1 : 0; }
   const waterOuter = contours(blobField, 0).map((r) => simplify(r, 0.18)).sort((a, b) => Math.abs(area(b)) - Math.abs(area(a)))[0];
   if (!waterOuter) return null;
 
@@ -244,6 +244,7 @@ function attempt(seed) {
     ROCKS: [], BRIDGES: [], RUINS: [], FLOWERS: [], STATUE: null,
     SPAWNS: spawns,
     walk, // grille de marche (N × N, 1 : une armée passe)
+    isle, // (étape 653) grille de l'île (N × N, 1 : au-dessus de l'île — terre ou eau —, 0 : le vide)
   };
 }
 
@@ -368,6 +369,12 @@ const inGrid = (i, j) => i >= 0 && j >= 0 && i < N && j < N;
 export function walkableAt(map, x, z) {
   const [i, j] = cellOf(x, z);
   return inGrid(i, j) && map.walk[j * N + i] === 1;
+}
+
+/** Étape 653 : (x, z) est-il au-dessus de l'île (terre ou eau), pas dans le vide ? */
+export function onIsland(map, x, z) {
+  const [i, j] = cellOf(x, z);
+  return inGrid(i, j) && map.isle[j * N + i] === 1;
 }
 
 /** La case de marche la plus proche de (x, z) (cherchée en anneaux, jusqu'à `maxR` cases), ou null. */

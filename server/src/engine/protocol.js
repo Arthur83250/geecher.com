@@ -32,6 +32,8 @@ const CLIENT_TYPES = new Set([
   'buy_worker',
   'build_army',
   'move_army',
+  'drive', // (étape 653 : Le Grand Pillage — la position et la visée de ma tourelle)
+  'fire',  // (… et son tir)
   'move_barracks', // (étape 162 : la caserne marche)
   'recruit',
   'attack',

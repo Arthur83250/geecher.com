@@ -1450,12 +1450,7 @@ class RoomManager {
    * et les lacs) ; une destination en mer est ramenée au rivage le plus proche. Un nouvel ordre repart de la position actuelle.
    */
   moveArmy(room, player, msg, now = Date.now()) {
-    if (room.def.pillage) { // (étape 652)
-      if (room.phase !== 'playing' || !room.game?.pillage) return fail('bad_phase');
-      const res = pillage.moveArmy(room.game, player.id, msg, now);
-      if (res.ok) room.broadcast(pillage.armiesMessage(room.game, now));
-      return res;
-    }
+    if (room.def.pillage) return fail('bad_message'); // (étape 653 : la tourelle se pilote au clavier — drive)
     const eco = this.#economyOf(room, player, now);
     if (!eco) return fail(room.game?.pause ? 'paused' : 'bad_phase');
     const game = room.game;
@@ -1488,6 +1483,22 @@ class RoomManager {
     this.#chase.delete(army);
     this.#announceEconomy(room, now);
     return { ok: true };
+  }
+
+  /** Étape 653 : Le Grand Pillage — ma tourelle a bougé ou tourné la tête (msg = { x, z, aim }). */
+  pillageDrive(room, player, msg, now = Date.now()) {
+    if (room.phase !== 'playing' || !room.game?.pillage) return fail('bad_phase');
+    const res = pillage.drive(room.game, player.id, msg, now);
+    if (res.fix) player.send({ type: 'turret_fix', ...res.fix, serverTime: now }); // (position refusée : la dernière valable)
+    return res;
+  }
+
+  /** Étape 653 : Le Grand Pillage — ma tourelle tire (msg = { aim }) ; le tir est montré à tous. */
+  pillageFire(room, player, msg, now = Date.now()) {
+    if (room.phase !== 'playing' || !room.game?.pillage) return fail('bad_phase');
+    const res = pillage.fire(room.game, player.id, msg, now);
+    if (res.ok) room.broadcast(res.shot);
+    return res;
   }
 
   // ---------- Combat ----------
@@ -4320,6 +4331,11 @@ class RoomManager {
   /** Le pas du moteur (appelé 20 fois par seconde) : combat, constructions, IA, brouillard, envois. */
   tick(now = Date.now()) {
     for (const room of this.rooms.values()) {
+      if (room.game?.pillage && room.game.dirty && now - (room.game.sentAt ?? 0) >= pillage.SEND_MS) { // (étape 653 : les tourelles, 10 fois par seconde au plus)
+        room.game.dirty = false;
+        room.game.sentAt = now;
+        room.broadcast(pillage.armiesMessage(room.game, now));
+      }
       if (room.phase === 'playing' && room.game?.hp && now - (room.game.lastCombat ?? 0) >= 200) this.combat(room, now); // combat : 5 pas par seconde
       if (room.phase === 'playing' && room.game?.hp && now - (room.game.lastFog ?? 0) >= 200) {
         room.game.lastFog = now;

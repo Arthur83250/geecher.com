@@ -90,6 +90,12 @@ function createDispatcher(manager, { log = () => {}, stats = null, onEnter = () 
       case 'buy_worker':
         result = manager.buyWorker(room, player, msg);
         break;
+      case 'drive': // (étape 653 : Le Grand Pillage — la tourelle pilotée)
+        result = manager.pillageDrive(room, player, msg);
+        break;
+      case 'fire':
+        result = manager.pillageFire(room, player, msg);
+        break;
       case 'move_army':
         result = manager.moveArmy(room, player, msg);
         break;
