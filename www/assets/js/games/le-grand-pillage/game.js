@@ -44,6 +44,9 @@ import { createRosterPanel } from '../shared/roster-panel.js';
 import { colorFor } from '../shared/palette.js';
 import { createFullscreenButton } from '../guerre-des-dieux-rois/hud/fullscreen.js';
 import { createVolumeControl } from '../guerre-des-dieux-rois/hud/volume.js';
+import { prewarmScene } from '../../biomes/abondance/prewarm.js'; // (étape 665 : l'écran de chargement prépare tout)
+import { findPath, walkableAt } from '../../biomes/abondance/map-gen.js';
+import { armyPosAt } from '../../biomes/abondance/zones.js';
 import { createDevConsole } from '../guerre-des-dieux-rois/dev-console.js'; // (étape 664 : la console de développement — F4)
 import { playSfx, preloadSfx } from '../../sound.js';
 
@@ -123,7 +126,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
   const effects = createEffects({ scene, groundY: GROUND_Y });
   const pickups = createPickups({ scene, groundY: GROUND_Y }); // (étape 662 : les bonus au sol)
   pickups.set(game.pickups ?? []);
-  preloadSfx([SFX_PICKUP, SFX_SHOT, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN]);
+  preloadSfx([SFX_PICKUP, SFX_SHOT, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_HIT, SFX_WARRIOR_DOWN]);
 
   // ----- Caméra : toute l'île à l'écran (zoom 1) ; la molette zoome un peu, la caméra suit alors ma tourelle -----
   const box = terrain.landBounds();
@@ -318,9 +321,12 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
   }
   let level = { n: game.level ?? 1, from: game.levelFrom ?? 0, at: game.levelAt ?? 0 }; // (heures du serveur)
   /** Étape 663 : un nouveau niveau — annoncé ; ma tourelle (revenue à sa zone, ou de retour) repart de là, rechargée. */
+  let levelTimer = 0;
   function newLevel(n, from, at) {
     level = { n, from, at };
-    announce(`Niveau ${n}`);
+    clearTimeout(levelTimer); // (étape 665 : annoncé à son début — après l'écran de chargement)
+    const wait = from - clock();
+    if (wait > 50) levelTimer = setTimeout(() => announce(`Niveau ${n}`), wait); else announce(`Niveau ${n}`);
     shown.clear(); // (toutes les tourelles sont replacées à leur zone : setList les reprend là)
     sent = null; lastShot = -Infinity;
     if (!ended) spectator.hidden = true;
@@ -409,7 +415,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
   const locked = () => clock() < level.at; // (le décompte : ni conduite ni tir)
   setList(game.armies);
   if (game.over) showOver(game.over); // (une reconnexion après la fin)
-  else announce(`Niveau ${level.n}`); // (étape 659 : le niveau s'annonce au début du décompte)
+  else if (!game.loading || game.loading.go) announce(`Niveau ${level.n}`); // (étape 659 : le niveau s'annonce au début du décompte ; étape 665 : après l'écran de chargement — onTurrets)
 
   // ----- Clavier : la conduite (held : les touches tenues, déclaré plus haut) -----
   const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '') || e.target?.isContentEditable;
@@ -659,6 +665,46 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
         if (o) { Object.assign(o, { x: msg.x, z: msg.z, vx: 0, vz: 0 }); sent = null; }
       }
     },
+    /**
+     * Étape 665 : pendant l'écran de chargement — un exemplaire de tout ce qui apparaîtra en partie (la tourelle, la mine, les
+     * armées de guerriers à chaque effectif, en marche et au combat, leurs morts, le bonus de boost, les tirs et explosions),
+     * les shaders compilés, un premier rendu ; et les calculs des chemins (le moteur de la partie solo, dans cette page) lancés
+     * une première fois. onProgress(0 à 1).
+     */
+    async prewarm(onProgress) {
+      const t0 = performance.now();
+      try { // (les chemins des guerriers : quelques recherches sur la vraie carte)
+        const pts = [];
+        for (let k = 0; pts.length < 12 && k < 400; k++) { const x = (Math.random() * 2 - 1) * 60, z = (Math.random() * 2 - 1) * 60; if (walkableAt(map, x, z)) pts.push([x, z]); }
+        for (let i = 1; i < pts.length; i++) {
+          const p = findPath(map, pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
+          if (p) armyPosAt({ x: pts[i - 1][0], z: pts[i - 1][1], path: p, at: 0, speed: 3 }, 1000);
+        }
+      } catch (e) { console.warn('prewarm : chemins', e); }
+      const r = await prewarmScene({ renderer, scene, camera, groundY: GROUND_Y, effects, onProgress, build: (root, { groundY, camera: cam, effects: fx, X, Z }) => {
+        const warm = createArmies({ scene: root, groundY, container: null, camera: cam, clock: () => 0, badges: false, banners: false });
+        const list = [
+          { id: 1, owner: 'w', kind: 'turret', level: 1, hp: 50, maxHp: 50, x: X, z: Z, aim: 0, path: [], at: 0 },
+          { id: 2, owner: 'w', kind: 'mine', hp: 10, maxHp: 10, x: X + 12, z: Z, path: [[X + 40, Z]], at: 0, speed: 9 },
+        ];
+        [10, 9, 5, 1].forEach((men, i) => {
+          list.push({ id: 10 + i, owner: 'w', kind: 'infantry', men, hp: men, maxHp: 10, x: X + 20 + i * 10, z: Z + 15, path: [[X + 20 + i * 10, Z + 60]], at: 0, speed: 3 });
+          list.push({ id: 20 + i, owner: 'w', kind: 'infantry', men, hp: men, maxHp: 10, x: X + 20 + i * 10, z: Z + 30, path: [], at: 0, speed: 3, engaged: true });
+        });
+        for (const a of list) a.popFull = true;
+        warm.set(list, () => ENEMY_COLOR, true);
+        warm.update(0.016, 100, 800, 600);
+        warm.warmDeaths?.();
+        warm.die('turret', X, Z); warm.die('mine', X + 12, Z); warm.die('infantry', X + 20, Z + 30); // (leurs morts : éclats, corps)
+        warm.update(0.016, 200, 800, 600);
+        const pk = createPickups({ scene: root, groundY });
+        pk.add({ id: 1, kind: 'boost', x: X, z: Z + 50 }); pk.add({ id: 2, kind: 'boost', x: X + 10, z: Z + 50 });
+        pk.update(0.016); pk.collect(2); pk.update(0.016);
+        fx?.muzzleFlash(X, 3, Z + 70, 1, 0, 0.55); fx?.fireball(X + 20, Z + 70, 2.4, 0.3); fx?.fireball(X + 40, Z + 70, 3.2, 0.45);
+        fx?.update?.(0.016);
+      } });
+      onClientLog?.('prewarm', `${Math.round(performance.now() - t0)} ms (assets ${r.build}, textures ${r.textures}, shaders ${r.compile}, rendu ${r.render})`);
+    },
     /** Étape 664 : la réponse du serveur à une commande de la console. */
     receiveCheat(msg) { devConsole.receive(msg); },
     setCountdown() {},
@@ -667,7 +713,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
       if (disposed) return;
       disposed = true;
       cancelAnimationFrame(raf);
-      clearTimeout(bannerTimer);
+      clearTimeout(bannerTimer); clearTimeout(levelTimer);
       ro.disconnect();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

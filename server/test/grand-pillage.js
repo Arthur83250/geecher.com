@@ -86,12 +86,22 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
 
   let start;
   const pill = await import(pathToFileURL(path.join(__dirname, '..', 'src', 'engine', 'pillage.js')).href);
-  await step('lancée : la graine de la carte et une tourelle mobile par joueur, chacune sur son départ', async () => {
+  await step('lancée (étape 665 : seul, en solo) : la graine de la carte et une tourelle mobile par joueur, chacune sur son départ ; l\'écran de chargement', async () => {
     net.send('start_game');
     start = await expect('game_start');
     assert.ok(Number.isInteger(start.seed));
     assert.equal(start.armies.length, 1, 'seul : une tourelle');
-    assert.ok(!start.loading, 'pas d\'écran de chargement');
+    // (étape 665 : l'écran de chargement, comme la Guerre — rien ne bouge avant que tout le monde soit prêt ; le niveau part après)
+    assert.deepEqual(start.loading, { ready: [] }, 'un écran de chargement');
+    net.send('drive', { x: start.armies[0].x + 0.5, z: start.armies[0].z, aim: 0 });
+    assert.equal((await expect('error')).code, 'bad_phase', 'pas de conduite pendant le chargement');
+    net.send('loaded');
+    const go = await expect('game_go');
+    let msg;
+    for (;;) { msg = await expect('turrets'); if (msg.levelFrom === go.startAt) break; }
+    assert.equal(msg.levelAt, go.startAt + pill.LEVEL_COUNTDOWN_MS, 'le décompte du niveau commence à la fin du chargement');
+    assert.ok(msg.mines.every((q) => q.spawnAt > go.startAt && q.at === msg.levelAt), 'les ennemis aussi');
+    start = { ...start, mines: msg.mines, armies: msg.armies, levelFrom: msg.levelFrom, levelAt: msg.levelAt, serverTime: msg.serverTime };
     const m = pill.pillageMap(start.seed);
     assert.ok(m.MAP_WIDTH > 110 && m.MAP_WIDTH < 180 && m.MAP_DEPTH > 110 && m.MAP_DEPTH < 180, 'étape 654 : une île deux fois plus petite');
     assert.equal(m.LAKES.length + m.RIVERS.length + m.PLATEAUS.length + m.FALLS.length, 0, 'ni lacs, ni rivières, ni plateaux');
@@ -461,6 +471,41 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(room.phase, 'lobby');
     for (const ws of [wa, wb]) assert.ok(ws.sent.some((m) => m.type === 'game_end'), 'retour au salon');
     manager.shutdown?.();
+  });
+
+  await step('étape 665 : en multijoueur, pas de partie seul (au moins deux joueurs) ; l\'écran de chargement, puis le départ commun', async () => {
+    const { RoomManager } = require('../src/engine/rooms.js');
+    const fakeWs = () => { const ws = { readyState: 1, sent: [], send(x) { ws.sent.push(JSON.parse(x)); } }; return ws; };
+    const manager = new RoomManager({ batchEconomy: false, waitLoading: true, loadMinMs: 0 });
+    const wa = fakeWs(), wb = fakeWs();
+    manager.createRoom(wa, 'Alice', 'le-grand-pillage');
+    const room = [...manager.rooms.values()][0];
+    const [pa] = room.sortedPlayers();
+    assert.equal(manager.startGame(room, pa).ok, false, 'seul : refusé');
+    assert.equal(room.phase, 'lobby');
+    manager.joinRoom(wb, room.code, 'Bob', undefined, 'le-grand-pillage');
+    const pb = room.sortedPlayers()[1];
+    assert.ok(manager.startGame(room, pa).ok);
+    const g = room.game;
+    assert.ok(wb.sent.some((m) => m.type === 'game_start' && m.loading), 'l\'écran de chargement');
+    const before = JSON.stringify(g.mines);
+    manager.tick(Date.now() + 60000);
+    assert.equal(JSON.stringify(g.mines), before, 'rien ne bouge pendant le chargement');
+    assert.equal(manager.pillageFire(room, pa, { aim: 0 }).ok, false);
+    manager.loaded(room, pa);
+    assert.ok(!g.loading.go, 'Bob charge encore');
+    manager.loaded(room, pb);
+    const go = wa.sent.find((m) => m.type === 'game_go');
+    assert.ok(go && g.loading.go);
+    assert.deepEqual([g.levelFrom, g.levelAt], [go.startAt, go.startAt + pill.LEVEL_COUNTDOWN_MS]);
+    assert.ok(wb.sent.some((m) => m.type === 'turrets' && m.levelAt === g.levelAt), 'les nouvelles heures, à tous');
+    manager.shutdown?.();
+    // (en solo : on joue seul)
+    const solo = new RoomManager({ batchEconomy: false, solo: true });
+    solo.createRoom(fakeWs(), 'Solo', 'le-grand-pillage');
+    const r2 = [...solo.rooms.values()][0];
+    assert.ok(solo.startGame(r2, r2.sortedPlayers()[0]).ok);
+    solo.shutdown?.();
   });
 
   net.close?.();

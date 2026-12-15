@@ -159,14 +159,14 @@ function buildWarmContent(root, { groundY, camera, effects }) {
  * Prépare tout avant le départ. `scene` : la vraie scène (les lumières et réglages qui comptent pour les shaders sont les siens) ;
  * `onProgress(p)` : de 0 à 1.
  */
-export async function prewarmScene({ renderer, scene, camera, groundY = 0, effects = null, images = null, onProgress = () => {} }) {
+export async function prewarmScene({ renderer, scene, camera, groundY = 0, effects = null, images = null, build = buildWarmContent, onProgress = () => {} }) { // (étape 665 : build — le contenu d'un autre jeu : Le Grand Pillage)
   const t0 = performance.now();
   const root = new THREE.Group();
   root.name = 'prewarm';
   root.position.y = WARM_DEPTH;
   scene.add(root);
   try {
-    buildWarmContent(root, { groundY, camera, effects });
+    build(root, { groundY, camera, effects, X: 4000, Z: 4000 });
   } catch (e) { console.warn('prewarm : contenu', e); }
   const tm = { build: Math.round(performance.now() - t0) };
   onProgress(0.15);

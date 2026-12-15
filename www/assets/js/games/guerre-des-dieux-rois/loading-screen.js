@@ -42,17 +42,22 @@ export function preloadPortraits(teams, { large = false } = {}) {
   }
 }
 
-export function createLoadingScreen() {
+/**
+ * Étape 665 : les options d'un autre jeu (Le Grand Pillage) — son titre, son sous-titre, son image de fond (`fallback` si elle
+ * manque), et ses joueurs : sans portrait de Dieu-roi (`portraits` : false — l'initiale du joueur), sans « VS » (`versus`).
+ */
+export function createLoadingScreen({ title: titleText = 'Guerre des Dieux-Rois', subtitle = 'Les Dieu-rois se disputent les Insulae', background = BACKGROUND, fallback = BACKGROUND, portraits = true, versus = true } = {}) {
   const root = document.createElement('div');
   root.className = 'dn-loading';
   root.hidden = true;
-  root.style.setProperty('--bg', `url('${BACKGROUND}')`);
+  root.style.setProperty('--bg', `url('${background}')`);
+  if (background !== fallback) { const probe = new Image(); probe.onerror = () => root.style.setProperty('--bg', `url('${fallback}')`); probe.src = background; }
   const title = document.createElement('div');
   title.className = 'dn-loading-title';
   const h = document.createElement('strong');
-  h.textContent = 'Guerre des Dieux-Rois'; // (étape 650 : le nom du jeu ; Abondance est son Biome)
+  h.textContent = titleText; // (étape 650 : le nom du jeu ; Abondance est son Biome)
   const sub = document.createElement('span');
-  sub.textContent = 'Les Dieu-rois se disputent les Insulae';
+  sub.textContent = subtitle;
   title.append(h, sub);
   const arena = document.createElement('div');
   arena.className = 'dn-loading-arena';
@@ -80,10 +85,12 @@ export function createLoadingScreen() {
     if (members.some((p) => p.id === me)) el.classList.add('is-mine');
     const pic = document.createElement('div');
     pic.className = 'dn-loading-portrait';
-    pic.append(portraitImage(team, () => { pic.classList.add('is-missing'); pic.dataset.initial = (team ?? '?').slice(0, 1); }));
+    if (portraits) pic.append(portraitImage(team, () => { pic.classList.add('is-missing'); pic.dataset.initial = (team ?? '?').slice(0, 1); }));
+    else { pic.classList.add('is-missing'); pic.dataset.initial = (members[0]?.name ?? '?').slice(0, 1).toUpperCase(); } // (étape 665 : l'initiale du joueur)
     const name = document.createElement('div');
     name.className = 'dn-loading-team';
     name.textContent = team ?? '—';
+    name.hidden = !portraits; // (étape 665 : sans Dieu-roi — le nom du joueur est dans sa ligne)
     const list = document.createElement('ul');
     list.className = 'dn-loading-members';
     for (const p of members) {
@@ -113,7 +120,7 @@ export function createLoadingScreen() {
     root.style.setProperty('--teams', String(teams.length));
     const out = [];
     teams.forEach((team, i) => {
-      if (i) { const vs = document.createElement('div'); vs.className = 'dn-loading-vs'; vs.textContent = 'VS'; out.push(vs); }
+      if (i && versus) { const vs = document.createElement('div'); vs.className = 'dn-loading-vs'; vs.textContent = 'VS'; out.push(vs); }
       const mem = players.filter((p) => p.id === team);
       const b = teamBlock(mem[0]?.team ?? null, mem);
       b.style.animationDelay = `${i * 0.08}s`;

@@ -140,7 +140,7 @@ class RoomManager {
    * lastSeen : où elle a vu sa cible pour la dernière fois (une cible dans le brouillard : on va jusque-là, pas plus).
    */
   #chase = new WeakMap();
-  constructor({ maxRooms = 50, graceMs = 15000, emptyTtlMs = 60000, placeMs = PLACE_MS, startCountdownMs = 0, waitLoading = false, loadMinMs = 0, closeDelayMs = 60000, testStart = null, testPhase = null, testDarkEvent = null, cycle = false, fog: fogOn = zones.FOG, instantBuilds = false, batchEconomy = true, boulders = true, messengers = false, log = () => {} } = {}) {
+  constructor({ maxRooms = 50, graceMs = 15000, emptyTtlMs = 60000, placeMs = PLACE_MS, startCountdownMs = 0, waitLoading = false, loadMinMs = 0, closeDelayMs = 60000, testStart = null, testPhase = null, testDarkEvent = null, cycle = false, fog: fogOn = zones.FOG, instantBuilds = false, batchEconomy = true, boulders = true, messengers = false, solo = false, log = () => {} } = {}) {
     this.messengers = messengers; // étape 285 : chacun commence avec son messager (server.js : MESSENGER.start ; false pour les anciens tests)
     this.boulders = boulders; // étape 196 : rochers sur certaines ressources (false : aucun, pour les anciens tests)
     this.instantBuilds = instantBuilds; // (tests : constructions instantanées)
@@ -153,6 +153,7 @@ class RoomManager {
     this.closeDelayMs = closeDelayMs; // fin de partie : le salon se ferme tout seul après ce délai
     this.placeMs = placeMs;
     this.startCountdownMs = startCountdownMs; // étape 182 : compte à rebours dans le salon avant le lancement (0 : tout de suite)
+    this.solo = solo;                         // étape 665 : la partie solo (SoloNet, dans le navigateur)
     this.waitLoading = waitLoading;           // étape 182 : écran de chargement : la partie part quand tout le monde est prêt
     this.loadMinMs = loadMinMs;               // étape 184 : l'écran de chargement dure au moins ce temps
     this.maxRooms = maxRooms;
@@ -588,6 +589,7 @@ class RoomManager {
   #startProblem(room) {
     if (room.phase !== 'lobby') return 'bad_phase';
     if (room.def.placement && room.players.size < 2) return 'not_enough_players';
+    if (room.def.pillage && !this.solo && room.humans().length < 2) return 'not_enough_players'; // (étape 665 : Le Grand Pillage — en multijoueur, au moins deux joueurs ; seul : la partie solo)
     // (étape 454 : le même Dieu-roi pour tous est permis — plus de condition « deux Dieux-rois différents »)
     return null;
   }
@@ -654,6 +656,13 @@ class RoomManager {
     clearTimeout(room.loadTimer);
     g.startAt = startAt;
     for (const eco of Object.values(g.economy ?? {})) { eco.at = startAt; if (eco.zone) eco.zone.at = startAt; }
+    if (g.pillage) { // (étape 665 : Le Grand Pillage — le niveau commence à la fin de l'écran de chargement)
+      pillage.delayStart(g, startAt);
+      room.broadcast({ type: 'game_go', startAt, serverTime: now });
+      room.broadcast(pillage.armiesMessage(g, now)); g.sentAt = now; g.dirty = false;
+      this.log('tout le monde est prêt', room.code);
+      return;
+    }
     clearTimeout(room.placeTimer);
     room.placeTimer = setTimeout(() => this.#finishPlacement(room), startAt - now);
     room.broadcast({ type: 'game_go', startAt, serverTime: now });
@@ -725,9 +734,15 @@ class RoomManager {
   #launchPillage(room, now) {
     room.phase = 'playing';
     room.game = pillage.newGame(room.sortedPlayers(), now);
+    if (this.waitLoading) { // (étape 665 : l'écran de chargement, comme la Guerre — la partie part quand tout le monde est prêt)
+      room.game.loading = { ready: [], go: false, from: now };
+      const game = room.game;
+      clearTimeout(room.loadTimer);
+      room.loadTimer = setTimeout(() => { if (room.game === game) this.#go(room); }, LOAD_MAX_MS - GO_MS);
+    }
     room.bots = []; // (les IA de ce jeu ne sont pas encore prêtes : leur armée attend)
     const { spawns, startAt, seed, armies, mines, warriors, pickups, starts, level, levelFrom, levelAt } = room.game;
-    room.broadcast({ type: 'game_start', spawns, startAt, serverTime: now, seed, armies, mines, warriors, pickups, starts, level, levelFrom, levelAt }); // (étape 663 : les guerriers) // (étape 659 : les mines du niveau) // (étape 658 : les zones de départ, le décompte du niveau)
+    room.broadcast({ type: 'game_start', spawns, startAt, serverTime: now, seed, armies, mines, warriors, pickups, starts, level, levelFrom, levelAt, ...(room.game.loading && { loading: { ready: [] } }) }); // (étape 665 : l'écran de chargement) // (étape 663 : les guerriers) // (étape 659 : les mines du niveau) // (étape 658 : les zones de départ, le décompte du niveau)
     this.log('partie lancée (Grand Pillage)', room.code, seed);
     return { ok: true };
   }
@@ -1518,7 +1533,7 @@ class RoomManager {
 
   /** Étape 653 : Le Grand Pillage — ma tourelle a bougé ou tourné la tête (msg = { x, z, aim }). */
   pillageDrive(room, player, msg, now = Date.now()) {
-    if (room.phase !== 'playing' || !room.game?.pillage) return fail('bad_phase');
+    if (room.phase !== 'playing' || !room.game?.pillage || (room.game.loading && !room.game.loading.go)) return fail('bad_phase'); // (étape 665 : pas pendant le chargement)
     const res = pillage.drive(room.game, player.id, msg, now);
     if (res.fix) player.send({ type: 'turret_fix', ...res.fix, serverTime: now }); // (position refusée : la dernière valable)
     for (const ev of res.events ?? []) room.broadcast(ev); // (étape 662 : un bonus ramassé)
@@ -1527,7 +1542,7 @@ class RoomManager {
 
   /** Étape 653 : Le Grand Pillage — ma tourelle tire (msg = { aim }) ; le tir est montré à tous. */
   pillageFire(room, player, msg, now = Date.now()) {
-    if (room.phase !== 'playing' || !room.game?.pillage) return fail('bad_phase');
+    if (room.phase !== 'playing' || !room.game?.pillage || (room.game.loading && !room.game.loading.go)) return fail('bad_phase');
     const res = pillage.fire(room.game, player.id, msg, now);
     if (res.ok) room.broadcast(res.shot);
     return res;
@@ -4364,7 +4379,7 @@ class RoomManager {
   /** Le pas du moteur (appelé 20 fois par seconde) : combat, constructions, IA, brouillard, envois. */
   tick(now = Date.now()) {
     for (const room of this.rooms.values()) {
-      if (room.phase === 'playing' && room.game?.pillage) for (const ev of pillage.step(room.game, now)) room.broadcast(ev); // (étape 659 : les mines)
+      if (room.phase === 'playing' && room.game?.pillage && !(room.game.loading && !room.game.loading.go)) for (const ev of pillage.step(room.game, now)) room.broadcast(ev); // (étape 665 : rien pendant le chargement) // (étape 659 : les mines)
       if (room.game?.pillage && room.game.dirty && now - (room.game.sentAt ?? 0) >= pillage.SEND_MS) { // (étape 653 : les tourelles, 10 fois par seconde au plus)
         room.game.dirty = false;
         room.game.sentAt = now;

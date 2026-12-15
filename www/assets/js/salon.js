@@ -26,6 +26,10 @@ const SOLO = salon.dataset.solo === '1';
 const SLOTTED = gameId === 'guerre-des-dieux-rois' || gameId === 'le-grand-pillage'; // salon à 6 places : couleurs, IA (étape 652 : aussi Le Grand Pillage)
 const HEROES = gameId === 'guerre-des-dieux-rois'; // les Dieux-rois (équipes, portrait) : seulement la Guerre
 const BOTS = gameId !== 'le-grand-pillage'; // (étape 655 : Le Grand Pillage — pas d'IA dans le salon : le jeu a ses niveaux)
+// Étape 665 : l'écran de chargement de chaque jeu (la Guerre : celui par défaut)
+const LOADING_OPTIONS = {
+  'le-grand-pillage': { title: 'Le Grand Pillage', subtitle: 'Tenez bon face aux vagues ennemies', background: '/assets/img/abondance/le-grand-pillage/chargement.jpg', portraits: false, versus: false },
+};
 const BOT_LABELS = { easy: 'IA facile', normal: 'IA normale', hard: 'IA difficile' };
 
 const els = {
@@ -95,7 +99,7 @@ let countdownTimer = null;
 // Étape 182 : compte à rebours du salon (avant le lancement) et écran de chargement (entre le salon et la partie)
 let lobbyCountdownEnd = null, lobbyCountdownTimer = null, lobbyCountdownEl = null;
 let loadingScreen = null, loadingActive = false, loadingGo = false, loadedSent = false;
-const loading = () => (loadingScreen ??= createLoadingScreen());
+const loading = () => (loadingScreen ??= createLoadingScreen(LOADING_OPTIONS[gameId])); // (étape 665 : l'écran de chaque jeu)
 let startAtLocal = 0; // heure de départ, convertie sur l'horloge de cet ordinateur
 let gameHandle = null; // la scène 3D, une fois chargée
 let gameToken = 0; // sert à ignorer un chargement devenu inutile (partie déjà terminée)
@@ -162,8 +166,9 @@ function render() {
   els.start.textContent = lobbyCountdownEnd !== null ? 'Annuler le lancement' : 'Lancer la partie'; // (étape 182)
   if (SLOTTED) { // au moins un adversaire (joueur ou IA)
     // (étape 285 : chacun pour soi — un Dieu-roi par joueur)
-    els.start.disabled = HEROES && lobbyCountdownEnd === null && state.players.length < 2; // (pendant le compte à rebours : annuler ; étape 652 : le Grand Pillage se joue aussi seul)
-    els.start.title = HEROES && state.players.length < 2 ? 'Ajoute une IA dans une place libre, ou attends un autre joueur' : '';
+    const alone = (HEROES || !SOLO) && state.players.length < 2; // (étape 652 : le Grand Pillage se joue seul — en solo ; étape 665 : en multijoueur, au moins deux joueurs)
+    els.start.disabled = alone && lobbyCountdownEnd === null; // (pendant le compte à rebours : annuler)
+    els.start.title = !alone ? '' : HEROES ? 'Ajoute une IA dans une place libre, ou attends un autre joueur' : 'Attends qu’un autre joueur rejoigne la partie';
   }
   els.waiting.hidden = isHost;
   els.endGame.hidden = !isHost;
@@ -610,6 +615,7 @@ function renderSlots(isHost) {
   const items = [];
   for (let slot = 0; slot < state.maxPlayers; slot++) {
     const p = state.players.find((q) => q.slot === slot);
+    if (!p && SOLO && !BOTS) continue; // (étape 665 : Le Grand Pillage en solo — personne ne peut venir : pas de places libres)
     const li = document.createElement('li');
     li.className = 'slot';
     if (!p) li.classList.add('is-free');

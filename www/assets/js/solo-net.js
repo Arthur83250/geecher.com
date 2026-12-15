@@ -46,6 +46,7 @@ export class SoloNet {
       cycle: true,
       startCountdownMs: 0,
       waitLoading: true,
+      solo: true, // (étape 665 : Le Grand Pillage se lance seul)
       loadMinMs: 6000, // (l'écran de chargement : le temps de lire, et de tout préparer)
       log: () => {},
     });

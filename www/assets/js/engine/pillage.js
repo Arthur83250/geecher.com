@@ -516,6 +516,20 @@ export function checkOver(game, now) {
 }
 
 /**
+ * Étape 665 : l'écran de chargement est fini — la partie (le décompte du niveau, l'apparition des ennemis, leur départ) commence
+ * à `from` : toutes ses heures sont décalées d'autant.
+ */
+export function delayStart(game, from) {
+  const d = Math.round(from - (game.levelFrom ?? from));
+  if (!(d > 0)) return;
+  game.startAt = from;
+  game.levelFrom += d; game.levelAt += d;
+  for (const e of [...(game.mines ?? []), ...(game.warriors ?? [])]) { e.at += d; if (e.spawnAt !== undefined) e.spawnAt += d; }
+  for (const t of game.armies) for (const k of ['at', 'movedAt', 'drivenAt']) if (Number.isFinite(t[k])) t[k] += d;
+  game.dirty = true;
+}
+
+/**
  * Étape 664 : aller au niveau `n` (la console : « niveau n ») — les ennemis encore sur le terrain sont détruits, les tourelles
  * replacées dans leur zone de départ (les détruites reviennent), puis le décompte. Rend l'événement pour tous :
  * { type: 'level_start', level, levelFrom, levelAt, killed: [{ kind, x, z }] } (les ennemis détruits, pour leur animation).
