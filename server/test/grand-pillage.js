@@ -190,6 +190,44 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(pill.checkOver(g, now), null, 'une seule fois');
   });
 
+  await step('le boost : la réserve (3 s), pleine au début du niveau ; × 2 sur la vitesse ; 3 mines lâchent un bonus qui la remplit', async () => {
+    const g = pill.newGame([{ id: 'a', color: 0 }], 0, 31);
+    const t = g.armies[0], m = pill.pillageMap(g.seed);
+    assert.deepEqual([t.boost, t.boostMax], [3, 3], 'pleine');
+    assert.equal(g.mines.filter((q) => q.drop === 'boost').length, pill.LEVELS[0].boosts);
+    assert.equal(pill.LEVELS[0].boosts, 3);
+    // (la vitesse doublée, sur la terre ferme)
+    let a = { x: t.x, z: t.z }, b = { x: t.x, z: t.z };
+    const st = pill.turretStats(t.stats), dir = [-Math.sign(t.x) || 1, 0];
+    for (let k = 0; k < 6; k++) { a = pill.stepTurret(m, a, ...dir, 0.05, st); b = pill.stepTurret(m, b, ...dir, 0.05, pill.boosted(st)); }
+    assert.ok(Math.hypot(b.vx, b.vz) > Math.hypot(a.vx, a.vz) * 1.8, 'plus vite');
+    // (après le boost : elle ralentit en douceur, pas d'un coup)
+    const after = pill.stepTurret(m, { ...b, vx: st.speed * 2, vz: 0 }, 1, 0, 0.05, st);
+    assert.ok(after.vx > st.speed && after.vx < st.speed * 2, 'en douceur');
+    // (le serveur : la réserve se vide pendant le boost ; un saut à vitesse double est permis)
+    const now = g.levelAt + 1000;
+    t.drivenAt = now - 100; t.movedAt = now - 100;
+    const step2 = st.speed * 2 * 0.1;
+    const res = pill.drive(g, 'a', { x: t.x + dir[0] * step2, z: t.z, aim: 0, boost: true }, now);
+    assert.ok(res.ok, 'à vitesse double');
+    assert.ok(Math.abs(t.boost - 2.9) < 1e-6, 'la réserve se vide');
+    // (une mine porteuse détruite par un tir : son bonus tombe ; la tourelle passe dessus et la réserve est pleine)
+    const q = g.mines.find((o) => o.drop === 'boost');
+    const aim = 0.3, d = 8, now2 = now + 5000;
+    Object.assign(q, { x: Math.round((t.x + Math.sin(aim) * d) * 100) / 100, z: Math.round((t.z + Math.cos(aim) * d) * 100) / 100, path: [], at: now2 });
+    t.boost = 0.5;
+    const shot = pill.fire(g, 'a', { aim, dist: d }, now2);
+    assert.equal(shot.shot.drops.length, 1, 'le bonus tombe');
+    const drop = shot.shot.drops[0];
+    assert.deepEqual(g.pickups.map((p) => p.id), [drop.id]);
+    Object.assign(t, { x: drop.x + 1, z: drop.z, movedAt: now2 - 10000 });
+    const ev = pill.step(g, now2 + 50).filter((e) => e.type === 'pickup');
+    assert.equal(ev.length, 1);
+    assert.equal(ev[0].boost, 3, 'la réserve pleine');
+    assert.equal(t.boost, 3);
+    assert.equal(g.pickups.length, 0);
+  });
+
   await step('le collider des mines épouse leur contour : un tir les touche si son souffle atteint l\'araignée', async () => {
     assert.equal(pill.MINE_HIT, pill.MINE.radius + pill.SHOT_BLAST);
     assert.ok(pill.MINE.radius >= 1.9 && pill.MINE_HIT > 2.5, 'un peu plus large qu\'avant (2,5 m)');
@@ -276,7 +314,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
 
   await step('les caractéristiques ont des niveaux (1 à 50, plafonnés), aux valeurs rondes au niveau 1 ; la distance du tir est bornée', async () => {
     assert.equal(pill.STAT_MAX_LEVEL, 50);
-    assert.deepEqual(pill.STAT_KEYS.map((k) => pill.statValue(k, 1)), [12, 3, 4.5, 1, 180, 50, 10]);
+    assert.deepEqual(pill.STAT_KEYS.map((k) => pill.statValue(k, 1)), [12, 3, 4.5, 1, 180, 50, 10, 3]);
     assert.equal(pill.statValue('head', 2), 190);
     for (const k of pill.STAT_KEYS) {
       assert.equal(pill.statValue(k, 999), pill.statValue(k, 50), 'plafonné');

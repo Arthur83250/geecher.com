@@ -13,6 +13,7 @@ export const ACTIONS = [
   { id: 'down', label: 'Reculer', code: 'KeyS' },
   { id: 'right', label: 'Aller à droite', code: 'KeyD' },
   { id: 'aim', label: 'Viser plus près / plus loin (maintenir)', code: 'KeyF' },
+  { id: 'boost', label: 'Boost (maintenir)', code: 'Space' }, // (étape 662)
 ];
 // (non modifiables : la souris)
 const FIXED = [

@@ -725,8 +725,8 @@ class RoomManager {
     room.phase = 'playing';
     room.game = pillage.newGame(room.sortedPlayers(), now);
     room.bots = []; // (les IA de ce jeu ne sont pas encore prêtes : leur armée attend)
-    const { spawns, startAt, seed, armies, mines, starts, level, levelFrom, levelAt } = room.game;
-    room.broadcast({ type: 'game_start', spawns, startAt, serverTime: now, seed, armies, mines, starts, level, levelFrom, levelAt }); // (étape 659 : les mines du niveau) // (étape 658 : les zones de départ, le décompte du niveau)
+    const { spawns, startAt, seed, armies, mines, pickups, starts, level, levelFrom, levelAt } = room.game;
+    room.broadcast({ type: 'game_start', spawns, startAt, serverTime: now, seed, armies, mines, pickups, starts, level, levelFrom, levelAt }); // (étape 659 : les mines du niveau) // (étape 658 : les zones de départ, le décompte du niveau)
     this.log('partie lancée (Grand Pillage)', room.code, seed);
     return { ok: true };
   }
@@ -1496,6 +1496,7 @@ class RoomManager {
     if (room.phase !== 'playing' || !room.game?.pillage) return fail('bad_phase');
     const res = pillage.drive(room.game, player.id, msg, now);
     if (res.fix) player.send({ type: 'turret_fix', ...res.fix, serverTime: now }); // (position refusée : la dernière valable)
+    for (const ev of res.events ?? []) room.broadcast(ev); // (étape 662 : un bonus ramassé)
     return res;
   }
 

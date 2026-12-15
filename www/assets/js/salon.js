@@ -390,7 +390,7 @@ async function enterGame(game) {
       onStopExploit: (index) => net.send('stop_exploit', { index }),
       onBuyWorker: (qty = 1) => net.send('buy_worker', { qty }),
       onBuildArmy: (kind = 'infantry', barracks = undefined) => net.send('build_army', { kind, ...(barracks !== undefined && { barracks }) }), // type d'armée, dans une caserne (étape 133)
-      onDrive: (x, z, aim) => net.send('drive', { x, z, aim }), // (étape 653 : Le Grand Pillage — ma tourelle)
+      onDrive: (x, z, aim, boost = false) => net.send('drive', { x, z, aim, ...(boost && { boost: true }) }), // (étape 653 : Le Grand Pillage — ma tourelle ; étape 662 : en boost)
       onFire: (aim, dist) => net.send('fire', { aim, dist }), // (étape 656 : droit devant les canons, sur le cercle de visée)
       onMoveArmy: (id, x, z, opts = {}) => net.send('move_army', { id, x, z, ...(opts.group && { group: true }) }), // (étape 161 : en groupe, les chemins convergent)
       onMoveBarracks: (id, x, z) => net.send('move_barracks', { id, x, z }), // (étape 162 : la caserne marche)
@@ -856,6 +856,7 @@ function handleMessage(msg) {
     case 'turret_fix':  // … ma position refusée par le serveur : la dernière valable
     case 'mine_boom':   // … étape 659 : une mine explose contre une tourelle
     case 'turret_down': // … une tourelle détruite
+    case 'pickup':      // … étape 662 : un bonus ramassé
       gameHandle?.onEvent?.(msg);
       return;
 

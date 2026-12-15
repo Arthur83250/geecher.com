@@ -22,12 +22,14 @@
 // partie » (tout le monde revient au salon) ; à plusieurs, un joueur sans tourelle regarde les autres finir le niveau (spectateur).
 // Étape 661 : les PV et les dégâts s'affichent tels quels (50, 10) — les autres caractéristiques, en niveaux ; pendant le
 // décompte, les ennemis surgissent un par un (de l'échelle 0 à 1), chacun à son heure (spawnAt), jusqu'à la fin du décompte.
+// Étape 662 : le BOOST — Espace (maintenu, ou un appui bref) : la tourelle va deux fois plus vite et sa réserve (la jauge de la
+// case « Boost », à gauche) se vide ; des mines lâchent en mourant un bonus (pickups.js : l'icône en hologramme) qui la remplit.
 // Ma tourelle bouge tout de suite, ici (mêmes règles que le serveur : engine/pillage.js), et le serveur vérifie sa position.
 // L'interface autour (sortie, paramètres) vient du salon ; ici : plein écran, volume, la liste des joueurs.
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { pillageMap, stepTurret, turnHead, shotImpact, shotDistance, turretStats, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R } from '../../engine/pillage.js';
+import { pillageMap, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -35,6 +37,7 @@ import { noFog } from '../../biomes/abondance/fog-of-war.js';
 import { createArmies } from '../../biomes/abondance/army.js';
 import { createEffects } from '../../biomes/abondance/effects.js';
 import { loadKeys, createKeySettings } from './keys.js';
+import { createPickups, BOOST_COLOR, BOOST_ICON } from './pickups.js';
 import { selRingGeometry, SEL_RING_SPIN, SEL_RING_WIDTH } from '../../biomes/abondance/sel-ring.js';
 import { setGameSettings } from '../../sound-settings.js';
 import { createRosterPanel } from '../shared/roster-panel.js';
@@ -54,6 +57,7 @@ const SFX_LEVEL = new URL('../../../audio/abondance/ui/annonce-phase.mp3', impor
 const SFX_MINE_BOOM = new URL('../../../audio/abondance/effets/mine-explosion.mp3', import.meta.url).href;
 const SFX_MINE_DOWN = new URL('../../../audio/abondance/effets/mine-destruction.mp3', import.meta.url).href;
 const SFX_TURRET_DOWN = new URL('../../../audio/abondance/effets/tourelle-destruction.mp3', import.meta.url).href;
+const SFX_PICKUP = new URL('../../../audio/abondance/effets/livion-bouclier-on.mp3', import.meta.url).href; // (étape 662 : un bonus ramassé)
 const ENEMY_COLOR = '#b44dff'; // les yeux des mines ennemies
 const ZONE_FADE_MS = 1500;     // (étape 659 : les zones de départ s'effacent après le décompte)
 
@@ -69,6 +73,7 @@ const STAT_UI = [
   { key: 'range', label: 'Portée', c1: '#ea580c', c2: '#fbbf24', icon: svg('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/>'), real: (v) => `${fr(v)} m` },
   { key: 'reload', label: 'Recharge', c1: '#6d28d9', c2: '#c084fc', icon: svg('<path d="M7 3h10M7 21h10"/><path d="M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/>'), real: (v) => `${fr(v, 2)} s entre deux tirs` },
   { key: 'speed', label: 'Vitesse', c1: '#0e7490', c2: '#22d3ee', icon: svg('<path d="M4 6l6 6-6 6M12 6l6 6-6 6"/>'), real: (v) => `${fr(v, 2)} m/s` },
+  { key: 'boost', gauge: true, label: 'Boost', c1: '#4338ca', c2: BOOST_COLOR, icon: svg(`<path d="${BOOST_ICON}"/><path d="M8 22h8"/>`), real: (v) => `réserve de ${fr(v, 1)} s — vitesse × 2 (Espace)` },
   { key: 'startup', label: 'Accélération', c1: '#15803d', c2: '#4ade80', icon: svg('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'), real: (v) => `pleine vitesse en ${fr(v, 2)} s` },
   { key: 'hp', raw: true, label: 'Points de vie', c1: '#b91c1c', c2: '#f87171', icon: svg('<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/>'), real: (v) => `${fr(v, 0)} PV` },
   { key: 'damage', raw: true, label: 'Dégâts', c1: '#a16207', c2: '#facc15', icon: svg('<path d="M12 2l2.2 5.6L20 6l-3 5.2L22 14l-5.8.9L17 21l-5-3.6L7 21l.8-6.1L2 14l5-2.8L4 6l5.8 1.6z"/>'), real: (v) => `${fr(v, 0)} PV par tir` },
@@ -113,7 +118,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
   sun.position.set(-60, 110, 80);
   scene.add(sun);
   const effects = createEffects({ scene, groundY: GROUND_Y });
-  preloadSfx([SFX_SHOT, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN]);
+  const pickups = createPickups({ scene, groundY: GROUND_Y }); // (étape 662 : les bonus au sol)
+  pickups.set(game.pickups ?? []);
+  preloadSfx([SFX_PICKUP, SFX_SHOT, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN]);
 
   // ----- Caméra : toute l'île à l'écran (zoom 1) ; la molette zoome un peu, la caméra suit alors ma tourelle -----
   const box = terrain.landBounds();
@@ -198,6 +205,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
     stats.append(box);
     return { u, box, value, fill };
   });
+  const boostFill = statBoxes.find((b) => b.u.gauge)?.fill ?? null; // (étape 662 : la jauge de la réserve de boost)
+  if (boostFill) boostFill.style.transition = 'width .1s linear';
   let statsKey = '';
   /** Les niveaux de ma tourelle, dans les cases. */
   function showStats(levels) {
@@ -207,7 +216,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
     for (const { u, box, value, fill } of statBoxes) {
       const lv = Math.max(1, Math.min(STAT_MAX_LEVEL, levels[u.key] ?? 1));
       value.textContent = u.raw ? fr(statValue(u.key, lv), 0) : String(lv); // (étape 661 : les PV et les dégâts, tels quels)
-      fill.style.width = `${(lv / STAT_MAX_LEVEL) * 100}%`;
+      if (!u.gauge) fill.style.width = `${(lv / STAT_MAX_LEVEL) * 100}%`; // (le boost : sa jauge montre la réserve)
       box.title = `${u.label} : niveau ${lv} sur ${STAT_MAX_LEVEL} — ${u.real(statValue(u.key, lv))}`;
     }
   }
@@ -330,6 +339,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
   const shown = new Map();
   const myTurret = () => armyList.find((a) => a.owner === myId) ?? null;
   let st = turretStats(); // (les valeurs de ma tourelle, selon ses niveaux)
+  let fuel = 0, fuelMax = 0, tapUntil = 0, boosting = false; // (étape 662 : ma réserve de boost, en s)
   let aimDist = st.range, aimDir = -1; // le cercle de visée : sa distance, et le sens où F le fait aller (−1 : vers moi)
 
   /** Une nouvelle liste du serveur. La mienne garde la position de ma conduite (le serveur la suit, avec un peu de retard). */
@@ -344,6 +354,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
       showStats(levels);
       const next = turretStats(levels);
       st = next;
+      if (t.boostMax !== undefined && (t.boostMax !== fuelMax || (t.boost ?? 0) > fuel + 0.5)) { fuelMax = t.boostMax; fuel = t.boost ?? fuelMax; } // (un niveau commence, ou la réserve remplie)
       aimDist = shotDistance(aimDist, st.range);
     }
   }
@@ -382,10 +393,11 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
   const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '') || e.target?.isContentEditable;
   const onKeyDown = (e) => {
     if (!Object.values(keys).includes(e.code) || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === keys.boost && !e.repeat) tapUntil = performance.now() + BOOST_TAP_S * 1000; // (un appui bref : un petit boost)
     held.add(e.code);
     e.preventDefault();
   };
-  const onKeyUp = (e) => { held.delete(e.code); };
+  const onKeyUp = (e) => { held.delete(e.code); if (Object.values(keys).includes(e.code) && !typing(e)) e.preventDefault(); }; // (Espace n'appuie pas sur un bouton)
   const onBlur = () => held.clear();
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
@@ -461,7 +473,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
       if (held.has(keys.left)) mx -= 1;
       if (held.has(keys.right)) mx += 1;
       if (frozen) { mx = mz = 0; me.vx = me.vz = 0; }
-      Object.assign(me, stepTurret(map, me, Math.sign(mx), Math.sign(mz), dt, st));
+      boosting = !frozen && fuel > 0 && (held.has(keys.boost) || now < tapUntil);
+      if (boosting) fuel = Math.max(0, fuel - dt);
+      Object.assign(me, stepTurret(map, me, Math.sign(mx), Math.sign(mz), dt, boosting ? boosted(st) : st));
       // F maintenue : le cercle de visée va et vient entre le plus court et la portée
       if (held.has(keys.aim)) {
         const lo = shotDistance(0, st.range), hi = st.range;
@@ -482,7 +496,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
       else Object.assign(me, turnHead(me, me.a, dt, st));
       armies.drive(t.id, me.x, me.z, me.a, true);
       const changed = !sent || Math.abs(sent.x - me.x) > 0.01 || Math.abs(sent.z - me.z) > 0.01 || Math.abs(Math.atan2(Math.sin(sent.aim - me.a), Math.cos(sent.aim - me.a))) > 0.03;
-      if (changed && !frozen && now - sentAt >= SEND_MS) { sentAt = now; sent = { x: r2(me.x), z: r2(me.z), aim: r2(me.a) }; onDrive?.(sent.x, sent.z, sent.aim); }
+      if (changed && !frozen && now - sentAt >= SEND_MS) { sentAt = now; sent = { x: r2(me.x), z: r2(me.z), aim: r2(me.a) }; onDrive?.(sent.x, sent.z, sent.aim, boosting); }
       const color = colorOf(myId);
       markMat.color.set(color);
       const [ix, iz] = shotImpact(map, me.x, me.z, me.a, aimDist, st.range); // (là où tomberait le tir : le cercle de visée)
@@ -531,6 +545,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
     }
     // Étape 661 : les ennemis surgissent un par un pendant le décompte
     if (mineList.some((m) => (m.spawnAt ?? 0) <= clock()) && visibleMines().length !== minesShown) pushArmies(true);
+    if (boostFill) boostFill.style.width = `${fuelMax ? (fuel / fuelMax) * 100 : 0}%`;
+    pickups.update(dt);
     effects.update(dt);
     armies.update(dt, clock(), container.clientWidth, container.clientHeight);
     fullscreen.update?.();
@@ -545,13 +561,14 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
       myId = me;
       for (const p of players) spawnOf[p.id] = spawns[p.id] ?? 1;
       rosterPanel.update({ list: players.map((p) => ({ id: p.id, name: p.name, connected: p.connected, bot: p.bot ?? null, spawn: spawns[p.id] ?? 1 })), me, hostId });
-      armies.set([], colorOf); pushArmies(); // (les couleurs sont connues)
+      armies.set([], colorOf); setList(armyList); // (les couleurs sont connues ; ma tourelle aussi : ses caractéristiques, sa réserve de boost)
       showStarts();
     },
     /** Étape 653 : les tourelles (positions, têtes) annoncées par le serveur. */
     onTurrets(msg) {
       syncClock(msg.serverTime);
       if (msg.mines) mineList = msg.mines;
+      if (msg.pickups) pickups.set(msg.pickups);
       setList(msg.armies);
       if (msg.starts) { starts = msg.starts; showStarts(); }
       if (msg.levelAt) {
@@ -575,6 +592,11 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
         }
         if (gone) { pushArmies(); playSfx(SFX_MINE_DOWN, { volume: 0.7 }); }
       }
+      if (msg?.type === 'turret_shot') for (const d of msg.drops ?? []) pickups.add(d); // (étape 662 : un bonus tombe)
+      if (msg?.type === 'pickup') { // un bonus ramassé
+        pickups.collect(msg.id);
+        if (msg.owner === myId) { fuel = msg.boost ?? fuelMax; playSfx(SFX_PICKUP, { volume: 0.75 }); }
+      }
       if (msg?.type === 'mine_boom') { // une mine explose contre une tourelle
         syncClock(msg.serverTime);
         mineList = mineList.filter((q) => q.id !== msg.id);
@@ -582,6 +604,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
         const t = armyList.find((a) => a.id === msg.target);
         if (t) t.hp = msg.hp;
         pushArmies();
+        if (msg.drop) pickups.add(msg.drop);
         if (!document.hidden) effects.fireball(msg.x, msg.z, 3.2, 0.45);
         playSfx(SFX_MINE_BOOM, { volume: t?.owner === myId ? 0.85 : 0.5 });
       }
@@ -616,7 +639,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', noMenu);
       if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); }
-      try { volume.dispose?.(); fullscreen.dispose?.(); rosterPanel.dispose?.(); armies.dispose(); effects.dispose(); } catch (err) { console.error(err); }
+      try { volume.dispose?.(); fullscreen.dispose?.(); rosterPanel.dispose?.(); armies.dispose(); effects.dispose(); pickups.dispose(); } catch (err) { console.error(err); }
       island.dispose(); ocean?.dispose(); falls?.dispose();
       markMat.dispose(); zoneGeo.dispose(); // (la forme de l'arc est partagée : sel-ring.js)
       for (const m of zoneMeshes.values()) m.material.dispose();
