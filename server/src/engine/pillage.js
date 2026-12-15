@@ -44,6 +44,10 @@
 // au contact (WARRIOR) ; un tir abîme l'armée (ses PV : WARRIOR.hp par soldat — elle perd ses soldats un à un). Un niveau est
 // gagné quand tous ses ennemis sont détruits : après une pause (LEVEL_PAUSE_MS), le suivant commence (les tourelles détruites
 // reviennent, toutes repartent de leur zone de départ) ; après le dernier, la partie est gagnée (game.over, reason 'victory').
+//
+// Étape 664 : une armée de guerriers a 1 PV par soldat (10 soldats : 10 PV) ; mines et armées classiques (pas obscures).
+// « Réessayer » après la fin de partie (retry : niveau 1, caractéristiques de départ) ; la console F4 : « niveau N » (gotoLevel —
+// les ennemis encore sur le terrain sont détruits, les tourelles replacées dans leur zone de départ).
 // Ce fichier est partagé avec le navigateur (copie : www/assets/js/engine/pillage.js).
 
 import { generateMap, walkableAt, onIsland, findPath } from '../biomes/abondance/map-gen.js';
@@ -110,10 +114,10 @@ export const LEVELS = Object.freeze([
   Object.freeze({ n: 2, mines: 10, warriors: 10, men: 10, boosts: 3 }), // (étape 663 : 10 armées de 10 guerriers, 10 mines)
 ]);
 /**
- * Étape 663 : les guerriers — PV par soldat, dégâts par soldat à chaque coup (toutes les `cadence` s, au contact), vitesse (celle
+ * Étape 663 : les guerriers — PV par soldat (étape 664 : 1 — une armée de 10 soldats a 10 PV), dégâts par soldat à chaque coup (toutes les `cadence` s, au contact), vitesse (celle
  * de la Guerre, avec l'amélioration de vitesse : 1,7 × 1,8 m/s), et le délai entre deux recalculs de leur chemin.
  */
-export const WARRIOR = Object.freeze({ hp: 10, damage: 1, cadence: 2, speed: armySpeedOf('infantry', 2), followMs: 400 });
+export const WARRIOR = Object.freeze({ hp: 1, damage: 1, cadence: 2, speed: armySpeedOf('infantry', 2), followMs: 400 });
 export const LEVEL_PAUSE_MS = 3000;    // ms : entre la fin d'un niveau et le début du suivant
 /** Le rayon (m) d'une armée de `men` soldats (sa formation : le soldat le plus éloigné du centre, et sa carrure — army.js). */
 export function armyRadius(men) {
@@ -286,7 +290,7 @@ export function startLevel(game, n, now) {
   for (let k = 0; k < (def.mines ?? 0); k++) {
     const p = spot(8);
     if (!p) break;
-    const m = { id: game.nextMineId++, kind: 'mine', owner: 'enemy', dark: true, hp: MINE.hp, maxHp: MINE.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: TURRET_SPEED * MINE.speedMult };
+    const m = { id: game.nextMineId++, kind: 'mine', owner: 'enemy', hp: MINE.hp, maxHp: MINE.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: TURRET_SPEED * MINE.speedMult };
     const q = waypoint(game, map, m.x, m.z);
     if (q) m.path = [q];
     game.mines.push(m); all.push(m);
@@ -295,7 +299,7 @@ export function startLevel(game, n, now) {
     const p = spot(10);
     if (!p) break;
     const men = def.men ?? 10, hp = men * WARRIOR.hp;
-    const w = { id: game.nextMineId++, kind: 'infantry', owner: 'enemy', dark: true, men, hp, maxHp: hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: WARRIOR.speed };
+    const w = { id: game.nextMineId++, kind: 'infantry', owner: 'enemy', men, hp, maxHp: hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: WARRIOR.speed };
     game.warriors.push(w); all.push(w);
   }
   const carriers = [...all]; // (étape 662 : les porteurs de bonus de boost, au hasard)
@@ -511,6 +515,32 @@ export function checkOver(game, now) {
   return { type: 'game_over', ...game.over, serverTime: now };
 }
 
+/**
+ * Étape 664 : aller au niveau `n` (la console : « niveau n ») — les ennemis encore sur le terrain sont détruits, les tourelles
+ * replacées dans leur zone de départ (les détruites reviennent), puis le décompte. Rend l'événement pour tous :
+ * { type: 'level_start', level, levelFrom, levelAt, killed: [{ kind, x, z }] } (les ennemis détruits, pour leur animation).
+ */
+export function gotoLevel(game, n, now) {
+  const killed = [];
+  for (const m of game.mines ?? []) if ((m.spawnAt ?? 0) <= now) { const p = now < (game.levelAt ?? 0) ? m : minePos(m, now); killed.push({ kind: 'mine', x: round2(p.x), z: round2(p.z) }); }
+  for (const w of game.warriors ?? []) if ((w.spawnAt ?? 0) <= now) { const p = armyPosAt(w, now); killed.push({ kind: w.kind, x: round2(p.x), z: round2(p.z) }); }
+  startLevel(game, Math.max(1, Math.min(LEVELS.length, Math.floor(n))), now);
+  return { type: 'level_start', level: game.level, levelFrom: game.levelFrom, levelAt: game.levelAt, killed, serverTime: now };
+}
+
+/**
+ * Étape 664 : RÉESSAYER (après la fin de partie) — la partie reprend au niveau 1, toutes les tourelles de retour, leurs
+ * caractéristiques remises à leurs valeurs de départ. Rend l'événement pour tous : { type: 'game_retry', …level_start }.
+ */
+export function retry(game, now) {
+  for (const t of Object.values(game.fallen ?? {})) if (game.starts.some((z) => z.owner === t.owner)) game.armies.push(t);
+  game.fallen = {};
+  for (const t of game.armies) { t.stats = baseLevels(); t.level = 1; }
+  delete game.over;
+  game.startAt = now;
+  return { ...gotoLevel(game, 1, now), type: 'game_retry' };
+}
+
 /** Un joueur quitte la partie : sa tourelle disparaît. */
 export function removePlayer(game, playerId) {
   game.armies = game.armies.filter((a) => a.owner !== playerId);
@@ -523,7 +553,7 @@ export const armiesMessage = (game, now) => ({
   type: 'turrets',
   armies: game.armies.map(({ id, owner, kind, level, stats, hp, maxHp, boost, boostMax, x, z, aim }) => ({ id, owner, kind, level, stats, hp, maxHp, boost: round2(boost ?? 0), boostMax, x, z, aim, path: [], at: now })),
   pickups: game.pickups ?? [], // (étape 662)
-  mines: (game.mines ?? []).map(({ id, kind, owner, dark, hp, maxHp, x, z, path, at, speed, spawnAt }) => ({ id, kind, owner, dark, hp, maxHp, x, z, path, at, speed, spawnAt })), // (étape 659)
-  warriors: (game.warriors ?? []).map(({ id, kind, owner, dark, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged }) => ({ id, kind, owner, dark, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged: !!engaged })), // (étape 663)
+  mines: (game.mines ?? []).map(({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt }) => ({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt })), // (étape 659)
+  warriors: (game.warriors ?? []).map(({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged }) => ({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged: !!engaged })), // (étape 663)
   starts: game.starts ?? [], level: game.level, levelFrom: game.levelFrom, levelAt: game.levelAt, serverTime: now,
 });

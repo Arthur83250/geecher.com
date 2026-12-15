@@ -247,7 +247,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(g.mines.length, 10);
     assert.equal(g.warriors.length, 10);
     for (const w of g.warriors) {
-      assert.deepEqual([w.kind, w.men, w.hp], ['infantry', 10, 100]);
+      assert.deepEqual([w.kind, w.men, w.hp, w.dark], ['infantry', 10, 10, undefined]); // (étape 664 : 1 PV par soldat ; armées classiques)
       assert.ok(Math.abs(w.speed - 1.7 * 1.8) < 1e-9, 'la vitesse des guerriers de la Guerre, améliorée');
       assert.ok(!pill.inStartZone(g, w.x, w.z, 5));
     }
@@ -279,7 +279,8 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     Object.assign(w, { x: Math.round((t2.x + Math.sin(aim) * 8) * 100) / 100, z: Math.round((t2.z + Math.cos(aim) * 8) * 100) / 100, path: [], at });
     const res = pill.fire(g2, 'a', { aim, dist: 8 }, at);
     const h = res.shot.hits.find((q) => q.id === w.id);
-    assert.deepEqual([h.hp, h.men], [90, 9]);
+    assert.equal(h.hp, 0, 'étape 664 : 10 soldats, 10 PV — un tir (10 dégâts) détruit l\'armée');
+    assert.ok(!g2.warriors.includes(w));
   });
 
   await step('le dernier niveau gagné : victoire, fin de partie', async () => {
@@ -406,7 +407,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(!got.some((q) => q.type === 'turret_shot' || q.type === 'error'), 'ignoré, sans message d\'erreur');
   });
 
-  await step('au salon (à deux) : fin de partie annoncée à tous quand la dernière tourelle tombe ; « Quitter la partie » ramène tout le monde au salon', async () => {
+  await step('au salon (à deux) : fin de partie annoncée à tous quand la dernière tourelle tombe ; « Réessayer » ; la console (niveau N) ; « Quitter la partie » ramène tout le monde au salon', async () => {
     const { RoomManager } = require('../src/engine/rooms.js');
     const fakeWs = () => { const ws = { readyState: 1, sent: [], send(x) { ws.sent.push(JSON.parse(x)); } }; return ws; };
     const manager = new RoomManager({ batchEconomy: false });
@@ -426,6 +427,36 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(!wa.sent.some((m) => m.type === 'game_over'), 'Bob joue encore');
     kill(pb.id);
     for (const ws of [wa, wb]) assert.ok(ws.sent.some((m) => m.type === 'game_over' && m.reason === 'defeat'), 'fin de partie pour tous');
+    // (étape 664 : « Réessayer » — tout le monde repart au niveau 1, caractéristiques de départ)
+    g.armies[0] && (g.armies[0].stats.range = 7);
+    for (const t of Object.values(g.fallen)) t.stats.range = 7;
+    wa.sent.length = wb.sent.length = 0;
+    assert.ok(manager.retryGame(room, pb, t).ok);
+    for (const ws of [wa, wb]) assert.ok(ws.sent.some((m) => m.type === 'game_retry' && m.level === 1), 'annoncé à tous');
+    assert.ok(!g.over && g.level === 1 && g.armies.length === 2);
+    for (const q of g.armies) assert.deepEqual([q.stats.range, q.hp], [1, q.maxHp]);
+    assert.equal(manager.retryGame(room, pb, t).ok, false, 'seulement après la fin de partie');
+    // (étape 664 : la console — « niveau 2 », pour le maître du salon, après la phrase d'activation)
+    const res = () => wa.sent.filter((m) => m.type === 'cheat_result').pop();
+    manager.cheat(room, pa, { text: 'niveau 2' }, t);
+    assert.equal(res().ok, false, 'pas encore activées');
+    manager.cheat(room, pa, { text: 'apeus is the best' }, t);
+    assert.equal(res().ok, true);
+    t += g.levelAt - t + 2000; manager.tick(t); // (les mines sont sur le terrain)
+    for (const q of g.armies) q.x += 3;
+    const before = g.mines.length;
+    wb.sent.length = 0;
+    manager.cheat(room, pa, { text: 'niveau 2' }, t);
+    assert.equal(res().ok, true);
+    const ls = wb.sent.find((m) => m.type === 'level_start');
+    assert.ok(ls && ls.level === 2 && ls.killed.length === before, 'les ennemis du niveau précédent détruits');
+    assert.ok(wb.sent.some((m) => m.type === 'turrets' && m.warriors.length === 10));
+    for (const q of g.armies) { const z = g.starts.find((s) => s.owner === q.owner); assert.deepEqual([q.x, q.z], [z.x, z.z], 'replacées dans leur zone'); }
+    manager.cheat(room, pa, { text: 'niveau 9' }, t);
+    assert.equal(res().ok, false);
+    manager.cheat(room, pb, { text: 'niveau 1' }, t);
+    assert.equal(wb.sent.filter((m) => m.type === 'cheat_result').pop().ok, false, 'réservé au maître du salon');
+    g.over = { reason: 'defeat' };
     assert.ok(manager.closeGame(room, pb).ok);
     assert.equal(room.phase, 'lobby');
     for (const ws of [wa, wb]) assert.ok(ws.sent.some((m) => m.type === 'game_end'), 'retour au salon');

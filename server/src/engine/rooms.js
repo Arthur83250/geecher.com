@@ -398,6 +398,7 @@ class RoomManager {
     if (text === 'apeus is the best') { room.devBy = player.id; this.log('cheat', room.code, player.id, 'activées'); return reply(true, 'dev commands are enabled'); }
     if (room.devBy !== player.id) return reply(false, 'Commande inconnue.');
     const game = room.game;
+    if (game?.pillage) return this.#pillageCheat(room, player, text, reply, now); // (étape 664 : Le Grand Pillage, ses propres commandes)
     if (!game?.economy || game.over) return reply(false, 'Aucune partie en cours.');
     const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(' '); // (sans accents : « obscurité » = « obscurite »)
     if (words.length === 1 && words[0] === 'god') { // (étape 382 : « god » — tous les joueurs : 9999 de tout, plus de brouillard, constructions en 1 s)
@@ -1488,6 +1489,30 @@ class RoomManager {
     army.autoTarget = null;
     this.#chase.delete(army);
     this.#announceEconomy(room, now);
+    return { ok: true };
+  }
+
+  /** Étape 664 : Le Grand Pillage — les commandes de la console : « niveau N » (aller au niveau N). */
+  #pillageCheat(room, player, text, reply, now) {
+    const game = room.game;
+    if (room.phase !== 'playing' || game.over) return reply(false, 'Aucune partie en cours.');
+    const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(' ');
+    if (words.length !== 2 || words[0] !== 'niveau') return reply(false, 'Commande inconnue (niveau N).');
+    const n = Number(words[1]), max = pillage.LEVELS.length;
+    if (!/^\d{1,3}$/.test(words[1]) || n < 1 || n > max) return reply(false, `Usage : niveau N (N de 1 à ${max}).`);
+    this.log('cheat', room.code, player.id, 'niveau', n);
+    room.broadcast(pillage.gotoLevel(game, n, now));
+    room.broadcast(pillage.armiesMessage(game, now)); game.sentAt = now; game.dirty = false;
+    return reply(true, `Niveau ${n}.`);
+  }
+
+  /** Étape 664 : Le Grand Pillage — « Réessayer » (après la fin de partie) : la partie reprend au niveau 1, pour tous. */
+  retryGame(room, player, now = Date.now()) {
+    const game = room.game;
+    if (room.phase !== 'playing' || !game?.pillage || !game.over) return fail('bad_phase');
+    room.broadcast(pillage.retry(game, now));
+    room.broadcast(pillage.armiesMessage(game, now)); game.sentAt = now; game.dirty = false;
+    this.log('réessayer (Grand Pillage)', room.code, player.id);
     return { ok: true };
   }
 

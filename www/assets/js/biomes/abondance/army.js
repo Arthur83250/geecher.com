@@ -606,7 +606,7 @@ function tones(hex, kind = 'infantry', dark = false) {
   return { men: new THREE.Color('#b0843f'), flag: base.clone(), pole: new THREE.Color('#4a3422'), gear: new THREE.Color('#b9c1cb'), skin: new THREE.Color('#dcaa82'), ...((kind === 'infantry' || kind === 'archer' || kind === 'saboteur') && { skin: new THREE.Color('#ffffff') }), ...Object.fromEntries((BRONZE_PARTS[kind] ?? []).map((k) => [k, new THREE.Color(BRONZE)])) }; // (étapes 617-618 : la tête texturée ; étape 619 : le bronze) // (étape 616 : l'armure et le casque du guerrier ; étape 617 : bronze lisse, la tête texturée — peau) (étape 243-244 : skin = le corps des soldats, faces « default.color » — beige couleur de peau)
 }
 
-export function createArmies({ scene, groundY = 0, container = null, camera = null, clock = Date.now, badges = true }) { // (étape 653 : badges — false : pas de pastille au-dessus des armées) // clock : heure de la partie (figée en pause)
+export function createArmies({ scene, groundY = 0, container = null, camera = null, clock = Date.now, badges = true, banners = true }) { // (étape 664 : banners — false : pas de grande bannière au milieu des armées, ni sa jauge de vie) // (étape 653 : badges — false : pas de pastille au-dessus des armées) // clock : heure de la partie (figée en pause)
   const group = new THREE.Group();
   scene.add(group);
   let hiddenFn = null; // brouillard de guerre
@@ -904,7 +904,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       const troop = walkers(army.kind ?? 'infantry') ? new THREE.Group() : node;
       if (geo.skinned) { rig = makeTrollRig(geo, materials); troop.add(rig.root); Object.assign(meshes, rig.meshes); } // (étape 646 : le géant articulé)
       else for (const k of ['men', 'flag', 'pole', 'gear', 'skin', 'helm', 'armor', 'pack']) if (geo[k] && materials[k]) troop.add(meshes[k] = new THREE.Mesh(geo[k], materials[k]));
-      if (geo.bannerFlag) node.add(meshes.bannerFlag = new THREE.Mesh(geo.bannerFlag, materials.banner ?? materials.flag), meshes.bannerPole = new THREE.Mesh(geo.bannerPole, materials.pole));
+      if (geo.bannerFlag && banners) node.add(meshes.bannerFlag = new THREE.Mesh(geo.bannerFlag, materials.banner ?? materials.flag), meshes.bannerPole = new THREE.Mesh(geo.bannerPole, materials.pole));
       if (troop !== node) node.add(troop);
       node.userData.troop = troop;
     }
@@ -913,7 +913,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
     blob.material = armyBlobMaterial(); // (étape 574)
     node.add(blob);
     let hpBar = null;
-    if (tiered(army.kind ?? 'infantry')) { // jauge de vie dans la bannière
+    if (tiered(army.kind ?? 'infantry') && banners) { // jauge de vie dans la bannière
       const g = hpBarGeometries();
       const backMat = new THREE.MeshBasicMaterial({ color: '#1b1b1b', transparent: true, opacity: 0.75 });
       const fillMat = new THREE.MeshBasicMaterial({ color: '#4ccd5a' });

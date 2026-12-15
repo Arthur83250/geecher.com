@@ -38,6 +38,7 @@ const CLIENT_TYPES = new Set([
   'recruit',
   'attack',
   'close_game',
+  'retry_game', // (étape 664 : Le Grand Pillage — rejouer depuis le niveau 1, après la fin de partie)
   'upgrade',
   'repair',
   'cancel_repair',

@@ -44,6 +44,7 @@ import { createRosterPanel } from '../shared/roster-panel.js';
 import { colorFor } from '../shared/palette.js';
 import { createFullscreenButton } from '../guerre-des-dieux-rois/hud/fullscreen.js';
 import { createVolumeControl } from '../guerre-des-dieux-rois/hud/volume.js';
+import { createDevConsole } from '../guerre-des-dieux-rois/dev-console.js'; // (étape 664 : la console de développement — F4)
 import { playSfx, preloadSfx } from '../../sound.js';
 
 const ELEVATION = Math.PI / 4; // la même vue que la Guerre : 45°, la carte alignée sur l'écran
@@ -86,7 +87,7 @@ function defaultRendererFactory(canvas) {
   return new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'default' });
 }
 
-export async function createGame({ container, game = {}, onDrive, onFire, onCloseGame, onClientLog, rendererFactory = defaultRendererFactory } = {}) {
+export async function createGame({ container, game = {}, onDrive, onFire, onCloseGame, onRetry, onCheat, onClientLog, rendererFactory = defaultRendererFactory } = {}) {
   // ----- La carte -----
   const map = pillageMap(game.seed ?? 1);
   const terrain = terrainOf(map);
@@ -224,6 +225,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
   }
   showStats(baseLevels());
   topLeft.append(topRow, stats);
+  const devConsole = createDevConsole({ parent: topLeft, onSend: (text) => onCheat?.(text) }); // (étape 664 : sous les caractéristiques ; F4)
   // Étape 655 : la barre de recharge (violette), au-dessus de ma tourelle, après un tir
   const reload = document.createElement('div');
   reload.className = 'gp-reload';
@@ -289,8 +291,17 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
   overBtn.type = 'button';
   overBtn.textContent = 'Quitter la partie';
   overBtn.style.cssText = 'font-size:1.05rem;padding:.7rem 1.6rem';
-  overBtn.addEventListener('click', () => { overBtn.disabled = true; onCloseGame?.(); });
-  over.append(overTitle, overSub, overBtn);
+  overBtn.addEventListener('click', () => { overBtn.disabled = retryBtn.disabled = true; onCloseGame?.(); });
+  // Étape 664 : « Réessayer » — la partie reprend au niveau 1, les caractéristiques de départ (pour tous)
+  const retryBtn = document.createElement('button');
+  retryBtn.type = 'button';
+  retryBtn.textContent = 'Réessayer';
+  retryBtn.style.cssText = overBtn.style.cssText;
+  retryBtn.addEventListener('click', () => { retryBtn.disabled = true; onRetry?.(); });
+  const overBtns = document.createElement('div');
+  overBtns.style.cssText = 'display:flex;gap:1rem;flex-wrap:wrap;justify-content:center';
+  overBtns.append(retryBtn, overBtn);
+  over.append(overTitle, overSub, overBtns);
   container.append(spectator, over);
   let ended = false;
   function showOver(o = {}) {
@@ -300,16 +311,15 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
     spectator.hidden = true;
     clearTimeout(bannerTimer); banner.hidden = true; banner.classList.remove('is-on'); // (pas de « Tourelle détruite » sous la fin de partie)
     if (o.reason === 'victory') { overTitle.textContent = 'VICTOIRE'; overSub.textContent = `Tous les niveaux sont terminés (${o.level ?? level.n})`; } // (étape 663)
-    else { overTitle.textContent = 'FIN DE PARTIE'; overSub.textContent = `Toutes les tourelles ont été détruites — niveau ${o.level ?? level.n}`; }
+    else { overTitle.textContent = 'FIN DE PARTIE'; overSub.textContent = ''; } // (étape 664 : sans sous-titre)
+    overSub.hidden = !overSub.textContent;
     over.hidden = false;
-    overBtn.disabled = false;
+    overBtn.disabled = retryBtn.disabled = false;
   }
   let level = { n: game.level ?? 1, from: game.levelFrom ?? 0, at: game.levelAt ?? 0 }; // (heures du serveur)
   /** Étape 663 : un nouveau niveau — annoncé ; ma tourelle (revenue à sa zone, ou de retour) repart de là, rechargée. */
   function newLevel(n, from, at) {
-    const again = n !== level.n;
     level = { n, from, at };
-    if (!again) return;
     announce(`Niveau ${n}`);
     shown.clear(); // (toutes les tourelles sont replacées à leur zone : setList les reprend là)
     sent = null; lastShot = -Infinity;
@@ -335,7 +345,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
   };
   const clock = () => Date.now() + (offsets.length ? Math.max(...offsets) : 0);
   syncClock(game.serverTime);
-  const armies = createArmies({ scene, groundY: GROUND_Y, container, camera, clock, badges: false });
+  const armies = createArmies({ scene, groundY: GROUND_Y, container, camera, clock, badges: false, banners: false }); // (étape 664 : sans la grande bannière)
   const enemiesOf = (m) => (m.mines ?? []).concat(m.warriors ?? []); // (étape 663 : les mines et les armées de guerriers)
   let armyList = [], mineList = enemiesOf(game); // les tourelles ; les ennemis (étape 659)
   // (étape 661 : une mine n'est montrée qu'à son heure — spawnAt — et surgit de rien)
@@ -636,13 +646,21 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
         if (t?.owner === myId) playSfx(SFX_WARRIOR_HIT, { volume: 0.45 });
       }
       if (msg?.type === 'level_clear') announce(`Niveau ${msg.level} terminé`, false);
-      if (msg?.type === 'level_start') { syncClock(msg.serverTime); if (msg.levelAt !== level.at) newLevel(msg.level, msg.levelFrom, msg.levelAt); }
+      if (msg?.type === 'level_start' || msg?.type === 'game_retry') { // (étape 664 : la console — « niveau N » —, ou « Réessayer » : les ennemis restants détruits)
+        syncClock(msg.serverTime);
+        if (msg.type === 'game_retry') { ended = false; over.hidden = true; held.clear(); }
+        for (const k of msg.killed ?? []) armies.die(k.kind, k.x, k.z);
+        if (msg.killed?.length) { mineList = []; pickups.set([]); pushArmies(); playSfx(SFX_MINE_DOWN, { volume: 0.6 }); }
+        if (msg.levelAt !== level.at) newLevel(msg.level, msg.levelFrom, msg.levelAt);
+      }
       if (msg?.type === 'game_over') showOver(msg); // (étape 660)
       if (msg?.type === 'turret_fix') {
         const o = shown.get(msg.id);
         if (o) { Object.assign(o, { x: msg.x, z: msg.z, vx: 0, vz: 0 }); sent = null; }
       }
     },
+    /** Étape 664 : la réponse du serveur à une commande de la console. */
+    receiveCheat(msg) { devConsole.receive(msg); },
     setCountdown() {},
     begin() {},
     dispose() {
@@ -660,7 +678,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', noMenu);
       if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); }
-      try { volume.dispose?.(); fullscreen.dispose?.(); rosterPanel.dispose?.(); armies.dispose(); effects.dispose(); pickups.dispose(); } catch (err) { console.error(err); }
+      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); rosterPanel.dispose?.(); armies.dispose(); effects.dispose(); pickups.dispose(); } catch (err) { console.error(err); }
       island.dispose(); ocean?.dispose(); falls?.dispose();
       markMat.dispose(); zoneGeo.dispose(); // (la forme de l'arc est partagée : sel-ring.js)
       for (const m of zoneMeshes.values()) m.material.dispose();

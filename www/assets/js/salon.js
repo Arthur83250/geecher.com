@@ -398,6 +398,7 @@ async function enterGame(game) {
       onTrain: (barracks, kind, qty) => net.send('train', { barracks, kind, qty }), // (étape 386 : des soldats commandés à une caserne)
       onAttack: (id, target, at) => net.send('attack', { id, target, ...(at && { at }) }), // (étape 610 : at — l'endroit connu de la cible)
       onCloseGame: () => net.send('close_game'),
+      onRetry: () => net.send('retry_game'), // (étape 664 : Le Grand Pillage — « Réessayer »)
       onUpgrade: (id) => net.send('upgrade', { id }),
       onRepair: (target) => net.send('repair', { target }),
       onCancelRepair: (target) => net.send('cancel_repair', { target }), // annuler la réparation en cours
@@ -860,6 +861,7 @@ function handleMessage(msg) {
     case 'warrior_hit': // … étape 663 : des guerriers frappent une tourelle
     case 'level_clear': // … un niveau gagné
     case 'level_start': // … le suivant commence
+    case 'game_retry':  // … étape 664 : « Réessayer » — la partie reprend au niveau 1
       gameHandle?.onEvent?.(msg);
       return;
 
