@@ -309,7 +309,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     const hits = [];
     for (let k = 0; k < 2400 && t.hp > 0 && !g.over; k++) { now += 50; hits.push(...pill.step(g, now).filter((e) => e.type === 'warrior_hit')); }
     assert.ok(hits.length > 0, 'ils l\'ont rattrapée');
-    assert.equal(hits[0].dmg, 10, '10 soldats × 1');
+    assert.equal(hits[0].dmg, 25, 'étape 679 : 25 par coup');
     const hitter = g.warriors.find((q) => q.id === hits[0].id);
     if (hitter) { // (étape 672 : l'armée au contact sait quelle tourelle elle frappe — elle lui fait face)
       const wm = pill.armiesMessage(g, now).warriors.find((q) => q.id === hitter.id);

@@ -140,10 +140,10 @@ export const RESPAWN_HP = 10;
  */
 export const DROP_CHANCE = Object.freeze({ heal: 0.1, boost: 0.5 });
 /**
- * Étape 663 : les guerriers — PV par soldat (étape 664 : 1 — une armée de 10 soldats a 10 PV), dégâts par soldat à chaque coup (toutes les `cadence` s, au contact), vitesse (celle
+ * Étape 663 : les guerriers — PV par soldat (étape 664 : 1 — une armée de 10 soldats a 10 PV), dégâts d'un coup de l'armée (étape 679 : 25 ; toutes les `cadence` s, au contact), vitesse (celle
  * de la Guerre, avec l'amélioration de vitesse : 1,7 × 1,8 m/s), et le délai entre deux recalculs de leur chemin.
  */
-export const WARRIOR = Object.freeze({ hp: 1, damage: 1, cadence: 2, speed: armySpeedOf('infantry', 2), followMs: 400 });
+export const WARRIOR = Object.freeze({ hp: 1, damage: 25, cadence: 2, speed: armySpeedOf('infantry', 2), followMs: 400 }); // (étape 679 : damage — 25 par coup, pour l'armée entière, comme une mine)
 /** Le rayon (m) d'une armée de `men` soldats (sa formation : le soldat le plus éloigné du centre, et sa carrure — army.js). */
 export function armyRadius(men) { // (étape 670 : la formation carrée — n × n bonshommes)
   const n = squareSide(men);
@@ -452,7 +452,7 @@ export function step(game, now) {
       if (w.path?.length || !w.engaged || w.target !== t.id) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: true, target: t.id }); game.dirty = true; } // (étape 672 : la tourelle frappée — l'armée lui fait face)
       if (now - (w.hitAt ?? -Infinity) >= WARRIOR.cadence * 1000) {
         w.hitAt = now;
-        const dmg = w.men * WARRIOR.damage;
+        const dmg = WARRIOR.damage; // (étape 679 : 25, quel que soit le nombre de soldats)
         events.push({ type: 'warrior_hit', id: w.id, target: t.id, dmg, hp: Math.max(0, t.hp - dmg), serverTime: now });
         hurt(game, t, dmg, events, now);
       }
