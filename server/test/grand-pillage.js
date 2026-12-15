@@ -119,7 +119,8 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     let st = { x: c[0], z: c[1] };
     st = pill.stepTurret(m, st, 1, 0, 0.1);
     assert.ok(st.vx > 0 && st.vx < pill.TURRET_SPEED, 'elle accélère');
-    for (let k = 0; k < 4; k++) st = pill.stepTurret(m, st, -Math.sign(c[0]) || 1, 0, 0.1);
+    st = { x: c[0], z: c[1] };
+    for (let k = 0; k < 10; k++) st = pill.stepTurret(m, st, -Math.sign(c[0]) || 1, 0, 0.1); // (1 s : pleine vitesse, vers le centre)
     const x0 = st.x;
     let glide = 0;
     for (let k = 0; k < 30 && Math.hypot(st.vx, st.vz) > 0; k++) { const nx = pill.stepTurret(m, st, 0, 0, 0.05); glide += Math.abs(nx.x - st.x); st = nx; }
@@ -155,14 +156,31 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(Math.abs(fix.x - x) < 0.02, 'la dernière position valable');
   });
 
-  await step('elle tire droit devant ses canons, à portée ; pendant la recharge (3 s), un autre tir est ignoré', async () => {
-    net.send('fire', { aim: 0.5 });
+  await step('les caractéristiques ont des niveaux (1 à 50, plafonnés), aux valeurs rondes au niveau 1 ; la distance du tir est bornée', async () => {
+    assert.equal(pill.STAT_MAX_LEVEL, 50);
+    assert.deepEqual(pill.STAT_KEYS.map((k) => pill.statValue(k, 1)), [12, 3, 9, 1, 180]);
+    assert.equal(pill.statValue('head', 2), 190);
+    for (const k of pill.STAT_KEYS) {
+      assert.equal(pill.statValue(k, 999), pill.statValue(k, 50), 'plafonné');
+      assert.equal(pill.statValue(k, -3), pill.statValue(k, 1));
+      assert.ok(pill.TURRET_STATS[k].base + pill.TURRET_STATS[k].step * 49 > 0, 'toujours positif');
+    }
+    assert.deepEqual([pill.SHOT_RANGE, pill.RELOAD_MS, pill.TURRET_SPEED, pill.HEAD_MAX_SPEED], [12, 3000, 9, Math.PI]);
+    const top = pill.turretStats(Object.fromEntries(pill.STAT_KEYS.map((k) => [k, 50])));
+    assert.ok(top.range > 30 && top.reloadMs > 1000 && top.speed < 17 && top.headMax < 12, 'des maximums raisonnables');
+    assert.equal(pill.shotDistance(1), pill.SHOT_MIN);
+    assert.equal(pill.shotDistance(100), pill.SHOT_RANGE);
+    assert.equal(pill.shotDistance(NaN), pill.SHOT_RANGE);
+    assert.deepEqual(start.armies.find((a) => a.owner === me).stats, pill.baseLevels(), 'ma tourelle part au niveau 1');
+  });
+
+  await step('elle tire droit devant ses canons, sur le cercle de visée ; pendant la recharge (3 s), un autre tir est ignoré', async () => {
+    net.send('fire', { aim: 0.5, dist: 6 });
     const shot = await expect('turret_shot');
     assert.equal(shot.owner, me);
     const d = Math.hypot(shot.tx - shot.x, shot.tz - shot.z);
-    assert.ok(d <= pill.SHOT_RANGE + 0.01, 'à portée');
+    assert.ok(d <= 6.01, 'à la distance visée');
     if (d > 0.5) assert.ok(Math.abs(Math.atan2(shot.tx - shot.x, shot.tz - shot.z) - 0.5) < 0.02, 'dans l\'orientation de la tête');
-    assert.equal(pill.RELOAD_MS, 3000);
     net.send('fire', { aim: 0.5 });
     await sleep(150);
     assert.ok(!got.some((q) => q.type === 'turret_shot' || q.type === 'error'), 'ignoré, sans message d\'erreur');

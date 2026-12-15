@@ -8,12 +8,14 @@
 // de l'inertie (elle glisse jusqu'à l'arrêt) et sa tête tourne en douceur.
 // Étape 655 : la souris ne fait qu'orienter la tête ; le tir part droit devant les canons, à portée (sans boulet : l'impact est
 // immédiat), puis la tourelle recharge (une barre violette au-dessus d'elle) ; ses caractéristiques s'affichent à gauche.
+// Étape 656 : la touche F (maintenue) rapproche puis éloigne le cercle de visée (en va-et-vient) dans la portée : le tir tombe
+// dessus ; les caractéristiques ont des niveaux (1 à 50), montrés dans des cases colorées avec leur icône.
 // Ma tourelle bouge tout de suite, ici (mêmes règles que le serveur : engine/pillage.js), et le serveur vérifie sa position.
 // L'interface autour (sortie, paramètres) vient du salon ; ici : plein écran, volume, la liste des joueurs.
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { pillageMap, stepTurret, turnHead, shotImpact, SHOT_RANGE, RELOAD_MS, SEND_MS, TURRET_SPEED, TURRET_ACCEL, TURRET_GLIDE, HEAD_MAX_SPEED } from '../../engine/pillage.js';
+import { pillageMap, stepTurret, turnHead, shotImpact, shotDistance, turretStats, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -41,6 +43,17 @@ const SFX_SHOT = new URL('../../../audio/abondance/effets/tourelle-tir.mp3', imp
 const r2 = (v) => Math.round(v * 100) / 100;
 const fr = (v, digits = 1) => Number(v.toFixed(digits)).toLocaleString('fr-FR'); // (11,3 — la virgule française)
 const BAR_Y = 9.8; // m : la hauteur de la barre de recharge, au-dessus de la tête de la tourelle
+const AIM_KEY = 'KeyF';  // (maintenue : le cercle de visée va et vient entre SHOT_MIN et la portée)
+const AIM_SWEEP_S = 1.2; // s pour aller d'un bout à l'autre
+// Étape 656 : les caractéristiques montrées (dans cet ordre) : leur nom, leurs couleurs (le dégradé), leur icône, la valeur réelle
+const svg = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const STAT_UI = [
+  { key: 'range', label: 'Portée', c1: '#ea580c', c2: '#fbbf24', icon: svg('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/>'), real: (v) => `${fr(v)} m` },
+  { key: 'reload', label: 'Recharge', c1: '#6d28d9', c2: '#c084fc', icon: svg('<path d="M7 3h10M7 21h10"/><path d="M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/>'), real: (v) => `${fr(v, 2)} s entre deux tirs` },
+  { key: 'speed', label: 'Vitesse', c1: '#0e7490', c2: '#22d3ee', icon: svg('<path d="M4 6l6 6-6 6M12 6l6 6-6 6"/>'), real: (v) => `${fr(v, 2)} m/s` },
+  { key: 'startup', label: 'Accélération', c1: '#15803d', c2: '#4ade80', icon: svg('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'), real: (v) => `pleine vitesse en ${fr(v, 2)} s` },
+  { key: 'head', label: 'Rotation de la tête', c1: '#be185d', c2: '#f472b6', icon: svg('<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 3v5h-5"/>'), real: (v) => `${fr(v, 0)} °/s` },
+];
 
 function defaultRendererFactory(canvas) {
   return new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'default' });
@@ -133,32 +146,52 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
   const gameActions = document.querySelector('#game-view .game-actions');
   const gameActionsHome = gameActions?.parentElement ?? null;
   if (gameActions) { gameActions.classList.add('is-docked'); topRow.append(gameActions); }
-  // Étape 655 : les caractéristiques de ma tourelle, sous les boutons
+  // Étape 656 : les caractéristiques de ma tourelle, sous les boutons — une case par caractéristique (son icône, sa couleur, son
+  // niveau de 1 à 50 ; la valeur réelle au survol)
   const stats = document.createElement('div');
   stats.className = 'gp-stats';
-  stats.style.cssText = 'pointer-events:none;padding:.55rem .75rem;border-radius:12px;background:rgba(10,12,24,.62);border:1px solid rgba(255,255,255,.14);color:#eef;font-size:.82rem;line-height:1.5;min-width:13.5rem';
-  const glide = (TURRET_SPEED * TURRET_SPEED) / (2 * TURRET_GLIDE);
-  const STATS = [
-    ['Portée du tir', `${fr(SHOT_RANGE, 2)} m`],
-    ['Temps de recharge', `${fr(RELOAD_MS / 1000)} s`],
-    ['Vitesse de déplacement', `${fr(TURRET_SPEED)} m/s`],
-    ['Mise en route', `${fr(TURRET_SPEED / TURRET_ACCEL, 2)} s`],
-    ['Glisse à l\'arrêt', `${fr(glide)} m`],
-    ['Vitesse de la tête', `${fr((HEAD_MAX_SPEED * 180) / Math.PI, 0)} °/s`],
-  ];
-  const title = document.createElement('div');
-  title.textContent = 'Ma tourelle';
-  title.style.cssText = 'font-weight:700;margin-bottom:.2rem;letter-spacing:.02em';
-  stats.append(title);
-  for (const [label, value] of STATS) {
-    const row = document.createElement('div');
-    row.style.cssText = 'display:flex;justify-content:space-between;gap:1rem';
-    const l = document.createElement('span'), v = document.createElement('span');
-    l.textContent = label; l.style.opacity = '.75';
-    v.textContent = value; v.style.fontWeight = '600';
-    row.append(l, v);
-    stats.append(row);
+  stats.style.cssText = 'display:flex;flex-direction:column;gap:.4rem;width:13.5rem';
+  const statBoxes = STAT_UI.map((u) => {
+    const box = document.createElement('div');
+    box.className = `gp-stat gp-stat-${u.key}`;
+    box.style.cssText = `display:flex;align-items:center;gap:.6rem;padding:.4rem .6rem .45rem .45rem;border-radius:12px;color:#fff;background:linear-gradient(100deg,${u.c1} 0%,${u.c2}cc 70%,${u.c2}66 100%);border:1px solid ${u.c2};box-shadow:0 3px 10px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.3);text-shadow:0 1px 2px rgba(0,0,0,.45)`;
+    const icon = document.createElement('div');
+    icon.innerHTML = u.icon;
+    icon.style.cssText = `flex:none;display:grid;place-items:center;width:2.1rem;height:2.1rem;border-radius:50%;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.45)`;
+    const body = document.createElement('div');
+    body.style.cssText = 'flex:1;min-width:0';
+    const top = document.createElement('div');
+    top.style.cssText = 'display:flex;justify-content:space-between;align-items:baseline;gap:.5rem';
+    const label = document.createElement('span');
+    label.textContent = u.label;
+    label.style.cssText = 'font-size:.78rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+    const value = document.createElement('span');
+    value.style.cssText = 'font-size:1.15rem;font-weight:800;line-height:1';
+    top.append(label, value);
+    const bar = document.createElement('div');
+    bar.style.cssText = 'margin-top:.3rem;height:4px;border-radius:99px;background:rgba(0,0,0,.3);overflow:hidden';
+    const fill = document.createElement('div');
+    fill.style.cssText = 'height:100%;border-radius:99px;background:#fff;opacity:.9';
+    bar.append(fill);
+    body.append(top, bar);
+    box.append(icon, body);
+    stats.append(box);
+    return { u, box, value, fill };
+  });
+  let statsKey = '';
+  /** Les niveaux de ma tourelle, dans les cases. */
+  function showStats(levels) {
+    const key = JSON.stringify(levels);
+    if (key === statsKey) return;
+    statsKey = key;
+    for (const { u, box, value, fill } of statBoxes) {
+      const lv = Math.max(1, Math.min(STAT_MAX_LEVEL, levels[u.key] ?? 1));
+      value.textContent = String(lv);
+      fill.style.width = `${(lv / STAT_MAX_LEVEL) * 100}%`;
+      box.title = `${u.label} : niveau ${lv} sur ${STAT_MAX_LEVEL} — ${u.real(statValue(u.key, lv))}`;
+    }
   }
+  showStats(baseLevels());
   topLeft.append(topRow, stats);
   // Étape 655 : la barre de recharge (violette), au-dessus de ma tourelle, après un tir
   const reload = document.createElement('div');
@@ -170,7 +203,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
   container.append(reload);
   const hint = document.createElement('div');
   hint.className = 'gp-hint';
-  hint.textContent = 'Z Q S D : rouler · Souris : orienter la tourelle · Clic gauche : tirer droit devant · Molette : zoom';
+  hint.textContent = 'Z Q S D : rouler · Souris : orienter la tourelle · F (maintenir) : rapprocher / éloigner la visée · Clic gauche : tirer · Molette : zoom';
   hint.style.cssText = 'position:absolute;left:50%;bottom:1rem;transform:translateX(-50%);z-index:12;padding:.35rem .8rem;border-radius:999px;background:rgba(10,12,24,.6);color:#eef;font-size:.85rem;pointer-events:none;white-space:nowrap';
   container.append(topLeft, side, hint);
 
@@ -188,6 +221,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
   // id -> ce qui est affiché : { x, z, vx, vz, a, w } — la mienne : ma conduite ; les autres : en douceur vers le serveur
   const shown = new Map();
   const mine = () => armyList.find((a) => a.owner === myId) ?? null;
+  let st = turretStats(); // (les valeurs de ma tourelle, selon ses niveaux)
+  let aimDist = st.range, aimDir = -1; // le cercle de visée : sa distance, et le sens où F le fait aller (−1 : vers moi)
 
   /** Une nouvelle liste du serveur. La mienne garde la position de ma conduite (le serveur la suit, avec un peu de retard). */
   function setList(list) {
@@ -195,8 +230,16 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
     for (const a of armyList) if (!shown.has(a.id)) shown.set(a.id, { x: a.x, z: a.z, vx: 0, vz: 0, a: a.aim ?? 0, w: 0 });
     for (const id of [...shown.keys()]) if (!armyList.some((a) => a.id === id)) shown.delete(id);
     armies.set(armyList, colorOf, false);
+    const t = mine();
+    if (t) {
+      const levels = { ...baseLevels(), ...(t.stats ?? {}) };
+      showStats(levels);
+      const next = turretStats(levels);
+      if (next.range !== st.range) setRange(next.range);
+      st = next;
+      aimDist = shotDistance(aimDist, st.range);
+    }
   }
-  setList(game.armies);
 
   // Au pied de MA tourelle : l'arc qui tourne, le cercle de sa portée ; et le point d'impact (le curseur, dans la portée)
   const ringMat = noFog(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }));
@@ -204,7 +247,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
   ring.renderOrder = 1;
   ring.visible = false;
   const rangeMat = noFog(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }));
-  const range = new THREE.Mesh(new THREE.RingGeometry(SHOT_RANGE - 0.12, SHOT_RANGE + 0.12, 96).rotateX(-Math.PI / 2), rangeMat);
+  const ringOf = (r) => new THREE.RingGeometry(r - 0.12, r + 0.12, 96).rotateX(-Math.PI / 2);
+  const range = new THREE.Mesh(ringOf(st.range), rangeMat);
+  const setRange = (r) => { range.geometry.dispose(); range.geometry = ringOf(r); };
   range.renderOrder = 1;
   range.visible = false;
   const markMat = noFog(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide }));
@@ -212,12 +257,13 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
   mark.renderOrder = 1;
   mark.visible = false;
   scene.add(ring, range, mark);
+  setList(game.armies);
 
   // ----- Clavier : la conduite -----
   const held = new Set();
   const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '') || e.target?.isContentEditable;
   const onKeyDown = (e) => {
-    if (!KEYS[e.code] || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if ((!KEYS[e.code] && e.code !== AIM_KEY) || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
     held.add(e.code);
     e.preventDefault();
   };
@@ -255,11 +301,11 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
     onMove(e);
     if (e.button !== 0) return;
     const t = mine(), s = t && shown.get(t.id);
-    if (!s || performance.now() - lastShot < RELOAD_MS) return; // (encore en recharge)
+    if (!s || performance.now() - lastShot < st.reloadMs) return; // (encore en recharge)
     lastShot = performance.now();
-    const [tx, tz] = shotImpact(map, s.x, s.z, s.a); // (droit devant les canons, à portée)
+    const [tx, tz] = shotImpact(map, s.x, s.z, s.a, aimDist, st.range); // (droit devant les canons, sur le cercle de visée)
     showShot(t.id, tx, tz); // (tout de suite, ici ; les autres le voient par le serveur)
-    onFire?.(r2(s.a));
+    onFire?.(r2(s.a), r2(aimDist));
   };
   const onLeave = () => { mouse.in = false; };
   const onWheel = (e) => {
@@ -292,7 +338,13 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
     if (me) {
       let mx = 0, mz = 0;
       for (const k of held) { mx += KEYS[k][0]; mz += KEYS[k][1]; }
-      Object.assign(me, stepTurret(map, me, Math.sign(mx), Math.sign(mz), dt));
+      Object.assign(me, stepTurret(map, me, Math.sign(mx), Math.sign(mz), dt, st));
+      // F maintenue : le cercle de visée va et vient entre le plus court et la portée
+      if (held.has(AIM_KEY)) {
+        const lo = shotDistance(0, st.range), hi = st.range;
+        aimDist += aimDir * ((hi - lo) / AIM_SWEEP_S) * dt;
+        if (aimDist <= lo) { aimDist = lo; aimDir = 1; } else if (aimDist >= hi) { aimDist = hi; aimDir = -1; }
+      }
     }
     // La caméra : le zoom (en douceur) ; zoomée, elle se rapproche de ma tourelle (sans quitter l'île)
     zoom += (zoomGoal - zoom) * (1 - Math.exp(-dt * 10));
@@ -303,8 +355,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
     placeCamera();
     updateAimPoint();
     if (me) {
-      if (hasAim && Math.hypot(aimPoint.x - me.x, aimPoint.z - me.z) > 0.5) Object.assign(me, turnHead(me, Math.atan2(aimPoint.x - me.x, aimPoint.z - me.z), dt));
-      else Object.assign(me, turnHead(me, me.a, dt));
+      if (hasAim && Math.hypot(aimPoint.x - me.x, aimPoint.z - me.z) > 0.5) Object.assign(me, turnHead(me, Math.atan2(aimPoint.x - me.x, aimPoint.z - me.z), dt, st));
+      else Object.assign(me, turnHead(me, me.a, dt, st));
       armies.drive(t.id, me.x, me.z, me.a, true);
       const changed = !sent || Math.abs(sent.x - me.x) > 0.01 || Math.abs(sent.z - me.z) > 0.01 || Math.abs(Math.atan2(Math.sin(sent.aim - me.a), Math.cos(sent.aim - me.a))) > 0.03;
       if (changed && now - sentAt >= SEND_MS) { sentAt = now; sent = { x: r2(me.x), z: r2(me.z), aim: r2(me.a) }; onDrive?.(sent.x, sent.z, sent.aim); }
@@ -314,11 +366,11 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
       ring.position.set(me.x, GROUND_Y + 0.15, me.z);
       ring.rotation.y = s * SEL_RING_SPIN;
       range.position.set(me.x, GROUND_Y + 0.1, me.z);
-      const [ix, iz] = shotImpact(map, me.x, me.z, me.a); // (là où tomberait le tir : droit devant les canons)
+      const [ix, iz] = shotImpact(map, me.x, me.z, me.a, aimDist, st.range); // (là où tomberait le tir : le cercle de visée)
       mark.visible = true;
       mark.position.set(ix, GROUND_Y + 0.12, iz);
-      // La barre de recharge : elle se remplit en RELOAD_MS, puis s'efface (un instant pleine : prête)
-      const k = (now - lastShot) / RELOAD_MS;
+      // La barre de recharge : elle se remplit en temps de recharge, puis s'efface (un instant pleine : prête)
+      const k = (now - lastShot) / st.reloadMs;
       if (k < 1.25) {
         _bar.set(me.x, GROUND_Y + BAR_Y, me.z).project(camera);
         reload.style.display = 'block';
@@ -335,7 +387,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
       if (!o) continue;
       if (Math.hypot(a.x - o.x, a.z - o.z) > 20) { o.x = a.x; o.z = a.z; } // (trop loin : d'un coup)
       else { o.x += (a.x - o.x) * kp; o.z += (a.z - o.z) * kp; }
-      Object.assign(o, turnHead(o, a.aim ?? o.a, dt));
+      Object.assign(o, turnHead(o, a.aim ?? o.a, dt, turretStats(a.stats)));
       armies.drive(a.id, o.x, o.z, o.a, true);
     }
     effects.update(dt);
