@@ -38,6 +38,7 @@ const CLIENT_TYPES = new Set([
   'recruit',
   'attack',
   'close_game',
+  'upgrade_stat', // (étape 669 : Tourelle shoot — augmenter une capacité passive)
   'retry_game', // (étape 664 : Le Grand Pillage — rejouer depuis le niveau 1, après la fin de partie)
   'upgrade',
   'repair',
@@ -113,6 +114,8 @@ const ERRORS = {
   already_exploited: 'Cette ressource est déjà exploitée',
   not_yours: "Cette ressource n'est pas à toi",
   not_enough_resources: 'Pas assez de ressources',
+  not_enough_gears: 'Pas assez de roues crantées', // (étape 669 : Tourelle shoot)
+  max_level: 'Niveau maximum atteint',
   out_of_zone: 'Cette ressource est hors de ta zone d\'influence',
   already_in_zone: 'Cette ressource est déjà dans ta zone',
   not_exploitable: "Cette ressource ne peut pas encore être exploitée",

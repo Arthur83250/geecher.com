@@ -165,6 +165,9 @@ function createDispatcher(manager, { log = () => {}, stats = null, onEnter = () 
       case 'upgrade':
         result = manager.upgrade(room, player, msg);
         break;
+      case 'upgrade_stat': // (étape 669 : Tourelle shoot — une capacité passive, contre des roues crantées)
+        result = manager.pillageUpgrade(room, player, msg);
+        break;
       case 'retry_game': // (étape 664 : Le Grand Pillage — « Réessayer »)
         result = manager.retryGame(room, player);
         break;

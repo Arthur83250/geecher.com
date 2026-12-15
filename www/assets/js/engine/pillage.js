@@ -68,12 +68,20 @@ export const TURRET_STATS = Object.freeze({
   reload:  Object.freeze({ base: 3,   step: -0.04,  unit: 's' }),   // temps de recharge : 3 s → 1,04 s
   speed:   Object.freeze({ base: 4.5, step: 0.075,  unit: 'm/s' }), // vitesse de pointe (étape 657 : deux fois moins) : 4,5 m/s → 8,18 m/s
   startup: Object.freeze({ base: 1,   step: -0.014, unit: 's' }),   // mise en route (de l'arrêt à pleine vitesse) : 1 s → 0,31 s
-  head:    Object.freeze({ base: 180, step: 10,     unit: '°/s' }), // vitesse de la tête : 180 °/s → 670 °/s
   hp:      Object.freeze({ base: 50,  step: 5,      unit: 'PV' }),  // points de vie (étape 659) : 50 → 295
   damage:  Object.freeze({ base: 10,  step: 1,      unit: 'PV' }),  // dégâts d'un tir (étape 659) : 10 → 59
   boost:   Object.freeze({ base: 3,   step: 0.1,    unit: 's' }),   // réserve de boost (étape 662) : 3 s → 7,9 s
 });
 export const STAT_KEYS = Object.freeze(Object.keys(TURRET_STATS));
+/**
+ * Étape 669 : les capacités PASSIVES — celles que le joueur augmente lui-même (+1 niveau pour UPGRADE_COST roues crantées, à
+ * tout moment) ; le boost est une capacité ACTIVE (sa réserve ne s'augmente pas ici). Chaque ennemi détruit par un tir rapporte
+ * GEARS_PER_KILL roues crantées au tireur. La tête tourne à HEAD_SPEED °/s (fixe : ce n'est plus une caractéristique).
+ */
+export const PASSIVE_STATS = Object.freeze(['range', 'reload', 'speed', 'startup', 'hp', 'damage']);
+export const UPGRADE_COST = 10;
+export const GEARS_PER_KILL = 10;
+export const HEAD_SPEED = 360;
 /** Un niveau valable (entier, entre 1 et le plafond). */
 export const clampLevel = (lv) => Math.max(1, Math.min(STAT_MAX_LEVEL, Math.floor(Number.isFinite(lv) ? lv : 1)));
 /** La valeur réelle d'une caractéristique à un niveau (plafonnée). */
@@ -86,7 +94,7 @@ export const baseLevels = () => Object.fromEntries(STAT_KEYS.map((k) => [k, 1]))
 /** Les valeurs utilisées par les règles, pour des niveaux donnés (absents : niveau 1). */
 export function turretStats(levels = {}) {
   const v = (k) => statValue(k, levels?.[k] ?? 1);
-  const speed = v('speed'), head = (v('head') * Math.PI) / 180;
+  const speed = v('speed'), head = (HEAD_SPEED * Math.PI) / 180; // (étape 669 : la tête, fixe — deux fois plus vite qu'au niveau 1 d'avant)
   return {
     range: v('range'), reloadMs: Math.round(v('reload') * 1000), speed, accel: speed / v('startup'),
     glide: speed / GLIDE_TIME, headMax: head, headK: HEAD_STIFFNESS * Math.sqrt(head / Math.PI),
@@ -131,7 +139,7 @@ export const SEND_MS = 100;            // les positions sont transmises au plus 
 // (Les valeurs au niveau 1.)
 export const TURRET_SPEED = statValue('speed', 1);
 export const TURRET_ACCEL = TURRET_SPEED / statValue('startup', 1);
-export const HEAD_MAX_SPEED = (statValue('head', 1) * Math.PI) / 180;
+export const HEAD_MAX_SPEED = (HEAD_SPEED * Math.PI) / 180;
 export const SHOT_RANGE = statValue('range', 1);
 export const RELOAD_MS = statValue('reload', 1) * 1000;
 const BASE = turretStats();
@@ -255,7 +263,7 @@ export function newGame(players, now, seed = randomInt(2 ** 31)) {
     const stats = baseLevels(), hp = turretStats(stats).hp;
     armies.push({ id: i + 1, owner: p.id, kind: 'turret', level: 1, stats, hp, maxHp: hp, boost: 0, boostMax: 0, x, z, aim: round2(aim), path: [], at: now });
   });
-  const game = { pillage: true, seed: map.seed, rs: (map.seed ^ 0x2545f491) | 0, spawns, startAt: now, armies, starts, mines: [], warriors: [], nextMineId: 1001, pickups: [], nextPickupId: 1, fallen: {} };
+  const game = { pillage: true, seed: map.seed, rs: (map.seed ^ 0x2545f491) | 0, spawns, startAt: now, armies, starts, mines: [], warriors: [], nextMineId: 1001, pickups: [], nextPickupId: 1, fallen: {}, gears: {} }; // (étape 669 : les roues crantées de chacun)
   MAPS.set(game, map);
   startLevel(game, 1, now);
   return game;
@@ -501,8 +509,31 @@ export function fire(game, playerId, msg, now) {
     hits.push({ id: w.id, x: round2(p.x), z: round2(p.z), hp: w.hp, men: w.men });
     if (w.hp <= 0) { game.warriors = game.warriors.filter((o) => o !== w); const d = dropOf(game, w, p.x, p.z); if (d) drops.push(d); }
   }
+  const kills = hits.filter((h) => h.hp <= 0).length, gain = kills * GEARS_PER_KILL; // (étape 669 : les roues crantées gagnées)
+  if (gain) (game.gears ??= {})[playerId] = (game.gears[playerId] ?? 0) + gain;
   game.dirty = true;
-  return { ok: true, shot: { type: 'turret_shot', id: t.id, owner: playerId, x: t.x, z: t.z, aim: round2(aim), tx, tz, hits, drops, serverTime: now } };
+  return { ok: true, shot: { type: 'turret_shot', id: t.id, owner: playerId, x: t.x, z: t.z, aim: round2(aim), tx, tz, hits, drops, ...(gain && { gain, gears: game.gears[playerId] }), serverTime: now } };
+}
+
+/**
+ * Étape 669 : augmenter une capacité passive de ma tourelle (msg = { stat }) — UPGRADE_COST roues crantées, un niveau de plus
+ * (jusqu'au plafond), à tout moment (même ma tourelle détruite : elle reviendra ainsi). Des PV en plus : la tourelle les gagne
+ * aussitôt. Rend { ok, event } (l'événement pour tous : { type: 'stat_up', … }).
+ */
+export function upgradeStat(game, playerId, msg) {
+  const stat = msg?.stat;
+  if (!PASSIVE_STATS.includes(stat)) return fail('bad_message');
+  if (game.over) return fail('bad_phase');
+  const t = game.armies.find((a) => a.owner === playerId) ?? game.fallen?.[playerId];
+  if (!t) return fail('bad_phase');
+  const have = game.gears?.[playerId] ?? 0, lv = t.stats?.[stat] ?? 1;
+  if (have < UPGRADE_COST) return fail('not_enough_gears');
+  if (lv >= STAT_MAX_LEVEL) return fail('max_level');
+  t.stats = { ...baseLevels(), ...t.stats, [stat]: lv + 1 };
+  game.gears[playerId] = have - UPGRADE_COST;
+  if (stat === 'hp') { const hp = turretStats(t.stats).hp, d = hp - t.maxHp; t.maxHp = hp; if (t.hp > 0) t.hp += d; }
+  game.dirty = true;
+  return { ok: true, event: { type: 'stat_up', id: t.id, owner: playerId, stat, level: lv + 1, gears: game.gears[playerId], hp: t.hp, maxHp: t.maxHp } };
 }
 
 /**
@@ -550,6 +581,7 @@ export function retry(game, now) {
   for (const t of Object.values(game.fallen ?? {})) if (game.starts.some((z) => z.owner === t.owner)) game.armies.push(t);
   game.fallen = {};
   for (const t of game.armies) { t.stats = baseLevels(); t.level = 1; }
+  game.gears = {}; // (étape 669 : plus de roues crantées)
   delete game.over;
   game.startAt = now;
   return { ...gotoLevel(game, 1, now), type: 'game_retry' };
@@ -567,6 +599,7 @@ export const armiesMessage = (game, now) => ({
   type: 'turrets',
   armies: game.armies.map(({ id, owner, kind, level, stats, hp, maxHp, boost, boostMax, x, z, aim }) => ({ id, owner, kind, level, stats, hp, maxHp, boost: round2(boost ?? 0), boostMax, x, z, aim, path: [], at: now })),
   pickups: game.pickups ?? [], // (étape 662)
+  gears: game.gears ?? {}, // (étape 669 : les roues crantées de chacun)
   mines: (game.mines ?? []).map(({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt }) => ({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt })), // (étape 659)
   warriors: (game.warriors ?? []).map(({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged }) => ({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged: !!engaged })), // (étape 663)
   starts: game.starts ?? [], level: game.level, levelFrom: game.levelFrom, levelAt: game.levelAt, serverTime: now,

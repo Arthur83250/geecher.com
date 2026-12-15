@@ -1521,6 +1521,14 @@ class RoomManager {
     return reply(true, `Niveau ${n}.`);
   }
 
+  /** Étape 669 : Tourelle shoot — augmenter une capacité passive (msg = { stat }) contre des roues crantées. */
+  pillageUpgrade(room, player, msg) {
+    if (room.phase !== 'playing' || !room.game?.pillage) return fail('bad_phase');
+    const res = pillage.upgradeStat(room.game, player.id, msg);
+    if (res.ok) room.broadcast(res.event);
+    return res;
+  }
+
   /** Étape 664 : Le Grand Pillage — « Réessayer » (après la fin de partie) : la partie reprend au niveau 1, pour tous. */
   retryGame(room, player, now = Date.now()) {
     const game = room.game;

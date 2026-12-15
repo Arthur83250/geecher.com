@@ -29,7 +29,7 @@
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { pillageMap, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R } from '../../engine/pillage.js';
+import { pillageMap, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -40,7 +40,7 @@ import { loadKeys, createKeySettings } from './keys.js';
 import { createPickups, BOOST_COLOR, BOOST_ICON } from './pickups.js';
 import { selRingGeometry, SEL_RING_SPIN, SEL_RING_WIDTH } from '../../biomes/abondance/sel-ring.js';
 import { setGameSettings } from '../../sound-settings.js';
-import { createRosterPanel } from '../shared/roster-panel.js';
+import { createGearIcon } from './gear-icon.js'; // (étape 669 : la roue crantée, en 3D)
 import { colorFor } from '../shared/palette.js';
 import { createFullscreenButton } from '../guerre-des-dieux-rois/hud/fullscreen.js';
 import { createVolumeControl } from '../guerre-des-dieux-rois/hud/volume.js';
@@ -63,6 +63,8 @@ const SFX_MINE_DOWN = new URL('../../../audio/abondance/effets/mine-destruction.
 const SFX_TURRET_DOWN = new URL('../../../audio/abondance/effets/tourelle-destruction.mp3', import.meta.url).href;
 const SFX_PICKUP = new URL('../../../audio/abondance/effets/livion-bouclier-on.mp3', import.meta.url).href; // (étape 662 : un bonus ramassé)
 const SFX_WARRIOR_HIT = new URL('../../../audio/abondance/effets/guerrier-attaque.mp3', import.meta.url).href;  // (étape 663 : les guerriers frappent une tourelle)
+const SFX_STAT_UP = new URL('../../../audio/abondance/ui/notification.mp3', import.meta.url).href; // (étape 669 : une capacité augmentée)
+const SFX_GEARS = new URL('../../../audio/abondance/ui/achat.mp3', import.meta.url).href;         // (… des roues crantées gagnées)
 const SFX_WARRIOR_DOWN = new URL('../../../audio/abondance/effets/armee-mort.mp3', import.meta.url).href;      // (… une armée de guerriers détruite)
 const ENEMY_COLOR = '#b44dff'; // les yeux des mines ennemies
 const ZONE_FADE_MS = 1500;     // (étape 659 : les zones de départ s'effacent après le décompte)
@@ -79,18 +81,17 @@ const STAT_UI = [
   { key: 'range', label: 'Portée', c1: '#ea580c', c2: '#fbbf24', icon: svg('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/>'), real: (v) => `${fr(v)} m` },
   { key: 'reload', label: 'Recharge', c1: '#6d28d9', c2: '#c084fc', icon: svg('<path d="M7 3h10M7 21h10"/><path d="M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/>'), real: (v) => `${fr(v, 2)} s entre deux tirs` },
   { key: 'speed', label: 'Vitesse', c1: '#0e7490', c2: '#22d3ee', icon: svg('<path d="M4 6l6 6-6 6M12 6l6 6-6 6"/>'), real: (v) => `${fr(v, 2)} m/s` },
-  { key: 'boost', gauge: true, label: 'Boost', c1: '#4338ca', c2: BOOST_COLOR, icon: svg(`<path d="${BOOST_ICON}"/><path d="M8 22h8"/>`), real: (v) => `réserve de ${fr(v, 1)} s — vitesse × 2 (Espace)` },
+  { key: 'boost', gauge: true, active: true, label: 'Boost', c1: '#4338ca', c2: BOOST_COLOR, icon: svg(`<path d="${BOOST_ICON}"/><path d="M8 22h8"/>`), real: (v) => `réserve de ${fr(v, 1)} s — vitesse × 2 (Espace)` },
   { key: 'startup', label: 'Accélération', c1: '#15803d', c2: '#4ade80', icon: svg('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'), real: (v) => `pleine vitesse en ${fr(v, 2)} s` },
   { key: 'hp', raw: true, label: 'Points de vie', c1: '#b91c1c', c2: '#f87171', icon: svg('<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/>'), real: (v) => `${fr(v, 0)} PV` },
   { key: 'damage', raw: true, label: 'Dégâts', c1: '#a16207', c2: '#facc15', icon: svg('<path d="M12 2l2.2 5.6L20 6l-3 5.2L22 14l-5.8.9L17 21l-5-3.6L7 21l.8-6.1L2 14l5-2.8L4 6l5.8 1.6z"/>'), real: (v) => `${fr(v, 0)} PV par tir` },
-  { key: 'head', label: 'Rotation de la tête', c1: '#be185d', c2: '#f472b6', icon: svg('<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 3v5h-5"/>'), real: (v) => `${fr(v, 0)} °/s` },
 ];
 
 function defaultRendererFactory(canvas) {
   return new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'default' });
 }
 
-export async function createGame({ container, game = {}, onDrive, onFire, onCloseGame, onRetry, onCheat, onClientLog, rendererFactory = defaultRendererFactory } = {}) {
+export async function createGame({ container, game = {}, onDrive, onFire, onUpgradeStat, onCloseGame, onRetry, onCheat, onClientLog, rendererFactory = defaultRendererFactory } = {}) {
   // ----- La carte -----
   const map = pillageMap(game.seed ?? 1);
   const terrain = terrainOf(map);
@@ -163,10 +164,19 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
   let myId = null;
   const spawnOf = {};
   const colorOf = (id) => (id === 'enemy' ? ENEMY_COLOR : colorFor(spawnOf[id] ?? 1));
-  const rosterPanel = createRosterPanel();
+  // Étape 669 : en haut à droite, mes roues crantées (à la place de la liste des joueurs) — la roue dorée en 3D, et leur nombre
   const side = document.createElement('div');
-  side.className = 'game-side';
-  side.append(rosterPanel.element);
+  side.className = 'gp-gears';
+  side.title = 'Roues crantées — 10 par ennemi détruit ; 10 pour augmenter une capacité passive';
+  side.style.cssText = 'position:absolute;top:.9rem;right:1rem;z-index:12;display:flex;align-items:center;gap:.1rem;color:#ffe7a6;pointer-events:none'; // (la roue est dessinée dans le canvas, dessous : rien ne doit la couvrir — le fond est sous le nombre seul)
+  const gearSlot = document.createElement('div');
+  gearSlot.style.cssText = 'width:3.4rem;height:3.4rem;flex:none';
+  const gearCount = document.createElement('strong');
+  gearCount.style.cssText = 'font-size:1.6rem;font-weight:800;line-height:1;min-width:1.5ch;padding:.4rem .9rem;border-radius:999px;background:rgba(10,12,24,.62);border:1px solid rgba(255,214,120,.45);box-shadow:0 3px 12px rgba(0,0,0,.4);text-shadow:0 1px 3px rgba(0,0,0,.6);font-variant-numeric:tabular-nums';
+  gearCount.textContent = '0';
+  side.append(gearSlot, gearCount);
+  let gears = 0;
+  const gearIcon = createGearIcon({ renderer, slot: gearSlot });
 
   // En haut à gauche : plein écran, volume, puis la sortie et les paramètres du salon (rendus à leur place à la fin)
   const topLeft = document.createElement('div');
@@ -183,8 +193,19 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
   // niveau de 1 à 50 ; la valeur réelle au survol)
   const stats = document.createElement('div');
   stats.className = 'gp-stats';
-  stats.style.cssText = 'display:flex;flex-direction:column;gap:.4rem;width:13.5rem';
-  const statBoxes = STAT_UI.map((u) => {
+  stats.style.cssText = 'display:flex;flex-direction:column;gap:.4rem;width:15.5rem';
+  // (étape 669 : deux parties — les capacités passives, que l'on augmente, puis les capacités actives : le boost, pour l'instant)
+  const heading = (text) => {
+    const h = document.createElement('div');
+    h.textContent = text;
+    h.style.cssText = 'margin:.35rem 0 0 .2rem;font-size:.68rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.82);text-shadow:0 1px 3px rgba(0,0,0,.7)';
+    return h;
+  };
+  const passiveHead = heading('Capacités passives'), activeHead = heading('Capacités actives');
+  stats.append(passiveHead);
+  const ordered = [...STAT_UI.filter((u) => !u.active), ...STAT_UI.filter((u) => u.active)];
+  const statBoxes = ordered.map((u) => {
+    if (u === ordered.find((q) => q.active)) stats.append(activeHead);
     const box = document.createElement('div');
     box.className = `gp-stat gp-stat-${u.key}`;
     box.style.cssText = `display:flex;align-items:center;gap:.6rem;padding:.4rem .6rem .45rem .45rem;border-radius:12px;color:#fff;background:linear-gradient(100deg,${u.c1} 0%,${u.c2}cc 70%,${u.c2}66 100%);border:1px solid ${u.c2};box-shadow:0 3px 10px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.3);text-shadow:0 1px 2px rgba(0,0,0,.45)`;
@@ -208,8 +229,19 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
     bar.append(fill);
     body.append(top, bar);
     box.append(icon, body);
+    let plus = null;
+    if (!u.active) { // (étape 669 : « +1 », contre UPGRADE_COST roues crantées)
+      plus = document.createElement('button');
+      plus.type = 'button';
+      plus.tabIndex = -1; // (jamais le focus : Espace, c'est le boost)
+      plus.innerHTML = `<span style="font-size:.95rem;font-weight:800;line-height:1">+1</span><span style="display:flex;align-items:center;gap:.15rem;font-size:.62rem;font-weight:700;opacity:.9">${svg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>').replace('width="20" height="20"', 'width="11" height="11"')}${UPGRADE_COST}</span>`;
+      plus.style.cssText = 'flex:none;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.1rem;width:2.6rem;height:2.4rem;padding:0;border-radius:9px;cursor:pointer;color:#fff;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.55);text-shadow:0 1px 2px rgba(0,0,0,.5);transition:transform .08s,background .15s,opacity .15s';
+      plus.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
+      plus.addEventListener('click', (e) => { e.preventDefault(); if (plus.disabled) return; plus.style.transform = 'scale(.9)'; setTimeout(() => { plus.style.transform = ''; }, 90); onUpgradeStat?.(u.key); });
+      box.append(plus);
+    }
     stats.append(box);
-    return { u, box, value, fill };
+    return { u, box, value, fill, plus };
   });
   const boostFill = statBoxes.find((b) => b.u.gauge)?.fill ?? null; // (étape 662 : la jauge de la réserve de boost)
   if (boostFill) boostFill.style.transition = 'width .1s linear';
@@ -221,9 +253,24 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
     statsKey = key;
     for (const { u, box, value, fill } of statBoxes) {
       const lv = Math.max(1, Math.min(STAT_MAX_LEVEL, levels[u.key] ?? 1));
+      shownLevels[u.key] = lv;
       value.textContent = u.gauge ? '' : u.raw ? fr(statValue(u.key, lv), 0) : String(lv); // (étape 661 : les PV et les dégâts, tels quels ; 663 : le boost, sa jauge seule)
       if (!u.gauge) fill.style.width = `${(lv / STAT_MAX_LEVEL) * 100}%`; // (le boost : sa jauge montre la réserve)
       box.title = `${u.label} : niveau ${lv} sur ${STAT_MAX_LEVEL} — ${u.real(statValue(u.key, lv))}`;
+    }
+  }
+  const shownLevels = {};
+  /** Étape 669 : mes roues crantées — le compteur, et les boutons « +1 » (assez de roues, pas au plafond, partie en cours). */
+  function showGears(n) {
+    gears = Math.max(0, n | 0);
+    gearCount.textContent = gears.toLocaleString('fr-FR');
+    for (const { u, plus } of statBoxes) {
+      if (!plus) continue;
+      const max = (shownLevels[u.key] ?? 1) >= STAT_MAX_LEVEL;
+      plus.disabled = ended || max || gears < UPGRADE_COST;
+      plus.style.opacity = plus.disabled ? '.45' : '1';
+      plus.style.cursor = plus.disabled ? 'default' : 'pointer';
+      plus.title = max ? 'Niveau maximum' : `+1 niveau — ${UPGRADE_COST} roues crantées`;
     }
   }
   showStats(baseLevels());
@@ -307,6 +354,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
   over.append(overTitle, overSub, overBtns);
   container.append(spectator, over);
   let ended = false;
+  showGears(0);
   function showOver(o = {}) {
     if (ended) return;
     ended = true;
@@ -318,6 +366,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
     overSub.hidden = !overSub.textContent;
     over.hidden = false;
     overBtn.disabled = retryBtn.disabled = false;
+    showGears(gears);
   }
   let level = { n: game.level ?? 1, from: game.levelFrom ?? 0, at: game.levelAt ?? 0 }; // (heures du serveur)
   /** Étape 663 : un nouveau niveau — annoncé ; ma tourelle (revenue à sa zone, ou de retour) repart de là, rechargée. */
@@ -380,6 +429,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
     if (t) {
       const levels = { ...baseLevels(), ...(t.stats ?? {}) };
       showStats(levels);
+      showGears(gears);
       const next = turretStats(levels);
       st = next;
       if (t.boostMax !== undefined && (t.boostMax !== fuelMax || (t.boost ?? 0) > fuel + 0.5)) { fuelMax = t.boostMax; fuel = t.boost ?? fuelMax; } // (un niveau commence, ou la réserve remplie)
@@ -578,6 +628,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
     armies.update(dt, clock(), container.clientWidth, container.clientHeight);
     fullscreen.update?.();
     renderer.render(scene, camera);
+    gearIcon.render(dt, canvas); // (étape 669 : la roue crantée, en haut à droite)
   };
   raf = requestAnimationFrame(frame);
 
@@ -587,7 +638,6 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
     setPlayers({ players, me, hostId, spawns = {} }) {
       myId = me;
       for (const p of players) spawnOf[p.id] = spawns[p.id] ?? 1;
-      rosterPanel.update({ list: players.map((p) => ({ id: p.id, name: p.name, connected: p.connected, bot: p.bot ?? null, spawn: spawns[p.id] ?? 1 })), me, hostId });
       armies.set([], colorOf); setList(armyList); // (les couleurs sont connues ; ma tourelle aussi : ses caractéristiques, sa réserve de boost)
       showStarts();
     },
@@ -596,8 +646,10 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
       syncClock(msg.serverTime);
       if (msg.mines || msg.warriors) mineList = enemiesOf(msg);
       if (msg.pickups) pickups.set(msg.pickups);
+      if (msg.gears && myId) gears = msg.gears[myId] ?? 0; // (étape 669 : montré par setList — et ci-dessous, ma tourelle détruite)
       if (msg.levelAt && msg.levelAt !== level.at) newLevel(msg.level ?? level.n, msg.levelFrom ?? level.from, msg.levelAt); // (avant la liste : ma tourelle reprend sa place)
       setList(msg.armies);
+      if (msg.gears) showGears(gears);
       if (msg.starts) { starts = msg.starts; showStarts(); }
     },
     /** Un tir (d'un autre joueur : le mien est déjà montré), ou ma position refusée par le serveur. */
@@ -622,7 +674,13 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
         if (mineDown) playSfx(SFX_MINE_DOWN, { volume: 0.7 });
         if (warriorDown) playSfx(SFX_WARRIOR_DOWN, { volume: 0.7 });
       }
-      if (msg?.type === 'turret_shot') for (const d of msg.drops ?? []) pickups.add(d); // (étape 662 : un bonus tombe)
+      if (msg?.type === 'turret_shot') for (const d of msg.drops ?? []) pickups.add(d);
+      if (msg?.type === 'turret_shot' && msg.gain && msg.owner === myId) { showGears(msg.gears ?? gears + msg.gain); gearIcon.pulse(); playSfx(SFX_GEARS, { volume: 0.6 }); } // (étape 669 : des roues crantées gagnées)
+      if (msg?.type === 'stat_up') { // (étape 669 : une capacité passive augmentée)
+        const t = armyList.find((a) => a.id === msg.id);
+        if (t) { t.stats = { ...(t.stats ?? {}), [msg.stat]: msg.level }; t.hp = msg.hp; t.maxHp = msg.maxHp; }
+        if (msg.owner === myId) { if (t) setList(armyList); showGears(msg.gears); playSfx(SFX_STAT_UP, { volume: 0.6 }); }
+      } // (étape 662 : un bonus tombe)
       if (msg?.type === 'pickup') { // un bonus ramassé
         pickups.collect(msg.id);
         if (msg.owner === myId) { fuel = msg.boost ?? fuelMax; playSfx(SFX_PICKUP, { volume: 0.75 }); }
@@ -654,7 +712,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
       if (msg?.type === 'level_clear') announce(`Niveau ${msg.level} terminé`, false);
       if (msg?.type === 'level_start' || msg?.type === 'game_retry') { // (étape 664 : la console — « niveau N » —, ou « Réessayer » : les ennemis restants détruits)
         syncClock(msg.serverTime);
-        if (msg.type === 'game_retry') { ended = false; over.hidden = true; held.clear(); }
+        if (msg.type === 'game_retry') { ended = false; over.hidden = true; held.clear(); showGears(0); }
         for (const k of msg.killed ?? []) armies.die(k.kind, k.x, k.z);
         if (msg.killed?.length) { mineList = []; pickups.set([]); pushArmies(); playSfx(SFX_MINE_DOWN, { volume: 0.6 }); }
         if (msg.levelAt !== level.at) newLevel(msg.level, msg.levelFrom, msg.levelAt);
@@ -724,7 +782,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', noMenu);
       if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); }
-      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); rosterPanel.dispose?.(); armies.dispose(); effects.dispose(); pickups.dispose(); } catch (err) { console.error(err); }
+      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); armies.dispose(); effects.dispose(); pickups.dispose(); } catch (err) { console.error(err); }
       island.dispose(); ocean?.dispose(); falls?.dispose();
       markMat.dispose(); zoneGeo.dispose(); // (la forme de l'arc est partagée : sel-ring.js)
       for (const m of zoneMeshes.values()) m.material.dispose();

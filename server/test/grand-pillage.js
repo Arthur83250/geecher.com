@@ -294,6 +294,40 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(!g2.warriors.includes(w));
   });
 
+  await step('étape 669 : les roues crantées — 10 par ennemi détruit (au tireur) ; une capacité passive +1 pour 10, à tout moment', async () => {
+    const g = pill.newGame([{ id: 'a', color: 0 }, { id: 'b', color: 1 }], 0, 61);
+    const [ta] = g.armies, now = g.levelAt + 1, aim = 0.3;
+    const place = (q, d) => Object.assign(q, { x: Math.round((ta.x + Math.sin(aim) * d) * 100) / 100, z: Math.round((ta.z + Math.cos(aim) * d) * 100) / 100, path: [], at: now });
+    place(g.mines[0], 8); place(g.mines[1], 8.5);
+    const res = pill.fire(g, 'a', { aim, dist: 8 }, now);
+    assert.equal(res.shot.hits.filter((h) => h.hp === 0).length, 2);
+    assert.deepEqual([res.shot.gain, res.shot.gears, g.gears.a ?? 0, g.gears.b ?? 0], [20, 20, 20, 0], 'deux mines : 20 roues, au tireur');
+    assert.deepEqual(pill.armiesMessage(g, now).gears, { a: 20 });
+    assert.equal(pill.upgradeStat(g, 'b', { stat: 'range' }).code, 'not_enough_gears');
+    assert.equal(pill.upgradeStat(g, 'a', { stat: 'boost' }).code, 'bad_message', 'le boost : une capacité active');
+    assert.equal(pill.upgradeStat(g, 'a', { stat: 'head' }).code, 'bad_message');
+    let up = pill.upgradeStat(g, 'a', { stat: 'range' });
+    assert.ok(up.ok);
+    assert.deepEqual([up.event.type, up.event.stat, up.event.level, up.event.gears, ta.stats.range], ['stat_up', 'range', 2, 10, 2]);
+    assert.equal(pill.turretStats(ta.stats).range, 12.5);
+    ta.hp = 30;
+    up = pill.upgradeStat(g, 'a', { stat: 'hp' });
+    assert.deepEqual([ta.maxHp, ta.hp, up.event.hp, g.gears.a], [55, 35, 35, 0], 'des PV en plus, aussitôt');
+    assert.equal(pill.upgradeStat(g, 'a', { stat: 'damage' }).code, 'not_enough_gears');
+    g.gears.a = 10; ta.stats.speed = pill.STAT_MAX_LEVEL;
+    assert.equal(pill.upgradeStat(g, 'a', { stat: 'speed' }).code, 'max_level');
+    // (ma tourelle détruite : je l'améliore quand même ; « Réessayer » : plus de roues)
+    g.armies = g.armies.filter((q) => q !== ta); g.fallen.a = ta;
+    assert.ok(pill.upgradeStat(g, 'a', { stat: 'damage' }).ok);
+    assert.equal(ta.stats.damage, 2);
+    g.over = { reason: 'defeat' };
+    assert.equal(pill.upgradeStat(g, 'a', { stat: 'damage' }).code, 'bad_phase');
+    g.gears.a = 50;
+    pill.retry(g, now + 10);
+    assert.deepEqual(g.gears, {});
+    assert.equal(ta.stats.damage, 1);
+  });
+
   await step('le dernier niveau gagné : victoire, fin de partie', async () => {
     const g = pill.newGame([{ id: 'a', color: 0 }], 0, 58);
     g.mines = []; pill.step(g, g.levelAt + 1); pill.step(g, g.nextAt);
@@ -390,16 +424,16 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
 
   await step('les caractéristiques ont des niveaux (1 à 50, plafonnés), aux valeurs rondes au niveau 1 ; la distance du tir est bornée', async () => {
     assert.equal(pill.STAT_MAX_LEVEL, 50);
-    assert.deepEqual(pill.STAT_KEYS.map((k) => pill.statValue(k, 1)), [12, 3, 4.5, 1, 180, 50, 10, 3]);
-    assert.equal(pill.statValue('head', 2), 190);
+    assert.deepEqual(pill.STAT_KEYS.map((k) => pill.statValue(k, 1)), [12, 3, 4.5, 1, 50, 10, 3]); // (étape 669 : plus de « tête »)
+    assert.deepEqual(pill.PASSIVE_STATS, ['range', 'reload', 'speed', 'startup', 'hp', 'damage']);
     for (const k of pill.STAT_KEYS) {
       assert.equal(pill.statValue(k, 999), pill.statValue(k, 50), 'plafonné');
       assert.equal(pill.statValue(k, -3), pill.statValue(k, 1));
       assert.ok(pill.TURRET_STATS[k].base + pill.TURRET_STATS[k].step * 49 > 0, 'toujours positif');
     }
-    assert.deepEqual([pill.SHOT_RANGE, pill.RELOAD_MS, pill.TURRET_SPEED, pill.HEAD_MAX_SPEED], [12, 3000, 4.5, Math.PI]);
+    assert.deepEqual([pill.SHOT_RANGE, pill.RELOAD_MS, pill.TURRET_SPEED, pill.HEAD_MAX_SPEED], [12, 3000, 4.5, 2 * Math.PI]); // (étape 669 : la tête, fixe, deux fois plus vite)
     const top = pill.turretStats(Object.fromEntries(pill.STAT_KEYS.map((k) => [k, 50])));
-    assert.ok(top.range > 30 && top.reloadMs > 1000 && top.speed < 9 && top.headMax < 12, 'des maximums raisonnables');
+    assert.ok(top.range > 30 && top.reloadMs > 1000 && top.speed < 9 && top.headMax === 2 * Math.PI, 'des maximums raisonnables ; la tête ne change pas');
     assert.equal(pill.shotDistance(1), pill.SHOT_MIN);
     assert.equal(pill.shotDistance(100), pill.SHOT_RANGE);
     assert.equal(pill.shotDistance(NaN), pill.SHOT_RANGE);
