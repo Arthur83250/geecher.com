@@ -164,10 +164,32 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
       assert.equal(ev[0].type, 'mine_boom');
       assert.equal(ev[0].hp, hp);
       assert.equal(tur.hp, hp);
-      if (!hp) assert.equal(ev[1].type, 'turret_down');
+      if (!hp) { assert.equal(ev[1].type, 'turret_down'); assert.equal(ev[2].type, 'game_over', 'seul : fin de partie'); }
     }
     assert.equal(g.mines.length, 8);
     assert.equal(g.armies.length, 0, 'la tourelle détruite');
+  });
+
+  await step('à plusieurs : une tourelle détruite, les autres continuent ; la dernière détruite, fin de partie pour tous', async () => {
+    const g = pill.newGame([{ id: 'a', color: 0 }, { id: 'b', color: 1 }], 0, 777);
+    const now = g.levelAt + 1000;
+    const kill = (t) => { const evs = []; for (let k = 0; k < 2; k++) { const p = pill.minePos(g.mines[0], now); Object.assign(t, { x: p.x, z: p.z }); evs.push(...pill.step(g, now)); } return evs; };
+    const [ta, tb] = g.armies;
+    let evs = kill(ta);
+    assert.ok(evs.some((e) => e.type === 'turret_down' && e.owner === 'a'));
+    assert.ok(!evs.some((e) => e.type === 'game_over') && !g.over, 'b joue encore');
+    assert.ok(pill.drive(g, 'b', { x: tb.x, z: tb.z, aim: 0 }, now).ok);
+    evs = kill(tb);
+    const over = evs.find((e) => e.type === 'game_over');
+    assert.ok(over && g.over && over.reason === 'defeat' && over.level === 1);
+    assert.equal(pill.step(g, now + 5000).length, 0, 'plus rien ne se passe');
+    assert.equal(pill.checkOver(g, now), null, 'une seule fois');
+  });
+
+  await step('le collider des mines épouse leur contour : un tir les touche si son souffle atteint l\'araignée', async () => {
+    assert.equal(pill.MINE_HIT, pill.MINE.radius + pill.SHOT_BLAST);
+    assert.ok(pill.MINE.radius >= 1.9 && pill.MINE_HIT > 2.5, 'un peu plus large qu\'avant (2,5 m)');
+    assert.equal(pill.MINE.touch, pill.MINE.radius + pill.TURRET_R);
   });
 
   await step('un tir détruit une mine dans son souffle (10 dégâts contre 10 PV)', async () => {
@@ -276,6 +298,32 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     net.send('fire', { aim: 0.5 });
     await sleep(150);
     assert.ok(!got.some((q) => q.type === 'turret_shot' || q.type === 'error'), 'ignoré, sans message d\'erreur');
+  });
+
+  await step('au salon (à deux) : fin de partie annoncée à tous quand la dernière tourelle tombe ; « Quitter la partie » ramène tout le monde au salon', async () => {
+    const { RoomManager } = require('../src/engine/rooms.js');
+    const fakeWs = () => { const ws = { readyState: 1, sent: [], send(x) { ws.sent.push(JSON.parse(x)); } }; return ws; };
+    const manager = new RoomManager({ batchEconomy: false });
+    const wa = fakeWs(), wb = fakeWs();
+    manager.createRoom(wa, 'Alice', 'le-grand-pillage');
+    const room = [...manager.rooms.values()][0];
+    manager.joinRoom(wb, room.code, 'Bob', undefined, 'le-grand-pillage');
+    const [pa, pb] = room.sortedPlayers();
+    assert.ok(manager.startGame(room, pa).ok);
+    await sleep(50);
+    const g = room.game;
+    assert.ok(g?.pillage, 'lancée');
+    let t = g.levelAt + 1000;
+    const kill = (owner) => { for (let k = 0; k < 2; k++) { const turret = g.armies.find((q) => q.owner === owner); if (!turret) return; const p = pill.minePos(g.mines[0], t); Object.assign(turret, { x: p.x, z: p.z }); manager.tick(t); t += 60; } };
+    kill(pa.id);
+    assert.ok(wb.sent.some((m) => m.type === 'turret_down' && m.owner === pa.id), 'annoncé à Bob');
+    assert.ok(!wa.sent.some((m) => m.type === 'game_over'), 'Bob joue encore');
+    kill(pb.id);
+    for (const ws of [wa, wb]) assert.ok(ws.sent.some((m) => m.type === 'game_over' && m.reason === 'defeat'), 'fin de partie pour tous');
+    assert.ok(manager.closeGame(room, pb).ok);
+    assert.equal(room.phase, 'lobby');
+    for (const ws of [wa, wb]) assert.ok(ws.sent.some((m) => m.type === 'game_end'), 'retour au salon');
+    manager.shutdown?.();
   });
 
   net.close?.();

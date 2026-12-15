@@ -300,7 +300,12 @@ class RoomManager {
     if (!room.players.has(player.id)) return;
     if (room.game?.dropped?.[player.id]) this.#undrop(room, player.id, Date.now()); // (étape 259 : il part pour de bon)
     try { this.#forfeit(room, player); } catch (e) { this.log('erreur départ', room.code, e?.message); } // (étape 205 : ses biens sont détruits)
-    if (room.game?.pillage) { pillage.removePlayer(room.game, player.id); room.broadcast(pillage.armiesMessage(room.game, Date.now()), player.id); } // (étape 652)
+    if (room.game?.pillage) { // (étape 652)
+      pillage.removePlayer(room.game, player.id);
+      room.broadcast(pillage.armiesMessage(room.game, Date.now()), player.id);
+      const over = room.players.size > 1 ? pillage.checkOver(room.game, Date.now()) : null; // (étape 660 : il ne reste aucune tourelle debout)
+      if (over) room.broadcast(over, player.id);
+    }
     room.players.delete(player.id);
     clearTimeout(player.graceTimer);
     player.graceTimer = null;
@@ -3033,6 +3038,7 @@ class RoomManager {
   closeGame(room, player) {
     const game = room.game;
     if (room.phase !== 'playing' || !game?.over) return fail('bad_phase');
+    if (game.pillage) { this.#finish(room, { reason: 'defeat' }); return { ok: true }; } // (étape 660 : Le Grand Pillage — « Quitter la partie »)
     const winner = game.over.winnerId ? room.players.get(game.over.winnerId) : null;
     const info = winner ? { reason: 'victory', winner, now: game.startAt + game.over.durationMs } : { reason: 'host' };
     this.#finish(room, info);

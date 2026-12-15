@@ -18,6 +18,8 @@
 // Étape 659 : le niveau s'annonce comme une phase de la Guerre (« Niveau 1 », avec son son) ; à la fin du décompte, les zones de
 // départ s'effacent ; les MINES (l'araignée mécanique, aux yeux violets) courent sur l'île : un tir les détruit, elles explosent
 // contre une tourelle ; ma jauge de vie au-dessus de ma tourelle ; deux caractéristiques de plus (PV, dégâts).
+// Étape 660 : la FIN DE PARTIE (plus aucune tourelle debout) — « FIN DE PARTIE » pour tous, sur un voile sombre, et « Quitter la
+// partie » (tout le monde revient au salon) ; à plusieurs, un joueur sans tourelle regarde les autres finir le niveau (spectateur).
 // Ma tourelle bouge tout de suite, ici (mêmes règles que le serveur : engine/pillage.js), et le serveur vérifie sa position.
 // L'interface autour (sortie, paramètres) vient du salon ; ici : plein écran, volume, la liste des joueurs.
 
@@ -75,7 +77,7 @@ function defaultRendererFactory(canvas) {
   return new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'default' });
 }
 
-export async function createGame({ container, game = {}, onDrive, onFire, onClientLog, rendererFactory = defaultRendererFactory } = {}) {
+export async function createGame({ container, game = {}, onDrive, onFire, onCloseGame, onClientLog, rendererFactory = defaultRendererFactory } = {}) {
   // ----- La carte -----
   const map = pillageMap(game.seed ?? 1);
   const terrain = terrainOf(map);
@@ -257,6 +259,39 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
     bannerTimer = setTimeout(() => { banner.hidden = true; banner.classList.remove('is-on'); }, 5200);
     if (sound) playSfx(SFX_LEVEL);
   }
+  // Étape 660 : spectateur (ma tourelle détruite, les autres jouent encore), puis la fin de partie
+  const spectator = document.createElement('div');
+  spectator.className = 'spectator-badge';
+  spectator.textContent = 'Mode spectateur';
+  spectator.hidden = true;
+  spectator.style.cssText = 'position:absolute;left:50%;bottom:1.2rem;transform:translateX(-50%);z-index:14';
+  const over = document.createElement('div');
+  over.className = 'gp-over';
+  over.hidden = true;
+  over.style.cssText = 'position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.6rem;background:rgba(4,5,12,.74);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)';
+  const overTitle = document.createElement('strong');
+  overTitle.textContent = 'FIN DE PARTIE';
+  overTitle.style.cssText = 'font-family:var(--font-title);font-weight:800;font-size:clamp(2.6rem,8vw,6rem);letter-spacing:.14em;color:#fff6e6;text-shadow:0 3px 22px rgba(0,0,0,.85)';
+  const overSub = document.createElement('span');
+  overSub.style.cssText = 'margin-top:-1rem;color:rgba(255,246,230,.8);font-size:1.05rem;letter-spacing:.04em';
+  const overBtn = document.createElement('button');
+  overBtn.type = 'button';
+  overBtn.textContent = 'Quitter la partie';
+  overBtn.style.cssText = 'font-size:1.05rem;padding:.7rem 1.6rem';
+  overBtn.addEventListener('click', () => { overBtn.disabled = true; onCloseGame?.(); });
+  over.append(overTitle, overSub, overBtn);
+  container.append(spectator, over);
+  let ended = false;
+  function showOver(o = {}) {
+    if (ended) return;
+    ended = true;
+    held.clear();
+    spectator.hidden = true;
+    clearTimeout(bannerTimer); banner.hidden = true; banner.classList.remove('is-on'); // (pas de « Tourelle détruite » sous la fin de partie)
+    overSub.textContent = `Toutes les tourelles ont été détruites — niveau ${o.level ?? level.n}`;
+    over.hidden = false;
+    overBtn.disabled = false;
+  }
   let level = { n: game.level ?? 1, from: game.levelFrom ?? 0, at: game.levelAt ?? 0 }; // (heures du serveur)
   container.append(topLeft, side);
   // Étape 657 : pas de sélection de texte ni de cadre de focus sur l'écran de jeu
@@ -264,6 +299,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
   container.style.userSelect = container.style.webkitUserSelect = 'none';
   canvas.style.outline = 'none';
   // Les touches : dans les Paramètres (à la place de la partie « Affichage »)
+  const held = new Set(); // (les touches tenues)
   let keys = loadKeys();
   const keySettings = createKeySettings((next) => { keys = next; held.clear(); });
   setGameSettings(keySettings.element);
@@ -329,10 +365,10 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
   showStarts();
   const locked = () => clock() < level.at; // (le décompte : ni conduite ni tir)
   setList(game.armies);
-  announce(`Niveau ${level.n}`); // (étape 659 : le niveau s'annonce au début du décompte)
+  if (game.over) showOver(game.over); // (une reconnexion après la fin)
+  else announce(`Niveau ${level.n}`); // (étape 659 : le niveau s'annonce au début du décompte)
 
-  // ----- Clavier : la conduite -----
-  const held = new Set();
+  // ----- Clavier : la conduite (held : les touches tenues, déclaré plus haut) -----
   const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '') || e.target?.isContentEditable;
   const onKeyDown = (e) => {
     if (!Object.values(keys).includes(e.code) || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -373,7 +409,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
     onMove(e);
     if (e.button !== 0) return;
     const t = myTurret(), s = t && shown.get(t.id);
-    if (!s || locked() || performance.now() - lastShot < st.reloadMs) return; // (le décompte, ou encore en recharge)
+    if (!s || ended || locked() || performance.now() - lastShot < st.reloadMs) return; // (le décompte, ou encore en recharge)
     lastShot = performance.now();
     const [tx, tz] = shotImpact(map, s.x, s.z, s.a, aimDist, st.range); // (droit devant les canons, sur le cercle de visée)
     showShot(t.id, tx, tz); // (tout de suite, ici ; les autres le voient par le serveur)
@@ -407,7 +443,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
     falls?.update(s);
     // Ma tourelle : je la conduis (avec son inertie), sa tête suit le curseur en douceur
     const t = myTurret(), me = t && shown.get(t.id);
-    const frozen = locked();
+    const frozen = locked() || ended;
     if (me) {
       let mx = 0, mz = 0;
       if (held.has(keys.up)) mz -= 1;
@@ -543,8 +579,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
         shown.delete(msg.id);
         pushArmies();
         playSfx(SFX_TURRET_DOWN, { volume: 0.8 });
-        if (msg.owner === myId) announce('Tourelle détruite', false);
+        if (msg.owner === myId) { announce('Tourelle détruite', false); if (!ended) spectator.hidden = false; }
       }
+      if (msg?.type === 'game_over') showOver(msg); // (étape 660)
       if (msg?.type === 'turret_fix') {
         const o = shown.get(msg.id);
         if (o) { Object.assign(o, { x: msg.x, z: msg.z, vx: 0, vz: 0 }); sent = null; }

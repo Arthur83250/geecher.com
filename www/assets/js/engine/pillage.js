@@ -25,6 +25,11 @@
 // tourelle explose (MINE.damage) ; un tir abîme les mines dans son souffle (SHOT_BLAST) des dégâts de la tourelle. Deux nouvelles
 // caractéristiques : les PV de la tourelle et ses dégâts. Une mine se déplace en ligne droite ({ x, z, path: [[x1, z1]], at,
 // speed } : sa position se calcule à toute heure — le serveur n'envoie un trajet qu'à chaque changement de direction).
+//
+// Étape 660 : le collider des mines épouse leur contour (MINE.radius : l'araignée, pattes comprises) — un tir les touche si son
+// souffle (SHOT_BLAST, autour de l'impact) atteint ce contour, et elles explosent quand ce contour touche la boule d'une tourelle
+// (TURRET_R). Quand plus aucune tourelle n'est debout (seul : la mienne ; à plusieurs : toutes), c'est la FIN DE PARTIE pour
+// tous (game.over, message `game_over`) ; tant qu'il en reste une, les autres continuent le niveau.
 // Ce fichier est partagé avec le navigateur (copie : www/assets/js/engine/pillage.js).
 
 import { generateMap, walkableAt, onIsland } from '../biomes/abondance/map-gen.js';
@@ -73,9 +78,15 @@ export const SHOT_MIN = 4;             // m : le tir le plus court (hors du cerc
 export const START_ZONE_COUNT = 5;     // les zones de départ (et donc les joueurs, au plus)
 export const START_ZONE_R = 6;         // m : le rayon d'une zone de départ
 export const LEVEL_COUNTDOWN_MS = 5000; // ms : le décompte au début d'un niveau (ni conduite ni tir)
-export const SHOT_BLAST = 2.5;         // m : le souffle d'un tir (les mines à cette distance de l'impact sont touchées)
-/** Étape 659 : la mine — ses PV, ses dégâts (en touchant une tourelle), sa vitesse, la distance à laquelle elle touche. */
-export const MINE = Object.freeze({ hp: 10, damage: 25, speedMult: 2, touch: 2.6 });
+export const SHOT_BLAST = 1;           // m : le souffle d'un tir autour de l'impact (étape 660 : il doit atteindre le contour d'une mine)
+export const TURRET_R = 2;             // m : la boule de la tourelle (army-models.js : TURRET_BALL_R 1,94)
+/**
+ * Étape 659 : la mine — ses PV, ses dégâts (en touchant une tourelle), sa vitesse. Étape 660 : `radius`, son contour (le corps et
+ * ses six pattes : ~1,96 m au modèle) ; `touch`, la distance (centre à centre) où elle touche une tourelle.
+ */
+export const MINE = Object.freeze({ hp: 10, damage: 25, speedMult: 2, radius: 2, touch: 2 + TURRET_R });
+/** Étape 660 : la distance (de l'impact au centre d'une mine) à laquelle un tir la touche. */
+export const MINE_HIT = MINE.radius + SHOT_BLAST;
 /** Les niveaux : leurs ennemis. */
 export const LEVELS = Object.freeze([
   Object.freeze({ n: 1, mines: 10 }),
@@ -263,7 +274,7 @@ function waypoint(game, map, x, z) {
  */
 export function step(game, now) {
   const events = [];
-  if (!game.mines?.length || now < (game.levelAt ?? 0)) return events;
+  if (game.over || !game.mines?.length || now < (game.levelAt ?? 0)) return events;
   const map = mapOf(game);
   for (const m of [...game.mines]) {
     let p = minePos(m, now);
@@ -284,6 +295,8 @@ export function step(game, now) {
     if (t.hp <= 0) {
       game.armies = game.armies.filter((a) => a !== t);
       events.push({ type: 'turret_down', id: t.id, owner: t.owner, x: t.x, z: t.z, serverTime: now });
+      const over = checkOver(game, now);
+      if (over) { events.push(over); break; }
     }
     game.dirty = true;
   }
@@ -295,7 +308,7 @@ export function drive(game, playerId, msg, now) {
   const { x, z, aim } = msg ?? {};
   if (![x, z, aim].every((v) => typeof v === 'number' && Number.isFinite(v)) || Math.abs(x) > 1000 || Math.abs(z) > 1000) return fail('bad_message');
   const t = game.armies.find((a) => a.owner === playerId);
-  if (!t) return fail('bad_phase', { silent: true });
+  if (!t || game.over) return fail('bad_phase', { silent: true });
   if (now < (game.levelAt ?? 0) && (t.x !== x || t.z !== z)) return fail('countdown', { silent: true, fix: { id: t.id, x: t.x, z: t.z } }); // (le décompte : pas encore)
   const reach = turretStats(t.stats).speed * Math.max(0, now - (t.movedAt ?? t.at)) / 1000 * 1.5 + 2; // (de la marge : le réseau groupe parfois deux messages)
   if (Math.hypot(x - t.x, z - t.z) > reach || !walkableAt(mapOf(game), x, z)) return fail('bad_position', { silent: true, fix: { id: t.id, x: t.x, z: t.z } });
@@ -315,7 +328,7 @@ export function fire(game, playerId, msg, now) {
   const aim = msg?.aim;
   if (typeof aim !== 'number' || !Number.isFinite(aim)) return fail('bad_message');
   const t = game.armies.find((a) => a.owner === playerId);
-  if (!t) return fail('bad_phase', { silent: true });
+  if (!t || game.over) return fail('bad_phase', { silent: true });
   if (now < (game.levelAt ?? 0)) return fail('countdown', { silent: true });
   const st = turretStats(t.stats);
   if (now - (t.shotAt ?? -Infinity) < st.reloadMs * 0.9) return fail('reloading', { silent: true }); // (un peu de marge pour le réseau)
@@ -325,13 +338,23 @@ export function fire(game, playerId, msg, now) {
   const hits = []; // (étape 659 : les mines dans le souffle)
   for (const m of [...(game.mines ?? [])]) {
     const p = minePos(m, now);
-    if (Math.hypot(p.x - tx, p.z - tz) > SHOT_BLAST) continue;
+    if (Math.hypot(p.x - tx, p.z - tz) > MINE_HIT) continue;
     m.hp = Math.max(0, m.hp - st.damage);
     hits.push({ id: m.id, x: round2(p.x), z: round2(p.z), hp: m.hp });
     if (m.hp <= 0) game.mines = game.mines.filter((o) => o !== m);
   }
   game.dirty = true;
   return { ok: true, shot: { type: 'turret_shot', id: t.id, owner: playerId, x: t.x, z: t.z, aim: round2(aim), tx, tz, hits, serverTime: now } };
+}
+
+/**
+ * Étape 660 : plus aucune tourelle debout → la FIN DE PARTIE (une fois) : rend le message pour tous, sinon null. Les mines
+ * s'arrêtent d'exploser ; plus de conduite ni de tir.
+ */
+export function checkOver(game, now) {
+  if (game.over || game.armies.some((a) => a.kind === 'turret')) return null;
+  game.over = { reason: 'defeat', level: game.level, durationMs: Math.max(0, now - (game.startAt ?? now)) };
+  return { type: 'game_over', ...game.over, serverTime: now };
 }
 
 /** Un joueur quitte la partie : sa tourelle disparaît. */
