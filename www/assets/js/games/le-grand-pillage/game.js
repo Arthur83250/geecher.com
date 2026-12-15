@@ -12,12 +12,15 @@
 // dessus ; les caractéristiques ont des niveaux (1 à 50), montrés dans des cases colorées avec leur icône.
 // Étape 657 : plus d'arc de sélection ni de cercle de portée (le cercle de visée, deux fois plus grand, suffit) ; plus d'aide en
 // bas de l'écran : les touches sont dans les Paramètres (la roue crantée), où chacune se change d'un clic (keys.js).
+// Étape 658 : le cercle de visée est l'arc de sélection (fin, non fermé, qui tourne) ; chaque joueur a sa ZONE DE DÉPART (un
+// cercle fin à sa couleur, au bord de l'île), où sa tourelle apparaît ; au début d'un niveau, une barre traverse le haut de
+// l'écran : le décompte, pendant lequel on ne peut ni rouler ni tirer.
 // Ma tourelle bouge tout de suite, ici (mêmes règles que le serveur : engine/pillage.js), et le serveur vérifie sa position.
 // L'interface autour (sortie, paramètres) vient du salon ; ici : plein écran, volume, la liste des joueurs.
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { pillageMap, stepTurret, turnHead, shotImpact, shotDistance, turretStats, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS } from '../../engine/pillage.js';
+import { pillageMap, stepTurret, turnHead, shotImpact, shotDistance, turretStats, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -25,6 +28,7 @@ import { noFog } from '../../biomes/abondance/fog-of-war.js';
 import { createArmies } from '../../biomes/abondance/army.js';
 import { createEffects } from '../../biomes/abondance/effects.js';
 import { loadKeys, createKeySettings } from './keys.js';
+import { selRingGeometry, SEL_RING_SPIN } from '../../biomes/abondance/sel-ring.js';
 import { setGameSettings } from '../../sound-settings.js';
 import { createRosterPanel } from '../shared/roster-panel.js';
 import { colorFor } from '../shared/palette.js';
@@ -42,6 +46,7 @@ const SFX_SHOT = new URL('../../../audio/abondance/effets/tourelle-tir.mp3', imp
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const fr = (v, digits = 1) => Number(v.toFixed(digits)).toLocaleString('fr-FR'); // (11,3 — la virgule française)
+const AIM_R = 2.2; // m : le rayon du cercle de visée
 const BAR_Y = 9.8; // m : la hauteur de la barre de recharge, au-dessus de la tête de la tourelle
 const AIM_SWEEP_S = 1.2; // s pour aller d'un bout à l'autre
 // Étape 656 : les caractéristiques montrées (dans cet ordre) : leur nom, leurs couleurs (le dégradé), leur icône, la valeur réelle
@@ -200,6 +205,20 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
   reloadFill.style.cssText = 'height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#7c3aed,#c084fc);box-shadow:0 0 6px #a855f7';
   reload.append(reloadFill);
   container.append(reload);
+  // Étape 658 : le décompte du niveau — une barre sur toute la largeur, en haut de l'écran, et son titre
+  const countdown = document.createElement('div');
+  countdown.className = 'gp-countdown';
+  countdown.style.cssText = 'position:absolute;left:0;right:0;top:0;z-index:13;pointer-events:none;display:none;text-align:center';
+  const cdTrack = document.createElement('div');
+  cdTrack.style.cssText = 'height:8px;background:rgba(10,12,24,.65);box-shadow:0 2px 8px rgba(0,0,0,.4)';
+  const cdFill = document.createElement('div');
+  cdFill.style.cssText = 'height:100%;width:0;background:linear-gradient(90deg,#f59e0b,#fde047);box-shadow:0 0 10px #fbbf24';
+  cdTrack.append(cdFill);
+  const cdText = document.createElement('div');
+  cdText.style.cssText = 'display:inline-block;margin-top:.55rem;padding:.3rem 1rem;border-radius:999px;background:rgba(10,12,24,.7);border:1px solid rgba(255,255,255,.18);color:#fff;font-weight:800;letter-spacing:.03em;font-size:1rem;text-shadow:0 1px 2px rgba(0,0,0,.5)';
+  countdown.append(cdTrack, cdText);
+  container.append(countdown);
+  let level = { n: game.level ?? 1, from: game.levelFrom ?? 0, at: game.levelAt ?? 0 }; // (heures du serveur)
   container.append(topLeft, side);
   // Étape 657 : pas de sélection de texte ni de cadre de focus sur l'écran de jeu
   const prevSelect = container.style.userSelect;
@@ -245,10 +264,30 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
 
   // Au pied de MA tourelle : l'arc qui tourne, le cercle de sa portée ; et le point d'impact (le curseur, dans la portée)
   const markMat = noFog(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide }));
-  const mark = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.2, 48).rotateX(-Math.PI / 2), markMat);
+  const mark = new THREE.Mesh(selRingGeometry(AIM_R), markMat); // (étape 658 : le même arc que la sélection)
   mark.renderOrder = 1;
   mark.visible = false;
   scene.add(mark);
+  // Étape 658 : les zones de départ des joueurs présents (un cercle fin, à leur couleur)
+  const zoneGeo = new THREE.RingGeometry(START_ZONE_R - 0.09, START_ZONE_R + 0.09, 128).rotateX(-Math.PI / 2);
+  const zoneMeshes = new Map(); // id du joueur -> son cercle
+  let starts = game.starts ?? [];
+  function showStarts() {
+    for (const [id, m] of zoneMeshes) if (!starts.some((z) => z.owner === id)) { scene.remove(m); m.material.dispose(); zoneMeshes.delete(id); }
+    for (const z of starts) {
+      let m = zoneMeshes.get(z.owner);
+      if (!m) {
+        m = new THREE.Mesh(zoneGeo, noFog(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide })));
+        m.renderOrder = 1;
+        zoneMeshes.set(z.owner, m);
+        scene.add(m);
+      }
+      m.position.set(z.x, GROUND_Y + 0.08, z.z);
+      m.material.color.set(colorOf(z.owner));
+    }
+  }
+  showStarts();
+  const locked = () => clock() < level.at; // (le décompte : ni conduite ni tir)
   setList(game.armies);
 
   // ----- Clavier : la conduite -----
@@ -293,7 +332,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
     onMove(e);
     if (e.button !== 0) return;
     const t = mine(), s = t && shown.get(t.id);
-    if (!s || performance.now() - lastShot < st.reloadMs) return; // (encore en recharge)
+    if (!s || locked() || performance.now() - lastShot < st.reloadMs) return; // (le décompte, ou encore en recharge)
     lastShot = performance.now();
     const [tx, tz] = shotImpact(map, s.x, s.z, s.a, aimDist, st.range); // (droit devant les canons, sur le cercle de visée)
     showShot(t.id, tx, tz); // (tout de suite, ici ; les autres le voient par le serveur)
@@ -327,12 +366,14 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
     falls?.update(s);
     // Ma tourelle : je la conduis (avec son inertie), sa tête suit le curseur en douceur
     const t = mine(), me = t && shown.get(t.id);
+    const frozen = locked();
     if (me) {
       let mx = 0, mz = 0;
       if (held.has(keys.up)) mz -= 1;
       if (held.has(keys.down)) mz += 1;
       if (held.has(keys.left)) mx -= 1;
       if (held.has(keys.right)) mx += 1;
+      if (frozen) { mx = mz = 0; me.vx = me.vz = 0; }
       Object.assign(me, stepTurret(map, me, Math.sign(mx), Math.sign(mz), dt, st));
       // F maintenue : le cercle de visée va et vient entre le plus court et la portée
       if (held.has(keys.aim)) {
@@ -354,12 +395,13 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
       else Object.assign(me, turnHead(me, me.a, dt, st));
       armies.drive(t.id, me.x, me.z, me.a, true);
       const changed = !sent || Math.abs(sent.x - me.x) > 0.01 || Math.abs(sent.z - me.z) > 0.01 || Math.abs(Math.atan2(Math.sin(sent.aim - me.a), Math.cos(sent.aim - me.a))) > 0.03;
-      if (changed && now - sentAt >= SEND_MS) { sentAt = now; sent = { x: r2(me.x), z: r2(me.z), aim: r2(me.a) }; onDrive?.(sent.x, sent.z, sent.aim); }
+      if (changed && !frozen && now - sentAt >= SEND_MS) { sentAt = now; sent = { x: r2(me.x), z: r2(me.z), aim: r2(me.a) }; onDrive?.(sent.x, sent.z, sent.aim); }
       const color = colorOf(myId);
       markMat.color.set(color);
       const [ix, iz] = shotImpact(map, me.x, me.z, me.a, aimDist, st.range); // (là où tomberait le tir : le cercle de visée)
       mark.visible = true;
       mark.position.set(ix, GROUND_Y + 0.12, iz);
+      mark.rotation.y = s * SEL_RING_SPIN;
       // La barre de recharge : elle se remplit en temps de recharge, puis s'efface (un instant pleine : prête)
       const k = (now - lastShot) / st.reloadMs;
       if (k < 1.25) {
@@ -370,6 +412,14 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
         reload.style.opacity = k < 1 ? '1' : String(Math.max(0, (1.25 - k) / 0.25));
       } else reload.style.display = 'none';
     } else { mark.visible = false; reload.style.display = 'none'; }
+    // Le décompte du niveau : la barre se remplit, puis « C'est parti ! » un instant
+    const left = level.at - clock(), span = Math.max(1, level.at - level.from);
+    if (left > -1200 && level.at) {
+      countdown.style.display = 'block';
+      cdFill.style.width = `${Math.max(0, Math.min(1, 1 - left / span)) * 100}%`;
+      cdText.textContent = left > 0 ? `Niveau ${level.n} — départ dans ${Math.ceil(left / 1000)}` : 'C\'est parti !';
+      countdown.style.opacity = left > 0 ? '1' : String(Math.max(0, 1 + left / 1200));
+    } else countdown.style.display = 'none';
     // Les autres : en douceur vers leur position annoncée ; leur tête tourne comme la mienne
     const kp = 1 - Math.exp(-dt * 10);
     for (const a of armyList) {
@@ -396,11 +446,14 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
       for (const p of players) spawnOf[p.id] = spawns[p.id] ?? 1;
       rosterPanel.update({ list: players.map((p) => ({ id: p.id, name: p.name, connected: p.connected, bot: p.bot ?? null, spawn: spawns[p.id] ?? 1 })), me, hostId });
       armies.set([], colorOf); armies.set(armyList, colorOf, false); // (les couleurs sont connues)
+      showStarts();
     },
     /** Étape 653 : les tourelles (positions, têtes) annoncées par le serveur. */
     onTurrets(msg) {
       syncClock(msg.serverTime);
       setList(msg.armies);
+      if (msg.starts) { starts = msg.starts; showStarts(); }
+      if (msg.levelAt) level = { n: msg.level ?? level.n, from: msg.levelFrom ?? level.from, at: msg.levelAt };
     },
     /** Un tir (d'un autre joueur : le mien est déjà montré), ou ma position refusée par le serveur. */
     onEvent(msg) {
@@ -428,7 +481,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClie
       if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); }
       try { volume.dispose?.(); fullscreen.dispose?.(); rosterPanel.dispose?.(); armies.dispose(); effects.dispose(); } catch (err) { console.error(err); }
       island.dispose(); ocean?.dispose(); falls?.dispose();
-      mark.geometry.dispose(); markMat.dispose();
+      markMat.dispose(); zoneGeo.dispose(); // (la forme de l'arc est partagée : sel-ring.js)
+      for (const m of zoneMeshes.values()) m.material.dispose();
       setGameSettings(null); keySettings.dispose();
       container.style.userSelect = container.style.webkitUserSelect = prevSelect;
       renderer.dispose();

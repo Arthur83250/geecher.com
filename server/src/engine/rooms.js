@@ -720,8 +720,8 @@ class RoomManager {
     room.phase = 'playing';
     room.game = pillage.newGame(room.sortedPlayers(), now);
     room.bots = []; // (les IA de ce jeu ne sont pas encore prêtes : leur armée attend)
-    const { spawns, startAt, seed, armies } = room.game;
-    room.broadcast({ type: 'game_start', spawns, startAt, serverTime: now, seed, armies });
+    const { spawns, startAt, seed, armies, starts, level, levelFrom, levelAt } = room.game;
+    room.broadcast({ type: 'game_start', spawns, startAt, serverTime: now, seed, armies, starts, level, levelFrom, levelAt }); // (étape 658 : les zones de départ, le décompte du niveau)
     this.log('partie lancée (Grand Pillage)', room.code, seed);
     return { ok: true };
   }

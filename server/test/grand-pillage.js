@@ -73,12 +73,12 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   net.connect();
   await opened;
   let me;
-  await step('un salon du Grand Pillage : 6 places, sans IA (étape 655 : le jeu aura ses niveaux)', async () => {
+  await step('un salon du Grand Pillage : 5 places (étape 658 : les 5 zones de départ), sans IA (étape 655 : le jeu aura ses niveaux)', async () => {
     net.send('create_room', { game: 'le-grand-pillage', name: 'Solo' });
     const w = await expect('welcome');
     me = w.playerId;
     assert.equal(w.gameId, 'le-grand-pillage');
-    assert.equal(w.maxPlayers, 6);
+    assert.equal(w.maxPlayers, 5);
     net.send('set_slot', { slot: 1, value: 'normal' });
     const err = await expect('error');
     assert.equal(err.code, 'bad_message', 'pas d\'IA');
@@ -98,8 +98,43 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(m.LAND[0].holes.length, 0);
     for (const a of start.armies) {
       assert.equal(a.kind, 'turret');
-      assert.ok(m.SPAWNS.some(([x, z]) => x === a.x && z === a.z));
+      const z = start.starts.find((q) => q.owner === a.owner);
+      assert.ok(z && z.x === a.x && z.z === a.z, 'au centre de sa zone de départ');
     }
+    assert.equal(start.starts.length, 1, 'seul : une seule zone');
+    assert.equal(start.level, 1);
+    assert.equal(start.levelAt - start.levelFrom, pill.LEVEL_COUNTDOWN_MS);
+  });
+
+  await step('les 5 zones de départ : régulièrement réparties au bord de l\'île, entières sur la terre ferme ; inStartZone', async () => {
+    for (const seed of [1, 42, 777, 123456, start.seed]) {
+      const m = pill.pillageMap(seed), zs = pill.startZones(m);
+      assert.equal(zs.length, pill.START_ZONE_COUNT);
+      const reach = Math.max(m.MAP_WIDTH, m.MAP_DEPTH) / 2;
+      for (const [x, z] of zs) {
+        assert.ok(Math.hypot(x, z) > reach * 0.55, `au bord (${Math.hypot(x, z).toFixed(1)} m du centre)`);
+        for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; assert.ok(gen.walkableAt(m, x + Math.sin(a) * pill.START_ZONE_R, z + Math.cos(a) * pill.START_ZONE_R), 'la zone entière sur la terre'); }
+      }
+      const angles = zs.map(([x, z]) => Math.atan2(x, z)).sort((a, b) => a - b);
+      for (let i = 0; i < angles.length; i++) {
+        const gap = ((angles[(i + 1) % angles.length] - angles[i]) + Math.PI * 2) % (Math.PI * 2);
+        assert.ok(Math.abs(gap - (Math.PI * 2) / 5) < 0.01, 'à intervalles réguliers');
+      }
+      for (let i = 0; i < zs.length; i++) for (let j = i + 1; j < zs.length; j++) assert.ok(Math.hypot(zs[i][0] - zs[j][0], zs[i][1] - zs[j][1]) > 4 * pill.START_ZONE_R, 'bien séparées');
+    }
+    const z = start.starts[0];
+    assert.ok(pill.inStartZone(start, z.x + 2, z.z) && !pill.inStartZone(start, z.x + pill.START_ZONE_R + 1, z.z), 'aucun ennemi ici');
+  });
+
+  await step('le décompte du niveau : ni conduite ni tir avant la fin', async () => {
+    const t = start.armies.find((a) => a.owner === me);
+    net.send('drive', { x: t.x + 0.5, z: t.z, aim: 0 });
+    const fix = await expect('turret_fix');
+    assert.ok(fix.x === t.x && fix.z === t.z, 'elle reste à sa place');
+    net.send('fire', { aim: 0 });
+    await sleep(150);
+    assert.ok(!got.some((q) => q.type === 'turret_shot'), 'pas de tir');
+    await sleep(Math.max(0, start.levelAt - start.serverTime) + 100);
   });
 
   await step('la conduite (mêmes règles ici et dans le navigateur) : on roule sur la terre, on glisse contre le vide ; de l\'inertie', async () => {

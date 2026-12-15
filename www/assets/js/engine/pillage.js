@@ -14,9 +14,14 @@
 // Étape 656 : les caractéristiques de la tourelle ont des NIVEAUX (1 à STAT_MAX_LEVEL = 50 : la marge de progression des
 // niveaux de jeu), chacun avec sa valeur réelle (TURRET_STATS : base au niveau 1, pas par niveau ; plafonnée au niveau 50). Le
 // joueur règle aussi la DISTANCE du tir (touche F), entre SHOT_MIN et la portée : le tir tombe sur le cercle de visée.
+//
+// Étape 658 : la MISE EN PLACE d'un niveau. START_ZONE_COUNT (5) zones de départ, réparties régulièrement au bord de l'île : une
+// par joueur (donc 5 joueurs au plus), à sa couleur ; sa tourelle y apparaît au début de chaque niveau, et aucun ennemi ne pourra
+// y apparaître (inStartZone). Chaque niveau commence par un DÉCOMPTE (LEVEL_COUNTDOWN_MS) : on ne peut ni rouler ni tirer avant
+// `levelAt` (le serveur refuse) ; c'est le moment où les ennemis seront placés.
 // Ce fichier est partagé avec le navigateur (copie : www/assets/js/engine/pillage.js).
 
-import { generateMap, walkableAt, onIsland, SPAWN_COUNT } from '../biomes/abondance/map-gen.js';
+import { generateMap, walkableAt, onIsland } from '../biomes/abondance/map-gen.js';
 import { randomInt } from './rand.js';
 
 const fail = (code, extra = {}) => ({ ok: false, code, ...extra });
@@ -56,6 +61,9 @@ export function turretStats(levels = {}) {
 export const GLIDE_TIME = 0.6;         // s : la glisse depuis la pleine vitesse quand on lâche les touches (le freinage s'y ajuste)
 export const HEAD_STIFFNESS = 7;       // la tête : un ressort amorti (pulsation, rad/s) — elle rejoint la visée en ~0,6 s
 export const SHOT_MIN = 4;             // m : le tir le plus court (hors du cercle de sélection de la tourelle)
+export const START_ZONE_COUNT = 5;     // les zones de départ (et donc les joueurs, au plus)
+export const START_ZONE_R = 6;         // m : le rayon d'une zone de départ
+export const LEVEL_COUNTDOWN_MS = 5000; // ms : le décompte au début d'un niveau (ni conduite ni tir)
 export const SEND_MS = 100;            // les positions sont transmises au plus 10 fois par seconde
 // (Les valeurs au niveau 1.)
 export const TURRET_SPEED = statValue('speed', 1);
@@ -136,21 +144,44 @@ export function shotImpact(map, x, z, aim, dist = SHOT_RANGE, range = SHOT_RANGE
 /** La distance d'un tir, ramenée entre SHOT_MIN et la portée. */
 export const shotDistance = (dist, range = SHOT_RANGE) => Math.max(Math.min(SHOT_MIN, range), Math.min(range, Number.isFinite(dist) ? dist : range));
 
+/**
+ * Les START_ZONE_COUNT zones de départ d'une carte : sur des rayons régulièrement espacés depuis le centre (tournés selon la
+ * graine), au bord de l'île, la zone entière sur la terre ferme. Rend [[x, z], …].
+ */
+export function startZones(map) {
+  const out = [], a0 = ((map.seed % 997) / 997) * Math.PI * 2;
+  const inside = (x, z, r) => { for (let k = 0; k < 24; k++) { const a = (k / 24) * Math.PI * 2; if (!walkableAt(map, x + Math.sin(a) * r, z + Math.cos(a) * r)) return false; } return walkableAt(map, x, z); };
+  for (let i = 0; i < START_ZONE_COUNT; i++) {
+    const a = a0 + (i / START_ZONE_COUNT) * Math.PI * 2, ux = Math.sin(a), uz = Math.cos(a);
+    let edge = 0;
+    while (edge < 400 && onIsland(map, ux * (edge + 0.5), uz * (edge + 0.5))) edge += 0.5;
+    let r = edge - START_ZONE_R - 3;
+    while (r > 0 && !inside(ux * r, uz * r, START_ZONE_R + 1)) r -= 1;
+    out.push([round2(ux * Math.max(0, r)), round2(uz * Math.max(0, r))]);
+  }
+  return out;
+}
+
+/** Ce point est-il dans une zone de départ (d'un joueur présent) ? Aucun ennemi ne doit y apparaître. */
+export const inStartZone = (game, x, z, margin = 0) => (game.starts ?? []).some((s) => Math.hypot(x - s.x, z - s.z) <= START_ZONE_R + margin);
+
 /** L'état de départ : la graine de la carte, et une tourelle par joueur, sur un point de départ (selon sa couleur ou sa place). */
 export function newGame(players, now, seed = randomInt(2 ** 31)) {
   const map = pillageMap(seed);
-  const spawns = {}, armies = [];
+  const zones = startZones(map);
+  const spawns = {}, armies = [], starts = [];
   const used = new Set();
-  players.forEach((p, i) => {
-    let k = (p.color ?? p.slot ?? i) % SPAWN_COUNT;
-    while (used.has(k)) k = (k + 1) % SPAWN_COUNT;
+  players.slice(0, START_ZONE_COUNT).forEach((p, i) => {
+    let k = (p.color ?? p.slot ?? i) % START_ZONE_COUNT;
+    while (used.has(k)) k = (k + 1) % START_ZONE_COUNT;
     used.add(k);
     spawns[p.id] = p.color !== null && p.color !== undefined ? p.color + 1 : p.slot !== null && p.slot !== undefined ? p.slot + 1 : i + 1; // (la couleur du joueur)
-    const [x, z] = map.SPAWNS[k];
+    const [x, z] = zones[k];
+    starts.push({ owner: p.id, x, z });
     const aim = Math.atan2(-x, -z); // (la tête tournée vers le centre de l'île)
     armies.push({ id: i + 1, owner: p.id, kind: 'turret', level: 1, stats: baseLevels(), x, z, aim: round2(aim), path: [], at: now });
   });
-  const game = { pillage: true, seed: map.seed, spawns, startAt: now, armies };
+  const game = { pillage: true, seed: map.seed, spawns, startAt: now, armies, starts, level: 1, levelFrom: now, levelAt: now + LEVEL_COUNTDOWN_MS };
   MAPS.set(game, map);
   return game;
 }
@@ -161,6 +192,7 @@ export function drive(game, playerId, msg, now) {
   if (![x, z, aim].every((v) => typeof v === 'number' && Number.isFinite(v)) || Math.abs(x) > 1000 || Math.abs(z) > 1000) return fail('bad_message');
   const t = game.armies.find((a) => a.owner === playerId);
   if (!t) return fail('bad_phase', { silent: true });
+  if (now < (game.levelAt ?? 0) && (t.x !== x || t.z !== z)) return fail('countdown', { silent: true, fix: { id: t.id, x: t.x, z: t.z } }); // (le décompte : pas encore)
   const reach = turretStats(t.stats).speed * Math.max(0, now - (t.movedAt ?? t.at)) / 1000 * 1.5 + 2; // (de la marge : le réseau groupe parfois deux messages)
   if (Math.hypot(x - t.x, z - t.z) > reach || !walkableAt(mapOf(game), x, z)) return fail('bad_position', { silent: true, fix: { id: t.id, x: t.x, z: t.z } });
   if (t.x !== x || t.z !== z) t.movedAt = now;
@@ -180,6 +212,7 @@ export function fire(game, playerId, msg, now) {
   if (typeof aim !== 'number' || !Number.isFinite(aim)) return fail('bad_message');
   const t = game.armies.find((a) => a.owner === playerId);
   if (!t) return fail('bad_phase', { silent: true });
+  if (now < (game.levelAt ?? 0)) return fail('countdown', { silent: true });
   const st = turretStats(t.stats);
   if (now - (t.shotAt ?? -Infinity) < st.reloadMs * 0.9) return fail('reloading', { silent: true }); // (un peu de marge pour le réseau)
   t.shotAt = now;
@@ -192,7 +225,8 @@ export function fire(game, playerId, msg, now) {
 /** Un joueur quitte la partie : sa tourelle disparaît. */
 export function removePlayer(game, playerId) {
   game.armies = game.armies.filter((a) => a.owner !== playerId);
+  game.starts = (game.starts ?? []).filter((s) => s.owner !== playerId); // (sa zone de départ disparaît)
 }
 
 /** Le message envoyé à tous : les tourelles (positions, têtes). */
-export const armiesMessage = (game, now) => ({ type: 'turrets', armies: game.armies.map(({ id, owner, kind, level, stats, x, z, aim }) => ({ id, owner, kind, level, stats, x, z, aim, path: [], at: now })), serverTime: now });
+export const armiesMessage = (game, now) => ({ type: 'turrets', armies: game.armies.map(({ id, owner, kind, level, stats, x, z, aim }) => ({ id, owner, kind, level, stats, x, z, aim, path: [], at: now })), starts: game.starts ?? [], serverTime: now });

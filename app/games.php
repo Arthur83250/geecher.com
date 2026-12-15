@@ -21,7 +21,7 @@ return [
         'title'   => 'Guerre des Dieux-Rois',
         'biome'   => 'abondance',
         'summary' => 'Exploitez les ressources de l\'île pour gagner en puissance et détruire vos adversaires.',
-        'lead'    => 'Incarne un Dieu-Roi : exploite les ressources de l\'île pour gagner en puissance et détruire tes adversaires. Seul contre des IA, ou jusqu\'à 6 joueurs en multijoueur.',
+        'lead'    => 'Incarne un Dieu-Roi : exploite les ressources de l\'île pour gagner en puissance et détruire tes adversaires. Seul contre des IA, ou jusqu\'à 5 joueurs en multijoueur.',
         'tags'    => ['3D', 'Solo', '1 à 6 joueurs', 'Chacun pour soi'], // pastilles des cartes
         'players' => 6,  // joueurs au plus (données structurées)
         'kind'    => '3d',
@@ -34,8 +34,8 @@ return [
         'biome'   => 'abondance',
         'summary' => 'Une île tirée au hasard, une tourelle mobile à piloter.',
         'lead'    => 'Une île nouvelle à chaque partie : pilote ta tourelle mobile au clavier, vise à la souris et tire. Seul, ou jusqu\'à 6 joueurs en multijoueur.',
-        'tags'    => ['3D', 'Solo', '1 à 6 joueurs'],
-        'players' => 6,
+        'tags'    => ['3D', 'Solo', '1 à 5 joueurs'],
+        'players' => 5,
         'kind'    => '3d',
         'solo'    => true,
         'image'   => '/assets/img/abondance.jpg?v=113', // (provisoire : l'image du Biome)

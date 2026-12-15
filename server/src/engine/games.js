@@ -16,7 +16,7 @@ const GAMES = {
   'le-grand-pillage': { // (étape 652 : le deuxième jeu du Biome Abondance — une carte générée, une armée de pilleurs)
     name: 'Le Grand Pillage',
     biome: 'abondance',
-    maxPlayers: ABONDANCE_MAX_PLAYERS,
+    maxPlayers: 5, // (étape 658 : les 5 zones de départ de l'île — pillage.js START_ZONE_COUNT)
     slots: true,
     bots: false, // (étape 655 : pas d'IA dans le salon — le jeu aura ses propres niveaux, avec leurs adversaires)
     pillage: true, // les règles : pillage.js
