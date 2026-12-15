@@ -30,15 +30,15 @@ return [
         'cover'   => '/assets/img/guerre-des-dieux-rois-cover.jpg?v=1', // (sa miniature : LORE/GRAPHICAL/Abondance/background-cover.png)
     ],
     'le-grand-pillage' => [ // (étape 652 : le deuxième jeu du Biome Abondance — une carte générée ; étape 653 : une tourelle mobile pilotée)
-        'title'   => 'Le Grand Pillage',
+        'title'   => 'Tourelle shoot', // (étape 666 : l'ancien « Le Grand Pillage »)
         'biome'   => 'abondance',
         'summary' => 'Une île tirée au hasard, une tourelle mobile à piloter.',
-        'lead'    => 'Une île nouvelle à chaque partie : pilote ta tourelle mobile au clavier, vise à la souris et tire. Seul, ou jusqu\'à 6 joueurs en multijoueur.',
+        'lead'    => 'Une île nouvelle à chaque partie : pilote ta tourelle mobile au clavier, vise à la souris et tire. Seul, ou de 2 à 5 joueurs en multijoueur.',
         'tags'    => ['3D', 'Solo', '1 à 5 joueurs'],
         'players' => 5,
         'kind'    => '3d',
         'solo'    => true,
-        'image'   => '/assets/img/abondance.jpg?v=113', // (provisoire : l'image du Biome)
-        'cover'   => '/assets/img/abondance.jpg?v=113',
+        'image'   => '/assets/img/abondance/tourelle-shoot/chargement.jpg?v=1', // (étape 666 : LORE/GRAPHICAL/Abondance/tourelle-shoot.png)
+        'cover'   => '/assets/img/tourelle-shoot-cover.jpg?v=1',
     ],
 ];

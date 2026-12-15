@@ -14,7 +14,7 @@ const GAMES = {
     slots: true, // un salon à places : couleurs, IA dans les places libres
   },
   'le-grand-pillage': { // (étape 652 : le deuxième jeu du Biome Abondance — une carte générée, une armée de pilleurs)
-    name: 'Le Grand Pillage',
+    name: 'Tourelle shoot', // (étape 666 : l'ancien « Le Grand Pillage »)
     biome: 'abondance',
     maxPlayers: 5, // (étape 658 : les 5 zones de départ de l'île — pillage.js START_ZONE_COUNT)
     slots: true,

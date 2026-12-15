@@ -743,7 +743,7 @@ class RoomManager {
     room.bots = []; // (les IA de ce jeu ne sont pas encore prêtes : leur armée attend)
     const { spawns, startAt, seed, armies, mines, warriors, pickups, starts, level, levelFrom, levelAt } = room.game;
     room.broadcast({ type: 'game_start', spawns, startAt, serverTime: now, seed, armies, mines, warriors, pickups, starts, level, levelFrom, levelAt, ...(room.game.loading && { loading: { ready: [] } }) }); // (étape 665 : l'écran de chargement) // (étape 663 : les guerriers) // (étape 659 : les mines du niveau) // (étape 658 : les zones de départ, le décompte du niveau)
-    this.log('partie lancée (Grand Pillage)', room.code, seed);
+    this.log('partie lancée (Tourelle shoot)', room.code, seed);
     return { ok: true };
   }
 
@@ -1527,7 +1527,7 @@ class RoomManager {
     if (room.phase !== 'playing' || !game?.pillage || !game.over) return fail('bad_phase');
     room.broadcast(pillage.retry(game, now));
     room.broadcast(pillage.armiesMessage(game, now)); game.sentAt = now; game.dirty = false;
-    this.log('réessayer (Grand Pillage)', room.code, player.id);
+    this.log('réessayer (Tourelle shoot)', room.code, player.id);
     return { ok: true };
   }
 
