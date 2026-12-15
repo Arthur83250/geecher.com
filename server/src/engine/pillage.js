@@ -45,7 +45,7 @@
 // gagné quand tous ses ennemis sont détruits : (étape 671 : quand l'hôte le décide — nextLevel) le suivant commence (les tourelles détruites
 // reviennent, toutes repartent de leur zone de départ) ; après le dernier, la partie est gagnée (game.over, reason 'victory').
 //
-// Étape 683 : l'île GRANDIT au fil des niveaux (LEVELS[].radius — 30 m au niveau 1) ; le niveau 1 : 5 armées de guerriers, qui
+// Étape 683 : l'île GRANDIT au fil des niveaux (levelRadius — 30 m au niveau 1, étape 684 : +10 m par niveau) ; le niveau 1 : 5 armées de guerriers, qui
 // ne suivent plus les tourelles — elles vont tout droit jusqu'au bord de l'île, puis repartent dans une direction au hasard.
 //
 // Étape 664 : une armée de guerriers a 1 PV par soldat (10 soldats : 10 PV) ; mines et armées classiques (pas obscures).
@@ -53,7 +53,7 @@
 // les ennemis encore sur le terrain sont détruits, les tourelles replacées dans leur zone de départ).
 // Ce fichier est partagé avec le navigateur (copie : www/assets/js/engine/pillage.js).
 
-import { generateMap, walkableAt, onIsland } from '../biomes/abondance/map-gen.js';
+import { generateMap, walkableAt, onIsland, findPath } from '../biomes/abondance/map-gen.js';
 import { armyPosAt, armySpeedOf, squareSide, squareSlots, SQUARE_SCALE } from '../biomes/abondance/zones.js';
 import { randomInt } from './rand.js';
 
@@ -125,12 +125,13 @@ export const MINE = Object.freeze({ hp: 10, damage: 25, speedMult: 2, radius: 2,
 export const MINE_HIT = MINE.radius + SHOT_BLAST;
 /** Les niveaux : leurs ennemis. */
 export const LEVELS = Object.freeze([
-  Object.freeze({ n: 1, radius: 30, warriors: 5, men: 10 }), // (étape 683 : une île de 30 m de rayon, 5 armées de 10 guerriers)
-  Object.freeze({ n: 2, radius: 55, mines: 5, warriors: 5, men: 10 }), // (étape 672 : 5 armées de 10 guerriers, 5 mines)
-  Object.freeze({ n: 3, radius: 55, mines: 5, warriors: 5, men: 10, turrets: 5 }), // (étape 674 : et 5 tourelles mobiles ennemies)
+  Object.freeze({ n: 1, warriors: 5, men: 10 }), // (étape 683 : 5 armées de 10 guerriers)
+  Object.freeze({ n: 2, warriors: 5, pillagers: 5, men: 10 }), // (étape 684 : 5 armées de guerriers et 5 de pilleurs)
+  Object.freeze({ n: 3, mines: 5, warriors: 5, men: 10, turrets: 5 }), // (étape 674 : et 5 tourelles mobiles ennemies)
 ]);
-/** Étape 683 : l'île GRANDIT au fil des niveaux — le rayon (m) de la carte du niveau `n`. */
-export const levelRadius = (n) => LEVELS[Math.max(0, Math.min(LEVELS.length - 1, (n ?? 1) - 1))].radius ?? MAP_OPTIONS.radius;
+/** Étape 683 : l'île GRANDIT au fil des niveaux — étape 684 : 30 m de rayon au niveau 1, 10 m de plus à chaque niveau. */
+export const RADIUS_BASE = 30, RADIUS_STEP = 10;
+export const levelRadius = (n) => RADIUS_BASE + RADIUS_STEP * (Math.max(1, Math.floor(n ?? 1)) - 1);
 /**
  * Étape 674 : les TOURELLES MOBILES ENNEMIES (dans game.warriors, kind 'turret'). Étape 675 : 10 PV, 50 dégâts par tir ; elles
  * roulent au hasard sur la carte (comme les mines) et tirent sur la tourelle la plus proche dans leur zone d'influence (`range`
@@ -148,6 +149,12 @@ export const DROP_CHANCE = Object.freeze({ heal: 0.1, boost: 0.5 });
  * Étape 663 : les guerriers — PV par soldat (étape 664 : 1 — une armée de 10 soldats a 10 PV), dégâts d'un coup de l'armée (étape 679 : 25 ; toutes les `cadence` s, au contact), vitesse (celle
  * de la Guerre, avec l'amélioration de vitesse : 1,7 × 1,8 m/s) ; étape 683 : ils vont tout droit d'un bord de l'île à l'autre (line).
  */
+/**
+ * Étape 684 : les PILLEURS (kind 'saboteur', dans game.warriors) — eux suivent la tourelle la plus proche (leur chemin recalculé
+ * toutes les `followMs` ms) et la frappent au contact comme les guerriers (25 toutes les 2 s) ; à la vitesse des pilleurs de la
+ * Guerre des Dieux-Rois, sans amélioration (5,1 m/s).
+ */
+export const PILLAGER = Object.freeze({ speed: armySpeedOf('saboteur', 1), followMs: 400 });
 export const WARRIOR = Object.freeze({ hp: 1, damage: 25, cadence: 2, speed: armySpeedOf('infantry', 2), edge: 1, minRun: 8 }); // (étape 683 : edge — la marge au bord ; minRun — le plus court trajet voulu) // (étape 679 : damage — 25 par coup, pour l'armée entière, comme une mine)
 /** Le rayon (m) d'une armée de `men` soldats (sa formation : le soldat le plus éloigné du centre, et sa carrure — army.js). */
 export function armyRadius(men) { // (étape 670 : la formation carrée — n × n bonshommes)
@@ -340,6 +347,13 @@ export function startLevel(game, n, now) {
     const w = { id: game.nextMineId++, kind: 'infantry', owner: 'enemy', men, hp, maxHp: hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: WARRIOR.speed };
     game.warriors.push(w); all.push(w);
   }
+  for (let k = 0; k < (def.pillagers ?? 0); k++) { // (étape 684 : les pilleurs)
+    const p = spot(10);
+    if (!p) break;
+    const men = def.men ?? 10, hp = men * WARRIOR.hp;
+    const w = { id: game.nextMineId++, kind: 'saboteur', owner: 'enemy', men, hp, maxHp: hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: PILLAGER.speed };
+    game.warriors.push(w); all.push(w);
+  }
   for (let k = 0; k < (def.turrets ?? 0); k++) { // (étape 674 : les tourelles mobiles ennemies)
     const p = spot(10);
     if (!p) break;
@@ -471,6 +485,10 @@ export function step(game, now) {
     }
     // (étape 683 : plus de poursuite — tout droit jusqu'au bord, puis une nouvelle direction au hasard ; après un combat, il reprend
     // sa direction)
+    if (w.kind === 'saboteur') { // (étape 684 : les pilleurs, eux, suivent la tourelle la plus proche)
+      if (w.engaged || now - (w.followAt ?? -Infinity) >= PILLAGER.followMs || !w.path?.length) chase(game, map, w, p, t, best, contact - 0.2, now);
+      continue;
+    }
     if (w.engaged || !w.path?.length || p.arrived) {
       const keep = w.engaged && Number.isFinite(w.dir); // (arrêtée pour combattre : elle reprend sa direction)
       line(game, map, w, p, keep ? w.dir : null, now);
@@ -490,6 +508,18 @@ export function step(game, now) {
     game.dirty = true;
   }
   return events;
+}
+
+/** Étape 663 (étape 684 : les pilleurs) : `w` (en p) part vers la tourelle `t` (à `best` m), jusqu'à `stop` m d'elle (en ligne droite, sinon par un chemin). */
+function chase(game, map, w, p, t, best, stop, now) {
+  w.followAt = now;
+  const k = Math.max(0, best - stop) / best;
+  const gx = p.x + (t.x - p.x) * k, gz = p.z + (t.z - p.z) * k;
+  let path = [[round2(gx), round2(gz)]];
+  const n = Math.ceil(Math.hypot(gx - p.x, gz - p.z));
+  for (let s2 = 1; s2 <= n; s2++) if (!walkableAt(map, p.x + ((gx - p.x) * s2) / n, p.z + ((gz - p.z) * s2) / n)) { path = findPath(map, p.x, p.z, gx, gz) ?? []; break; }
+  Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: path.map(([a, b]) => [round2(a), round2(b)]), engaged: false });
+  game.dirty = true;
 }
 
 /**

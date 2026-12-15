@@ -915,12 +915,13 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         [10, 9, 5, 1].forEach((men, i) => {
           list.push({ id: 10 + i, owner: 'w', kind: 'infantry', men, hp: men, maxHp: 10, x: X + 20 + i * 10, z: Z + 15, path: [[X + 20 + i * 10, Z + 60]], at: 0, speed: 3 });
           list.push({ id: 20 + i, owner: 'w', kind: 'infantry', men, hp: men, maxHp: 10, x: X + 20 + i * 10, z: Z + 30, path: [], at: 0, speed: 3, engaged: true });
+          list.push({ id: 30 + i, owner: 'w', kind: 'saboteur', men, hp: men, maxHp: 10, x: X + 20 + i * 10, z: Z + 45, path: [[X + 20 + i * 10, Z + 90]], at: 0, speed: 5 }); // (étape 684 : les pilleurs)
         });
         for (const a of list) a.popFull = true;
         warm.set(list, () => ENEMY_COLOR, true);
         warm.update(0.016, 100, 800, 600);
         warm.warmDeaths?.();
-        warm.die('turret', X, Z); warm.die('ancient', X - 12, Z); warm.die('mine', X + 12, Z); warm.die('infantry', X + 20, Z + 30); // (leurs morts : éclats, corps)
+        warm.die('turret', X, Z); warm.die('ancient', X - 12, Z); warm.die('mine', X + 12, Z); warm.die('infantry', X + 20, Z + 30); warm.die('saboteur', X + 20, Z + 45); // (leurs morts : éclats, corps)
         warm.update(0.016, 200, 800, 600);
         const pk = createPickups({ scene: root, groundY });
         pk.add({ id: 1, kind: 'boost', x: X, z: Z + 50 }); pk.add({ id: 2, kind: 'heal', x: X + 10, z: Z + 50 });
