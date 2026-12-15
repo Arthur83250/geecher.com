@@ -776,6 +776,15 @@ class RoomManager {
   /** Mettre la partie en pause (pour tout le monde) : n'importe quel joueur encore en lice, ou l'hôte. */
   pause(room, player, now = Date.now()) {
     const game = room.game;
+    if (game?.pillage) { // (étape 677 : Tourelle shoot — n'importe quel joueur de la partie, ou l'hôte ; pas pendant le chargement)
+      if (room.phase !== 'playing' || game.over || (game.loading && !game.loading.go)) return fail('bad_phase');
+      if (game.pause) return fail('paused');
+      if (!game.starts.some((z) => z.owner === player.id) && room.hostId !== player.id) return fail('bad_phase');
+      game.pause = { by: player.id, byName: player.name, at: now };
+      room.broadcast({ type: 'paused', ...game.pause, serverTime: now });
+      this.log('pause', room.code, player.id);
+      return { ok: true };
+    }
     if (room.phase !== 'playing' || !game || game.placeFrom === undefined || now < game.startAt || game.over) return fail('bad_phase');
     if (game.pause) return fail('paused');
     const inGame = !!game.zones[player.id] && !game.eliminated.includes(player.id);
@@ -805,6 +814,13 @@ class RoomManager {
   #unpause(room, now, player = null) {
     const game = room.game;
     const d = Math.max(0, now - game.pause.at);
+    if (game.pillage) { // (étape 677 : Tourelle shoot — tout est décalé de la pause, puis la nouvelle situation pour tous)
+      pillage.shiftTimes(game, d);
+      game.pause = null;
+      room.broadcast({ type: 'resumed', by: player?.id ?? null, byName: player?.name ?? null, serverTime: now });
+      room.broadcast(pillage.armiesMessage(game, now)); game.sentAt = now; game.dirty = false;
+      return;
+    }
     game.cycleFrom = (game.cycleFrom ?? game.startAt + zones.CYCLE_DELAY_MS) + d; // (étape 258 : le cycle du temps s'arrête pendant la pause)
     for (const eco of Object.values(game.economy)) {
       eco.at += d;
@@ -1524,6 +1540,7 @@ class RoomManager {
   /** Étape 671 : Tourelle shoot — l'hôte lance le niveau suivant (après un niveau gagné). */
   pillageNext(room, player, now = Date.now()) {
     if (room.phase !== 'playing' || !room.game?.pillage) return fail('bad_phase');
+    if (room.game.pause) return fail('paused'); // (étape 677)
     if (room.hostId !== player.id) return fail('not_host');
     const res = pillage.nextLevel(room.game, now);
     if (!res.ok) return res;
@@ -1535,6 +1552,7 @@ class RoomManager {
   /** Étape 669 : Tourelle shoot — augmenter une capacité passive (msg = { stat }) contre des roues crantées. */
   pillageUpgrade(room, player, msg) {
     if (room.phase !== 'playing' || !room.game?.pillage) return fail('bad_phase');
+    if (room.game.pause) return fail('paused'); // (étape 677)
     const res = pillage.upgradeStat(room.game, player.id, msg);
     if (res.ok) room.broadcast(res.event);
     return res;
@@ -1552,7 +1570,8 @@ class RoomManager {
 
   /** Étape 653 : Le Grand Pillage — ma tourelle a bougé ou tourné la tête (msg = { x, z, aim }). */
   pillageDrive(room, player, msg, now = Date.now()) {
-    if (room.phase !== 'playing' || !room.game?.pillage || (room.game.loading && !room.game.loading.go)) return fail('bad_phase'); // (étape 665 : pas pendant le chargement)
+    if (room.phase !== 'playing' || !room.game?.pillage || (room.game.loading && !room.game.loading.go)) return fail('bad_phase');
+    if (room.game.pause) return { ok: false, code: 'paused', silent: true }; // (étape 677 : en pause, plus rien ne bouge) // (étape 665 : pas pendant le chargement)
     const res = pillage.drive(room.game, player.id, msg, now);
     if (res.fix) player.send({ type: 'turret_fix', ...res.fix, serverTime: now }); // (position refusée : la dernière valable)
     for (const ev of res.events ?? []) room.broadcast(ev); // (étape 662 : un bonus ramassé)
@@ -1562,6 +1581,7 @@ class RoomManager {
   /** Étape 653 : Le Grand Pillage — ma tourelle tire (msg = { aim }) ; le tir est montré à tous. */
   pillageFire(room, player, msg, now = Date.now()) {
     if (room.phase !== 'playing' || !room.game?.pillage || (room.game.loading && !room.game.loading.go)) return fail('bad_phase');
+    if (room.game.pause) return { ok: false, code: 'paused', silent: true }; // (étape 677 : en pause, plus rien ne bouge)
     const res = pillage.fire(room.game, player.id, msg, now);
     if (res.ok) room.broadcast(res.shot);
     return res;
@@ -4398,7 +4418,7 @@ class RoomManager {
   /** Le pas du moteur (appelé 20 fois par seconde) : combat, constructions, IA, brouillard, envois. */
   tick(now = Date.now()) {
     for (const room of this.rooms.values()) {
-      if (room.phase === 'playing' && room.game?.pillage && !(room.game.loading && !room.game.loading.go)) for (const ev of pillage.step(room.game, now)) room.broadcast(ev); // (étape 665 : rien pendant le chargement) // (étape 659 : les mines)
+      if (room.phase === 'playing' && room.game?.pillage && !room.game.pause && !(room.game.loading && !room.game.loading.go)) for (const ev of pillage.step(room.game, now)) room.broadcast(ev); // (étape 665 : rien pendant le chargement) // (étape 659 : les mines)
       if (room.game?.pillage && room.game.dirty && now - (room.game.sentAt ?? 0) >= pillage.SEND_MS) { // (étape 653 : les tourelles, 10 fois par seconde au plus)
         room.game.dirty = false;
         room.game.sentAt = now;

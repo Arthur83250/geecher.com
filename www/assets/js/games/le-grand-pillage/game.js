@@ -29,7 +29,7 @@
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { pillageMap, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST } from '../../engine/pillage.js';
+import { pillageMap, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -48,7 +48,8 @@ import { prewarmScene } from '../../biomes/abondance/prewarm.js'; // (étape 665
 import { findPath, walkableAt } from '../../biomes/abondance/map-gen.js';
 import { armyPosAt } from '../../biomes/abondance/zones.js';
 import { createDevConsole } from '../guerre-des-dieux-rois/dev-console.js'; // (étape 664 : la console de développement — F4)
-import { playSfx, preloadSfx } from '../../sound.js';
+import { playSfx, preloadSfx, setAudioPaused } from '../../sound.js';
+import { createPauseUi } from '../guerre-des-dieux-rois/hud/pause.js'; // (étape 677 : la pause, comme dans la Guerre des Dieux-Rois)
 
 const ELEVATION = Math.PI / 4; // la même vue que la Guerre : 45°, la carte alignée sur l'écran
 const CAM_DISTANCE = 800;
@@ -90,7 +91,7 @@ function defaultRendererFactory(canvas) {
   return new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'default' });
 }
 
-export async function createGame({ container, game = {}, onDrive, onFire, onUpgradeStat, onNextLevel, onCloseGame, onRetry, onCheat, onClientLog, rendererFactory = defaultRendererFactory } = {}) {
+export async function createGame({ container, game = {}, onDrive, onFire, onUpgradeStat, onNextLevel, onCloseGame, onRetry, onCheat, onPause, onResume, onClientLog, rendererFactory = defaultRendererFactory } = {}) {
   // ----- La carte -----
   const map = pillageMap(game.seed ?? 1);
   const terrain = terrainOf(map);
@@ -184,7 +185,14 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   topRow.className = 'dn-topleft-row';
   const fullscreen = createFullscreenButton();
   const volume = createVolumeControl();
-  topRow.append(fullscreen.element, volume.element);
+  // Étape 677 : la PAUSE — un joueur la met pour tout le monde ; seuls l'hôte et ce joueur peuvent relancer (hud/pause.js)
+  const playerNames = new Map();
+  let pauseInfo = null, pausedAt = null, resumePending = false; // (pausedAt : l'heure du serveur, figée pendant la pause)
+  const pauseUi = createPauseUi({
+    onPause: () => onPause?.(), onResume: () => onResume?.(),
+    nameOf: (id) => playerNames.get(id) ?? null, colorOf: (id) => colorOf(id),
+  });
+  topRow.append(fullscreen.element, pauseUi.button, volume.element);
   const gameActions = document.querySelector('#game-view .game-actions');
   const gameActionsHome = gameActions?.parentElement ?? null;
   if (gameActions) { gameActions.classList.add('is-docked'); topRow.append(gameActions); }
@@ -406,7 +414,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     sent = null; lastShot = -Infinity;
     if (!ended) spectator.hidden = true;
   }
-  container.append(topLeft, side);
+  container.append(topLeft, side, pauseUi.box);
   // Étape 657 : pas de sélection de texte ni de cadre de focus sur l'écran de jeu
   const prevSelect = container.style.userSelect;
   container.style.userSelect = container.style.webkitUserSelect = 'none';
@@ -424,7 +432,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     offsets.push(serverTime - Date.now());
     if (offsets.length > 40) offsets.shift();
   };
-  const clock = () => Date.now() + (offsets.length ? Math.max(...offsets) : 0);
+  const clock = () => pausedAt ?? Date.now() + (offsets.length ? Math.max(...offsets) : 0); // (étape 677 : figée pendant une pause)
   syncClock(game.serverTime);
   const armies = createArmies({ scene, groundY: GROUND_Y, container, camera, clock, badges: false, banners: false, square: true }); // (étape 664 : sans la grande bannière ; étape 670 : en carré)
   const enemiesOf = (m) => (m.mines ?? []).concat(m.warriors ?? []); // (étape 663 : les mines et les armées de guerriers)
@@ -492,6 +500,35 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     }
   }
   showStarts();
+  // Étape 676 : la zone d'influence de chaque tourelle ennemie (FOE_TURRET.range) — un cercle rouge discret au sol, qui la suit ;
+  // plus vif quand une tourelle y est (elle tire)
+  const FOE_ZONE_COLOR = '#ef4444';
+  const foeZoneGeo = new THREE.RingGeometry(FOE_TURRET.range - 0.1, FOE_TURRET.range + 0.1, 96).rotateX(-Math.PI / 2);
+  const foeFillGeo = new THREE.CircleGeometry(FOE_TURRET.range, 96).rotateX(-Math.PI / 2);
+  const foeMat = (opacity) => noFog(new THREE.MeshBasicMaterial({ color: FOE_ZONE_COLOR, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide }));
+  const foeLine = foeMat(0.45), foeLineHot = foeMat(0.85), foeFill = foeMat(0.05), foeFillHot = foeMat(0.1);
+  const foeZones = new Map(); // id de la tourelle ennemie -> { node, line, fill }
+  function updateFoeZones(now) {
+    const seen = new Set();
+    for (const w of mineList) {
+      if (w.kind !== 'turret' || (w.spawnAt ?? 0) > now) continue;
+      seen.add(w.id);
+      let z = foeZones.get(w.id);
+      if (!z) {
+        const node = new THREE.Group(), line = new THREE.Mesh(foeZoneGeo, foeLine), fill = new THREE.Mesh(foeFillGeo, foeFill);
+        line.renderOrder = fill.renderOrder = 1;
+        line.position.y = 0.1; fill.position.y = 0.09;
+        node.add(fill, line);
+        scene.add(node);
+        foeZones.set(w.id, (z = { node, line, fill }));
+      }
+      const p = armyPosAt(w, now);
+      z.node.position.set(p.x, GROUND_Y, p.z);
+      z.line.material = w.engaged ? foeLineHot : foeLine;
+      z.fill.material = w.engaged ? foeFillHot : foeFill;
+    }
+    for (const [id, z] of foeZones) if (!seen.has(id)) { scene.remove(z.node); foeZones.delete(id); }
+  }
   const locked = () => clock() < level.at; // (le décompte : ni conduite ni tir)
   setList(game.armies);
   if (game.over) showOver(game.over); // (une reconnexion après la fin)
@@ -539,7 +576,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     onMove(e);
     if (e.button !== 0) return;
     const t = myTurret(), s = t && shown.get(t.id);
-    if (!s || ended || locked() || performance.now() - lastShot < st.reloadMs) return; // (le décompte, ou encore en recharge)
+    if (!s || ended || locked() || pausedAt !== null || performance.now() - lastShot < st.reloadMs) return; // (le décompte, la pause, ou encore en recharge)
     lastShot = performance.now();
     const [tx, tz] = shotImpact(map, s.x, s.z, s.a, aimDist, st.range); // (droit devant les canons, sur le cercle de visée)
     showShot(t.id, tx, tz); // (tout de suite, ici ; les autres le voient par le serveur)
@@ -573,7 +610,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     falls?.update(s);
     // Ma tourelle : je la conduis (avec son inertie), sa tête suit le curseur en douceur
     const t = myTurret(), me = t && shown.get(t.id);
-    const frozen = locked() || ended;
+    const frozen = locked() || ended || pausedAt !== null; // (étape 677 : en pause, ma tourelle ne bouge plus)
+    pauseUi.update({ started: true, over: ended, myId, hostId, inGame: starts.some((z) => z.owner === myId), pauseInfo, dropped: [] });
     if (me) {
       let mx = 0, mz = 0;
       if (held.has(keys.up)) mz -= 1;
@@ -652,6 +690,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     }
     // Étape 661 : les ennemis surgissent un par un pendant le décompte
     if (mineList.some((m) => (m.spawnAt ?? 0) <= clock()) && visibleMines().length !== minesShown) pushArmies(true);
+    updateFoeZones(clock()); // (étape 676)
     for (const w of mineList) { // (étape 672 : une armée qui frappe une tourelle lui fait face ; étape 674 : une tourelle ennemie la vise)
       if (!w.engaged || w.target == null) continue;
       const o = shown.get(w.target);
@@ -671,6 +710,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   return {
     /** La liste des joueurs (à droite) et leurs couleurs. */
     setPlayers({ players, me, hostId: host, spawns = {} }) {
+      for (const p of players) if (p.name) playerNames.set(p.id, p.name); // (étape 677 : « Mise en pause par … »)
       myId = me; hostId = host ?? null;
       if (cleared !== null) showNext(cleared); // (étape 671 : l'hôte a changé — le bouton passe à lui)
       for (const p of players) spawnOf[p.id] = spawns[p.id] ?? 1;
@@ -679,6 +719,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     },
     /** Étape 653 : les tourelles (positions, têtes) annoncées par le serveur. */
     onTurrets(msg) {
+      if (resumePending) { resumePending = false; pausedAt = null; } // (étape 677 : la reprise — les heures recalées par le serveur arrivent)
       syncClock(msg.serverTime);
       if (msg.mines || msg.warriors) mineList = enemiesOf(msg);
       if (msg.pickups) pickups.set(msg.pickups);
@@ -815,9 +856,29 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     receiveCheat(msg) { devConsole.receive(msg); },
     setCountdown() {},
     begin() {},
+    /**
+     * Étape 677 : la pause — { by, byName, at (heure du serveur), system } ou null (la reprise : l'horloge ne repart qu'avec la
+     * situation suivante, déjà recalée par le serveur — sinon tout sauterait de la durée de la pause).
+     */
+    setPause(p) {
+      pauseUi.enable();
+      if (p) {
+        pauseInfo = { by: p.by, byName: p.byName, system: !!p.system };
+        pausedAt = Number.isFinite(p.at) ? p.at : clock();
+        resumePending = false;
+        held.clear();
+        setAudioPaused(true);
+      } else if (pauseInfo) {
+        pauseInfo = null;
+        setAudioPaused(false);
+        resumePending = true;
+        setTimeout(() => { if (resumePending) { resumePending = false; pausedAt = null; } }, 1500); // (au cas où)
+      }
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
+      setAudioPaused(false);
       cancelAnimationFrame(raf);
       clearTimeout(bannerTimer); clearTimeout(levelTimer);
       ro.disconnect();
@@ -832,7 +893,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); }
       try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); armies.dispose(); effects.dispose(); pickups.dispose(); } catch (err) { console.error(err); }
       island.dispose(); ocean?.dispose(); falls?.dispose();
-      markMat.dispose(); zoneGeo.dispose(); // (la forme de l'arc est partagée : sel-ring.js)
+      markMat.dispose(); zoneGeo.dispose();
+      foeZoneGeo.dispose(); foeFillGeo.dispose(); for (const m of [foeLine, foeLineHot, foeFill, foeFillHot]) m.dispose(); // (étape 676) // (la forme de l'arc est partagée : sel-ring.js)
       for (const m of zoneMeshes.values()) m.material.dispose();
       setGameSettings(null); keySettings.dispose();
       container.style.userSelect = container.style.webkitUserSelect = prevSelect;

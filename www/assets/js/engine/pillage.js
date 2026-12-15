@@ -122,11 +122,11 @@ export const LEVELS = Object.freeze([
   Object.freeze({ n: 3, mines: 5, warriors: 5, men: 10, turrets: 5 }), // (étape 674 : et 5 tourelles mobiles ennemies)
 ]);
 /**
- * Étape 674 : les TOURELLES MOBILES ENNEMIES (dans game.warriors, kind 'turret') — les caractéristiques d'une tourelle au niveau 1
- * (50 PV, 10 dégâts, recharge 3 s, portée 12 m, 4,5 m/s). Elles roulent vers la tourelle la plus proche, s'arrêtent à `stand` ×
- * leur portée et lui tirent dessus (toujours touchée) dès qu'elle est à portée.
+ * Étape 674 : les TOURELLES MOBILES ENNEMIES (dans game.warriors, kind 'turret'). Étape 675 : 10 PV, 50 dégâts par tir ; elles
+ * roulent au hasard sur la carte (comme les mines) et tirent sur la tourelle la plus proche dans leur zone d'influence (`range`
+ * m ; toujours touchée), une fois par recharge (`reloadMs`) ; à la vitesse d'une tourelle au niveau 1.
  */
-export const FOE_TURRET = Object.freeze({ stand: 0.75 });
+export const FOE_TURRET = Object.freeze({ hp: 10, damage: 50, range: 10, reloadMs: 3000 });
 /** Étape 673 : les PV d'une tourelle détruite qui revient au début du niveau suivant (les autres gardent les leurs). */
 export const RESPAWN_HP = 10;
 /**
@@ -327,7 +327,9 @@ export function startLevel(game, n, now) {
   for (let k = 0; k < (def.turrets ?? 0); k++) { // (étape 674 : les tourelles mobiles ennemies)
     const p = spot(10);
     if (!p) break;
-    const f = { id: game.nextMineId++, kind: 'turret', owner: 'enemy', hp: BASE.hp, maxHp: BASE.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: BASE.speed };
+    const f = { id: game.nextMineId++, kind: 'turret', owner: 'enemy', hp: FOE_TURRET.hp, maxHp: FOE_TURRET.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: BASE.speed };
+    const q = waypoint(game, map, f.x, f.z); // (étape 675 : au hasard)
+    if (q) f.path = [q];
     game.warriors.push(f); all.push(f);
   }
   for (const e of all) { // (étape 672 : chaque ennemi, sa chance de lâcher un bonus — DROP_CHANCE)
@@ -438,8 +440,8 @@ export function step(game, now) {
     const p = armyPosAt(w, now);
     let t = null, best = Infinity;
     for (const a of game.armies) { const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < best) { best = d; t = a; } }
-    if (!t) { if (w.path?.length) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: false }); game.dirty = true; } continue; }
     if (w.kind === 'turret') { foeStep(game, map, w, p, t, best, events, now); continue; } // (étape 674 : une tourelle ennemie)
+    if (!t) { if (w.path?.length) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: false }); game.dirty = true; } continue; }
     const contact = armyRadius(w.men) + TURRET_R;
     if (best <= contact + 0.3) {
       if (w.path?.length || !w.engaged || w.target !== t.id) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: true, target: t.id }); game.dirty = true; } // (étape 672 : la tourelle frappée — l'armée lui fait face)
@@ -481,17 +483,21 @@ function chase(game, map, w, p, t, best, stop, now, engaged) {
 }
 
 /**
- * Étape 674 : le pas d'une tourelle ennemie `f` (en p) — la tourelle la plus proche `t` (à `best` m) : à portée, elle lui tire
- * dessus (toujours touchée : 'foe_shot') ; elle roule vers elle jusqu'à FOE_TURRET.stand × sa portée, puis s'arrête.
+ * Étape 674 : le pas d'une tourelle ennemie `f` (en p) — étape 675 : elle roule au hasard (arrivée : elle repart ailleurs) ; la
+ * tourelle la plus proche `t` (à `best` m), si elle est dans sa zone d'influence, elle la vise et lui tire dessus ('foe_shot').
  */
 function foeStep(game, map, f, p, t, best, events, now) {
-  const inRange = best <= BASE.range, stand = BASE.range * FOE_TURRET.stand;
-  if (best <= stand) {
-    if (f.path?.length || !f.engaged || f.target !== t.id) { Object.assign(f, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: true, target: t.id }); game.dirty = true; }
-  } else if (f.engaged !== inRange || f.target !== t.id || now - (f.followAt ?? -Infinity) >= WARRIOR.followMs || !f.path?.length) chase(game, map, f, p, t, best, stand - 0.5, now, inRange);
-  if (!inRange || now - (f.shotAt ?? -Infinity) < BASE.reloadMs) return;
+  if (p.arrived) {
+    Object.assign(f, { x: round2(p.x), z: round2(p.z), at: now, path: [] });
+    const q = waypoint(game, map, f.x, f.z);
+    if (q) f.path = [q];
+    game.dirty = true;
+  }
+  const inRange = !!t && best <= FOE_TURRET.range;
+  if (!!f.engaged !== inRange || (inRange && f.target !== t.id)) { f.engaged = inRange; f.target = inRange ? t.id : null; game.dirty = true; } // (la tête vise sa cible)
+  if (!inRange || now - (f.shotAt ?? -Infinity) < FOE_TURRET.reloadMs) return;
   f.shotAt = now;
-  const dmg = BASE.damage;
+  const dmg = FOE_TURRET.damage;
   events.push({ type: 'foe_shot', id: f.id, target: t.id, x: round2(p.x), z: round2(p.z), tx: t.x, tz: t.z, aim: round2(Math.atan2(t.x - p.x, t.z - p.z)), dmg, hp: Math.max(0, t.hp - dmg), serverTime: now });
   hurt(game, t, dmg, events, now);
 }
@@ -615,10 +621,21 @@ export function nextLevel(game, now) {
 export function delayStart(game, from) {
   const d = Math.round(from - (game.levelFrom ?? from));
   if (!(d > 0)) return;
+  shiftTimes(game, d);
   game.startAt = from;
-  game.levelFrom += d; game.levelAt += d;
-  for (const e of [...(game.mines ?? []), ...(game.warriors ?? [])]) { e.at += d; if (e.spawnAt !== undefined) e.spawnAt += d; }
-  for (const t of game.armies) for (const k of ['at', 'movedAt', 'drivenAt']) if (Number.isFinite(t[k])) t[k] += d;
+}
+
+/**
+ * Étape 677 : toutes les heures de la partie décalées de `d` ms (la fin d'une PAUSE : rien n'a bougé pendant ce temps — le
+ * décompte, les ennemis en marche, leurs recharges, les tourelles).
+ */
+export function shiftTimes(game, d) {
+  if (!(d > 0)) return;
+  if (Number.isFinite(game.startAt)) game.startAt += d;
+  if (Number.isFinite(game.levelFrom)) game.levelFrom += d;
+  if (Number.isFinite(game.levelAt)) game.levelAt += d;
+  for (const e of [...(game.mines ?? []), ...(game.warriors ?? [])]) for (const k of ['at', 'spawnAt', 'shotAt', 'hitAt', 'followAt']) if (Number.isFinite(e[k])) e[k] += d;
+  for (const t of [...game.armies, ...Object.values(game.fallen ?? {})]) for (const k of ['at', 'movedAt', 'drivenAt', 'shotAt', 'boostedAt']) if (Number.isFinite(t[k])) t[k] += d;
   game.dirty = true;
 }
 
