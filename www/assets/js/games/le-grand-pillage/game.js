@@ -62,7 +62,6 @@ const SFX_MINE_BOOM = new URL('../../../audio/abondance/effets/mine-explosion.mp
 const SFX_MINE_DOWN = new URL('../../../audio/abondance/effets/mine-destruction.mp3', import.meta.url).href;
 const SFX_TURRET_DOWN = new URL('../../../audio/abondance/effets/tourelle-destruction.mp3', import.meta.url).href;
 const SFX_PICKUP = new URL('../../../audio/abondance/effets/livion-bouclier-on.mp3', import.meta.url).href; // (étape 662 : un bonus ramassé)
-const SFX_WARRIOR_HIT = new URL('../../../audio/abondance/effets/guerrier-attaque.mp3', import.meta.url).href;  // (étape 663 : les guerriers frappent une tourelle)
 const SFX_STAT_UP = new URL('../../../audio/abondance/ui/notification.mp3', import.meta.url).href; // (étape 669 : une capacité augmentée)
 const SFX_GEARS = new URL('../../../audio/abondance/ui/achat.mp3', import.meta.url).href;         // (… des roues crantées gagnées)
 const SFX_WARRIOR_DOWN = new URL('../../../audio/abondance/effets/armee-mort.mp3', import.meta.url).href;      // (… une armée de guerriers détruite)
@@ -127,7 +126,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const effects = createEffects({ scene, groundY: GROUND_Y });
   const pickups = createPickups({ scene, groundY: GROUND_Y }); // (étape 662 : les bonus au sol)
   pickups.set(game.pickups ?? []);
-  preloadSfx([SFX_PICKUP, SFX_SHOT, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_HIT, SFX_WARRIOR_DOWN]);
+  preloadSfx([SFX_PICKUP, SFX_SHOT, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN]);
 
   // ----- Caméra : toute l'île à l'écran (zoom 1) ; la molette zoome un peu, la caméra suit alors ma tourelle -----
   const box = terrain.landBounds();
@@ -649,6 +648,11 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     }
     // Étape 661 : les ennemis surgissent un par un pendant le décompte
     if (mineList.some((m) => (m.spawnAt ?? 0) <= clock()) && visibleMines().length !== minesShown) pushArmies(true);
+    for (const w of mineList) { // (étape 672 : une armée qui frappe une tourelle lui fait face)
+      if (!w.engaged || w.target == null) continue;
+      const o = shown.get(w.target);
+      if (o) armies.aimTurret(w.id, o.x, o.z);
+    }
     if (boostFill) boostFill.style.width = `${fuelMax ? (fuel / fuelMax) * 100 : 0}%`;
     pickups.update(dt);
     effects.update(dt);
@@ -712,7 +716,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       } // (étape 662 : un bonus tombe)
       if (msg?.type === 'pickup') { // un bonus ramassé
         pickups.collect(msg.id);
-        if (msg.owner === myId) { fuel = msg.boost ?? fuelMax; playSfx(SFX_PICKUP, { volume: 0.75 }); }
+        if (msg.kind === 'heal') { const t = armyList.find((a) => a.id === msg.by); if (t && msg.hp !== undefined) t.hp = msg.hp; } // (étape 672 : la croix de santé — tous les PV)
+        if (msg.owner === myId) { if (msg.kind !== 'heal') fuel = msg.boost ?? fuelMax; playSfx(SFX_PICKUP, { volume: 0.75 }); }
       }
       if (msg?.type === 'mine_boom') { // une mine explose contre une tourelle
         syncClock(msg.serverTime);
@@ -736,7 +741,6 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       if (msg?.type === 'warrior_hit') { // (étape 663 : des guerriers frappent une tourelle)
         const t = armyList.find((a) => a.id === msg.target);
         if (t) t.hp = msg.hp;
-        if (t?.owner === myId) playSfx(SFX_WARRIOR_HIT, { volume: 0.45 });
       }
       if (msg?.type === 'level_clear') { announce(`Niveau ${msg.level} terminé`, false); showNext(msg.next ?? msg.level + 1); } // (étape 671 : l'hôte lance le suivant)
       if (msg?.type === 'level_start' || msg?.type === 'game_retry') { // (étape 664 : la console — « niveau N » —, ou « Réessayer » : les ennemis restants détruits)
@@ -789,7 +793,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         warm.die('turret', X, Z); warm.die('mine', X + 12, Z); warm.die('infantry', X + 20, Z + 30); // (leurs morts : éclats, corps)
         warm.update(0.016, 200, 800, 600);
         const pk = createPickups({ scene: root, groundY });
-        pk.add({ id: 1, kind: 'boost', x: X, z: Z + 50 }); pk.add({ id: 2, kind: 'boost', x: X + 10, z: Z + 50 });
+        pk.add({ id: 1, kind: 'boost', x: X, z: Z + 50 }); pk.add({ id: 2, kind: 'heal', x: X + 10, z: Z + 50 });
         pk.update(0.016); pk.collect(2); pk.update(0.016);
         fx?.muzzleFlash(X, 3, Z + 70, 1, 0, 0.55); fx?.fireball(X + 20, Z + 70, 2.4, 0.3); fx?.fireball(X + 40, Z + 70, 3.2, 0.45);
         fx?.update?.(0.016);

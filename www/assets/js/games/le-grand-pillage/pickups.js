@@ -2,6 +2,7 @@
 // hologramme : elle flotte, tourne sur elle-même, luit (un halo, un trait lumineux sur ses arêtes, des lignes de balayage) et
 // laisse monter quelques particules. Elle surgit (de l'échelle 0 à 1) et, ramassée, grandit en s'effaçant.
 // L'icône est la même que celle de la case du boost, à gauche de l'écran (BOOST_ICON : le tracé SVG, 24 × 24).
+// Étape 672 : la croix de santé (rouge), même hologramme.
 
 import * as THREE from 'three';
 import { noFog } from '../../biomes/abondance/fog-of-war.js';
@@ -9,7 +10,9 @@ import { noFog } from '../../biomes/abondance/fog-of-war.js';
 export const BOOST_COLOR = '#818cf8';
 /** Le tracé de la flamme (SVG, 24 × 24) — la case du boost et le bonus 3D. */
 export const BOOST_ICON = 'M12 2C13 6 18 8 18 13C18 16.3 15.3 19 12 19C8.7 19 6 16.3 6 13C6 10 8 8 9 6C9 8 10 9 11 9C11 6 11 4 12 2Z';
-const COLORS = { boost: BOOST_COLOR };
+/** Étape 672 : la croix de santé (toute la vie de la tourelle). */
+export const HEAL_COLOR = '#f43f5e';
+const COLORS = { boost: BOOST_COLOR, heal: HEAL_COLOR };
 
 const HOVER_Y = 3.2;   // m : la hauteur de l'icône au-dessus du sol
 const SIZE = 3.4;      // m : la hauteur de l'icône
@@ -29,6 +32,23 @@ function flameShape() {
   c([6, 10], [8, 8], [9, 6]);
   c([9, 8], [10, 9], [11, 9]);
   c([11, 6], [11, 4], [12, 2]);
+  return s;
+}
+
+/** Étape 672 : la croix de santé, plate, aux coins arrondis, centrée, de hauteur SIZE × 0,85. */
+function crossShape() {
+  const h = (SIZE * 0.85) / 2, a = h * 0.36, r = a * 0.35; // (demi-hauteur, demi-largeur d'un bras, arrondi)
+  const s = new THREE.Shape();
+  const pts = [[a, h], [a, a], [h, a], [h, -a], [a, -a], [a, -h], [-a, -h], [-a, -a], [-h, -a], [-h, a], [-a, a], [-a, h]];
+  const convex = (i) => i % 3 !== 1; // (les coins rentrants, à angle droit vif)
+  s.moveTo(pts[0][0] - r, pts[0][1]);
+  for (let i = 0; i < pts.length; i++) {
+    const [x, y] = pts[i], [nx, ny] = pts[(i + 1) % pts.length];
+    const dx = Math.sign(nx - x), dy = Math.sign(ny - y);
+    if (convex(i)) s.quadraticCurveTo(x, y, x + dx * r, y + dy * r); // (un coin rentrant : on y est déjà)
+    const [mx, my] = convex((i + 1) % pts.length) ? [nx - dx * r, ny - dy * r] : [nx, ny];
+    s.lineTo(mx, my);
+  }
   return s;
 }
 
@@ -82,9 +102,12 @@ const easeOutBack = (t) => { const c = 1.70158; return 1 + (c + 1) * (t - 1) ** 
 export function createPickups({ scene, groundY = 0 }) {
   const group = new THREE.Group();
   scene.add(group);
-  const geo = new THREE.ExtrudeGeometry(flameShape(), { depth: 0.32, bevelEnabled: true, bevelThickness: 0.07, bevelSize: 0.06, bevelSegments: 2, curveSegments: 14 });
-  geo.center();
-  const edges = new THREE.EdgesGeometry(geo, 35);
+  const extrude = (shape) => {
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.32, bevelEnabled: true, bevelThickness: 0.07, bevelSize: 0.06, bevelSegments: 2, curveSegments: 14 });
+    geo.center();
+    return { geo, edges: new THREE.EdgesGeometry(geo, 35) };
+  };
+  const shapes = { boost: extrude(flameShape()), heal: extrude(crossShape()) }; // (étape 672 : la forme de chaque bonus)
   const ringGeo = new THREE.RingGeometry(1.5, 1.75, 48).rotateX(-Math.PI / 2);
   const glow = glowTexture();
   const items = new Map(); // id -> { node, holo, lineMat, haloMat, ringMat, ptsMat, pts, speeds, age, taking }
@@ -98,6 +121,7 @@ export function createPickups({ scene, groundY = 0 }) {
     const icon = new THREE.Group();
     icon.position.y = HOVER_Y;
     const holo = holoMaterial(hex);
+    const { geo, edges } = shapes[d.kind] ?? shapes.boost;
     const mesh = new THREE.Mesh(geo, holo);
     mesh.renderOrder = 3;
     const lineMat = noFog(new THREE.LineBasicMaterial({ color: new THREE.Color(hex).lerp(new THREE.Color('#ffffff'), 0.3), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -181,7 +205,8 @@ export function createPickups({ scene, groundY = 0 }) {
     dispose() {
       for (const id of [...items.keys()]) drop(id);
       scene.remove(group);
-      geo.dispose(); edges.dispose(); ringGeo.dispose(); glow.dispose();
+      for (const g of Object.values(shapes)) { g.geo.dispose(); g.edges.dispose(); }
+      ringGeo.dispose(); glow.dispose();
     },
   };
 }

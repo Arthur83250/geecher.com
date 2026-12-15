@@ -36,7 +36,7 @@
 //
 // Étape 662 : le BOOST — une caractéristique de plus (sa réserve, en secondes). Tant que le joueur le tient (Espace, ou un
 // appui bref : BOOST_TAP_S au moins), sa tourelle va BOOST_MULT fois plus vite et la réserve se vide ; elle est pleine au début
-// de chaque niveau. Des ennemis portent un BONUS DE BOOST (LEVELS[].boosts) qu'ils lâchent en mourant ; la tourelle qui passe
+// de chaque niveau. Des ennemis portent un BONUS DE BOOST (étape 672 : DROP_CHANCE) qu'ils lâchent en mourant ; la tourelle qui passe
 // dessus (PICKUP_R) remplit sa réserve. Le serveur tient la réserve (drive : msg.boost) pour vérifier la vitesse.
 //
 // Étape 663 : le NIVEAU 2 — 10 armées de GUERRIERS (10 soldats chacune, l'armée de la Guerre des Dieux-Rois, à sa vitesse avec
@@ -117,9 +117,14 @@ export const MINE = Object.freeze({ hp: 10, damage: 25, speedMult: 2, radius: 2,
 export const MINE_HIT = MINE.radius + SHOT_BLAST;
 /** Les niveaux : leurs ennemis. */
 export const LEVELS = Object.freeze([
-  Object.freeze({ n: 1, mines: 10, boosts: 3 }), // (étape 662 : 3 mines lâchent un bonus de boost)
-  Object.freeze({ n: 2, mines: 10, warriors: 10, men: 10, boosts: 3 }), // (étape 663 : 10 armées de 10 guerriers, 10 mines)
+  Object.freeze({ n: 1, mines: 10 }),
+  Object.freeze({ n: 2, mines: 5, warriors: 5, men: 10 }), // (étape 672 : 5 armées de 10 guerriers, 5 mines)
 ]);
+/**
+ * Étape 672 : ce que lâche un ennemi détruit — un seul tirage par ennemi (au début du niveau) : une croix de santé (`heal`, la
+ * tourelle qui la ramasse retrouve tous ses PV) à 10 %, sinon un bonus de boost à 50 %, sinon rien.
+ */
+export const DROP_CHANCE = Object.freeze({ heal: 0.1, boost: 0.5 });
 /**
  * Étape 663 : les guerriers — PV par soldat (étape 664 : 1 — une armée de 10 soldats a 10 PV), dégâts par soldat à chaque coup (toutes les `cadence` s, au contact), vitesse (celle
  * de la Guerre, avec l'amélioration de vitesse : 1,7 × 1,8 m/s), et le délai entre deux recalculs de leur chemin.
@@ -308,8 +313,11 @@ export function startLevel(game, n, now) {
     const w = { id: game.nextMineId++, kind: 'infantry', owner: 'enemy', men, hp, maxHp: hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: WARRIOR.speed };
     game.warriors.push(w); all.push(w);
   }
-  const carriers = [...all]; // (étape 662 : les porteurs de bonus de boost, au hasard)
-  for (let k = 0; k < Math.min(def.boosts ?? 0, carriers.length); k++) carriers.splice(Math.floor(rand(game) * carriers.length), 1)[0].drop = 'boost';
+  for (const e of all) { // (étape 672 : chaque ennemi, sa chance de lâcher un bonus — DROP_CHANCE)
+    const r = rand(game);
+    if (r < DROP_CHANCE.heal) e.drop = 'heal';
+    else if (r < DROP_CHANCE.heal + DROP_CHANCE.boost) e.drop = 'boost';
+  }
   const order = [...all]; // (étape 661 : l'heure où chacun apparaît, un par un jusqu'à la fin du décompte — dans un ordre mélangé)
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rand(game) * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
   order.forEach((e, i) => { e.spawnAt = Math.round(game.levelFrom + ((i + 1) / (order.length + 1)) * LEVEL_COUNTDOWN_MS); });
@@ -345,7 +353,8 @@ function collect(game, t, now) {
     if (Math.hypot(d.x - t.x, d.z - t.z) > PICKUP_R) continue;
     game.pickups = game.pickups.filter((q) => q !== d);
     if (d.kind === 'boost') t.boost = t.boostMax;
-    events.push({ type: 'pickup', id: d.id, kind: d.kind, by: t.id, owner: t.owner, boost: round2(t.boost), serverTime: now });
+    if (d.kind === 'heal') t.hp = t.maxHp; // (étape 672 : la croix de santé)
+    events.push({ type: 'pickup', id: d.id, kind: d.kind, by: t.id, owner: t.owner, boost: round2(t.boost), hp: t.hp, serverTime: now });
     game.dirty = true;
   }
   return events;
@@ -415,7 +424,7 @@ export function step(game, now) {
     if (!t) { if (w.path?.length) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: false }); game.dirty = true; } continue; }
     const contact = armyRadius(w.men) + TURRET_R;
     if (best <= contact + 0.3) {
-      if (w.path?.length || !w.engaged) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: true }); game.dirty = true; }
+      if (w.path?.length || !w.engaged || w.target !== t.id) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: true, target: t.id }); game.dirty = true; } // (étape 672 : la tourelle frappée — l'armée lui fait face)
       if (now - (w.hitAt ?? -Infinity) >= WARRIOR.cadence * 1000) {
         w.hitAt = now;
         const dmg = w.men * WARRIOR.damage;
@@ -614,6 +623,6 @@ export const armiesMessage = (game, now) => ({
   pickups: game.pickups ?? [], // (étape 662)
   gears: game.gears ?? {}, // (étape 669 : les roues crantées de chacun)
   mines: (game.mines ?? []).map(({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt }) => ({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt })), // (étape 659)
-  warriors: (game.warriors ?? []).map(({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged }) => ({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged: !!engaged })), // (étape 663)
+  warriors: (game.warriors ?? []).map(({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged, target }) => ({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged: !!engaged, target: engaged ? target : null })), // (étape 663)
   starts: game.starts ?? [], cleared: !!game.cleared, /* (étape 671 : niveau gagné — en attente de l'hôte) */ level: game.level, levelFrom: game.levelFrom, levelAt: game.levelAt, serverTime: now,
 });

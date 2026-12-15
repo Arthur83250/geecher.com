@@ -205,8 +205,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     const g = pill.newGame([{ id: 'a', color: 0 }], 0, 31);
     const t = g.armies[0], m = pill.pillageMap(g.seed);
     assert.deepEqual([t.boost, t.boostMax], [3, 3], 'pleine');
-    assert.equal(g.mines.filter((q) => q.drop === 'boost').length, pill.LEVELS[0].boosts);
-    assert.equal(pill.LEVELS[0].boosts, 3);
+    assert.ok(g.mines.some((q) => q.drop === 'boost'), 'au moins un porteur (graine 31)');
     // (la vitesse doublée, sur la terre ferme)
     let a = { x: t.x, z: t.z }, b = { x: t.x, z: t.z };
     const st = pill.turretStats(t.stats), dir = [-Math.sign(t.x) || 1, 0];
@@ -239,7 +238,30 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(g.pickups.length, 0);
   });
 
-  await step('niveau gagné (plus d\'ennemis) → on attend l\'hôte (étape 671), puis le niveau 2 : 10 armées de 10 guerriers et 10 mines ; les tourelles reviennent à leur zone', async () => {
+  await step('étape 672 : chaque ennemi lâche une croix de santé à 10 %, sinon un boost à 50 % ; la croix rend tous les PV', async () => {
+    assert.deepEqual({ ...pill.DROP_CHANCE }, { heal: 0.1, boost: 0.5 });
+    const n = { heal: 0, boost: 0, none: 0 };
+    let total = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const g = pill.newGame([{ id: 'a', color: 0 }], 0, seed);
+      for (const m of g.mines) { n[m.drop ?? 'none']++; total++; }
+    }
+    assert.equal(total, 2000);
+    assert.ok(Math.abs(n.heal / total - 0.1) < 0.03, `croix : ${n.heal}`);
+    assert.ok(Math.abs(n.boost / total - 0.5) < 0.05, `boost : ${n.boost}`);
+    assert.ok(Math.abs(n.none / total - 0.4) < 0.05, `rien : ${n.none}`);
+    // (la croix ramassée : tous les PV)
+    const g = pill.newGame([{ id: 'a', color: 0 }], 0, 32);
+    const t = g.armies[0], now = g.levelAt + 1000;
+    t.hp = 7;
+    g.pickups.push({ id: 99, kind: 'heal', x: t.x + 1, z: t.z });
+    const ev = pill.step(g, now).filter((e) => e.type === 'pickup');
+    assert.equal(ev.length, 1);
+    assert.deepEqual([ev[0].kind, ev[0].hp, t.hp], ['heal', t.maxHp, t.maxHp]);
+    assert.equal(g.pickups.length, 0);
+  });
+
+  await step('niveau gagné (plus d\'ennemis) → on attend l\'hôte (étape 671), puis le niveau 2 : 5 armées de 10 guerriers et 5 mines (étape 672) ; les tourelles reviennent à leur zone', async () => {
     const g = pill.newGame([{ id: 'a', color: 0 }, { id: 'b', color: 1 }], 0, 55);
     let now = g.levelAt + 1000;
     const [ta, tb] = g.armies;
@@ -258,8 +280,8 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(pill.nextLevel(g, now).code, 'bad_phase', 'une seule fois');
     assert.equal(g.level, 2);
     assert.equal(g.levelAt, now + pill.LEVEL_COUNTDOWN_MS, 'un nouveau décompte');
-    assert.equal(g.mines.length, 10);
-    assert.equal(g.warriors.length, 10);
+    assert.equal(g.mines.length, 5);
+    assert.equal(g.warriors.length, 5);
     for (const w of g.warriors) {
       assert.deepEqual([w.kind, w.men, w.hp, w.dark], ['infantry', 10, 10, undefined]); // (étape 664 : 1 PV par soldat ; armées classiques)
       assert.ok(Math.abs(w.speed - 1.7 * 1.8) < 1e-9, 'la vitesse des guerriers de la Guerre, améliorée');
@@ -285,6 +307,12 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     for (let k = 0; k < 2400 && t.hp > 0 && !g.over; k++) { now += 50; hits.push(...pill.step(g, now).filter((e) => e.type === 'warrior_hit')); }
     assert.ok(hits.length > 0, 'ils l\'ont rattrapée');
     assert.equal(hits[0].dmg, 10, '10 soldats × 1');
+    const hitter = g.warriors.find((q) => q.id === hits[0].id);
+    if (hitter) { // (étape 672 : l'armée au contact sait quelle tourelle elle frappe — elle lui fait face)
+      const wm = pill.armiesMessage(g, now).warriors.find((q) => q.id === hitter.id);
+      if (wm.engaged) assert.equal(wm.target, t.id);
+    }
+    assert.ok(g.warriors.some((q) => q.engaged && q.target === t.id) || t.hp <= 0, 'une armée engagée vise la tourelle');
     // (un tir sur une armée : −10 PV, un soldat de moins)
     const g2 = pill.newGame([{ id: 'a', color: 0 }], 0, 57);
     g2.mines = []; pill.step(g2, g2.levelAt + 1); pill.nextLevel(g2, g2.levelAt + 2);
@@ -552,7 +580,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(res().ok, true);
     const ls = wb.sent.find((m) => m.type === 'level_start');
     assert.ok(ls && ls.level === 2 && ls.killed.length === before, 'les ennemis du niveau précédent détruits');
-    assert.ok(wb.sent.some((m) => m.type === 'turrets' && m.warriors.length === 10));
+    assert.ok(wb.sent.some((m) => m.type === 'turrets' && m.warriors.length === 5));
     for (const q of g.armies) { const z = g.starts.find((s) => s.owner === q.owner); assert.deepEqual([q.x, q.z], [z.x, z.z], 'replacées dans leur zone'); }
     manager.cheat(room, pa, { text: 'niveau 9' }, t);
     assert.equal(res().ok, false);
