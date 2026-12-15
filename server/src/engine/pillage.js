@@ -127,7 +127,7 @@ export const MINE_HIT = MINE.radius + SHOT_BLAST;
 export const LEVELS = Object.freeze([
   Object.freeze({ n: 1, warriors: 5, men: 10 }), // (étape 683 : 5 armées de 10 guerriers)
   Object.freeze({ n: 2, warriors: 5, pillagers: 5, men: 10 }), // (étape 684 : 5 armées de guerriers et 5 de pilleurs)
-  Object.freeze({ n: 3, mines: 5, warriors: 5, men: 10, turrets: 5 }), // (étape 674 : et 5 tourelles mobiles ennemies)
+  Object.freeze({ n: 3, warriors: 5, pillagers: 5, gunners: 5, men: 10 }), // (étape 685 : 5 armées de guerriers, 5 de pilleurs, 5 de canonniers — les mines et les tourelles ennemies, gardées en réserve, ne sont plus d'aucun niveau)
 ]);
 /** Étape 683 : l'île GRANDIT au fil des niveaux — étape 684 : 30 m de rayon au niveau 1, 10 m de plus à chaque niveau. */
 export const RADIUS_BASE = 30, RADIUS_STEP = 10;
@@ -154,6 +154,12 @@ export const DROP_CHANCE = Object.freeze({ heal: 0.1, boost: 0.5 });
  * toutes les `followMs` ms) et la frappent au contact comme les guerriers (25 toutes les 2 s) ; à la vitesse des pilleurs de la
  * Guerre des Dieux-Rois, sans amélioration (5,1 m/s) ; étape 685 : finalement à la même vitesse que les guerriers (1,7 × 1,8 m/s).
  */
+/**
+ * Étape 685 : les CANONNIERS (kind 'archer', dans game.warriors) — ils vont tout droit comme les guerriers (même vitesse) ; une
+ * tourelle dans leur zone d'influence (`range` m, celle des canonniers de la Guerre) : ils s'arrêtent, lui font face et tirent
+ * (`damage` toutes les `cadence` s, toujours touchée), puis reprennent leur direction quand elle en sort.
+ */
+export const GUNNER = Object.freeze({ range: 15, damage: 25, cadence: 2 });
 export const PILLAGER = Object.freeze({ speed: armySpeedOf('infantry', 2), followMs: 400 });
 export const WARRIOR = Object.freeze({ hp: 1, damage: 25, cadence: 2, speed: armySpeedOf('infantry', 2), edge: 1, minRun: 8 }); // (étape 683 : edge — la marge au bord ; minRun — le plus court trajet voulu) // (étape 679 : damage — 25 par coup, pour l'armée entière, comme une mine)
 /** Le rayon (m) d'une armée de `men` soldats (sa formation : le soldat le plus éloigné du centre, et sa carrure — army.js). */
@@ -303,8 +309,7 @@ export function newGame(players, now, seed = randomInt(2 ** 31)) {
  * Étape 659 : un niveau commence — le décompte, les tourelles replacées (étape 673 : avec les PV qu'elles avaient), et ses ennemis placés au hasard (sur la terre
  * ferme, hors des zones de départ, écartés les uns des autres) ; ils partent à la fin du décompte.
  */
-export function startLevel(game, n, now) {
-  const def = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, n - 1))];
+export function startLevel(game, n, now, def = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, n - 1))]) { // (étape 685 : def — d'autres ennemis, pour les tests)
   Object.assign(game, { level: n, levelFrom: now, levelAt: now + LEVEL_COUNTDOWN_MS, mines: [], warriors: [], pickups: [] });
   const map = mapOf(game); // (étape 683 : la carte de ce niveau — l'île grandit ; les zones de départ suivent son bord)
   const zones = startZones(map);
@@ -352,6 +357,13 @@ export function startLevel(game, n, now) {
     if (!p) break;
     const men = def.men ?? 10, hp = men * WARRIOR.hp;
     const w = { id: game.nextMineId++, kind: 'saboteur', owner: 'enemy', men, hp, maxHp: hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: PILLAGER.speed };
+    game.warriors.push(w); all.push(w);
+  }
+  for (let k = 0; k < (def.gunners ?? 0); k++) { // (étape 685 : les canonniers)
+    const p = spot(10);
+    if (!p) break;
+    const men = def.men ?? 10, hp = men * WARRIOR.hp;
+    const w = { id: game.nextMineId++, kind: 'archer', owner: 'enemy', men, hp, maxHp: hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: WARRIOR.speed };
     game.warriors.push(w); all.push(w);
   }
   for (let k = 0; k < (def.turrets ?? 0); k++) { // (étape 674 : les tourelles mobiles ennemies)
@@ -472,6 +484,16 @@ export function step(game, now) {
     for (const a of game.armies) { const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < best) { best = d; t = a; } }
     if (w.kind === 'turret') { foeStep(game, map, w, p, t, best, events, now); continue; } // (étape 674 : une tourelle ennemie)
     if (!t) { if (w.path?.length) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: false }); game.dirty = true; } continue; }
+    if (w.kind === 'archer' && best <= GUNNER.range) { // (étape 685 : une tourelle dans la zone d'un canonnier — il s'arrête et tire)
+      if (w.path?.length || !w.engaged || w.target !== t.id) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: true, target: t.id }); game.dirty = true; }
+      if (now - (w.hitAt ?? -Infinity) >= GUNNER.cadence * 1000) {
+        w.hitAt = now;
+        const dmg = GUNNER.damage;
+        events.push({ type: 'gunner_shot', id: w.id, target: t.id, x: round2(p.x), z: round2(p.z), tx: t.x, tz: t.z, dmg, hp: Math.max(0, t.hp - dmg), serverTime: now });
+        hurt(game, t, dmg, events, now);
+      }
+      continue;
+    }
     const contact = armyRadius(w.men) + TURRET_R;
     if (best <= contact + 0.3) {
       if (w.path?.length || !w.engaged || w.target !== t.id) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: true, target: t.id }); game.dirty = true; } // (étape 672 : la tourelle frappée — l'armée lui fait face)
@@ -703,11 +725,11 @@ export function shiftTimes(game, d) {
  * replacées dans leur zone de départ (les détruites reviennent), puis le décompte. Rend l'événement pour tous :
  * { type: 'level_start', level, levelFrom, levelAt, killed: [{ kind, x, z }] } (les ennemis détruits, pour leur animation).
  */
-export function gotoLevel(game, n, now) {
+export function gotoLevel(game, n, now, def) { // (étape 685 : def — d'autres ennemis, pour les tests)
   const killed = [];
   for (const m of game.mines ?? []) if ((m.spawnAt ?? 0) <= now) { const p = now < (game.levelAt ?? 0) ? m : minePos(m, now); killed.push({ id: m.id, kind: 'mine', x: round2(p.x), z: round2(p.z) }); }
   for (const w of game.warriors ?? []) if ((w.spawnAt ?? 0) <= now) { const p = armyPosAt(w, now); killed.push({ id: w.id, kind: w.kind, x: round2(p.x), z: round2(p.z) }); }
-  startLevel(game, Math.max(1, Math.min(LEVELS.length, Math.floor(n))), now);
+  startLevel(game, Math.max(1, Math.min(LEVELS.length, Math.floor(n))), now, ...(def ? [def] : []));
   return { type: 'level_start', level: game.level, levelFrom: game.levelFrom, levelAt: game.levelAt, killed, serverTime: now };
 }
 

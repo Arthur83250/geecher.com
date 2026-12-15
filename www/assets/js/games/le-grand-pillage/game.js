@@ -29,7 +29,7 @@
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET } from '../../engine/pillage.js';
+import { pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -583,15 +583,20 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const foeFillGeo = new THREE.CircleGeometry(FOE_TURRET.range, 96).rotateX(-Math.PI / 2);
   const foeMat = (opacity) => noFog(new THREE.MeshBasicMaterial({ color: FOE_ZONE_COLOR, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide }));
   const foeLine = foeMat(0.45), foeLineHot = foeMat(0.85), foeFill = foeMat(0.05), foeFillHot = foeMat(0.1);
-  const foeZones = new Map(); // id de la tourelle ennemie -> { node, line, fill }
+  // Étape 685 : celle des canonniers aussi (GUNNER.range), plus discrète encore
+  const gunZoneGeo = new THREE.RingGeometry(GUNNER.range - 0.08, GUNNER.range + 0.08, 112).rotateX(-Math.PI / 2);
+  const gunFillGeo = new THREE.CircleGeometry(GUNNER.range, 112).rotateX(-Math.PI / 2);
+  const gunLine = foeMat(0.22), gunLineHot = foeMat(0.55), gunFill = foeMat(0.025), gunFillHot = foeMat(0.06);
+  const foeZones = new Map(); // id de la tourelle ennemie (étape 685 : ou des canonniers) -> { node, line, fill }
   function updateFoeZones(now) {
     const seen = new Set();
     for (const w of mineList) {
-      if (w.kind !== 'turret' || (w.spawnAt ?? 0) > now) continue;
+      if ((w.kind !== 'turret' && w.kind !== 'archer') || (w.spawnAt ?? 0) > now) continue;
       seen.add(w.id);
+      const gun = w.kind === 'archer';
       let z = foeZones.get(w.id);
       if (!z) {
-        const node = new THREE.Group(), line = new THREE.Mesh(foeZoneGeo, foeLine), fill = new THREE.Mesh(foeFillGeo, foeFill);
+        const node = new THREE.Group(), line = new THREE.Mesh(gun ? gunZoneGeo : foeZoneGeo, gun ? gunLine : foeLine), fill = new THREE.Mesh(gun ? gunFillGeo : foeFillGeo, gun ? gunFill : foeFill);
         line.renderOrder = fill.renderOrder = 1;
         line.position.y = 0.1; fill.position.y = 0.09;
         node.add(fill, line);
@@ -600,8 +605,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       }
       const p = armyPosAt(w, now);
       z.node.position.set(p.x, GROUND_Y, p.z);
-      z.line.material = w.engaged ? foeLineHot : foeLine;
-      z.fill.material = w.engaged ? foeFillHot : foeFill;
+      z.line.material = gun ? (w.engaged ? gunLineHot : gunLine) : w.engaged ? foeLineHot : foeLine;
+      z.fill.material = gun ? (w.engaged ? gunFillHot : gunFill) : w.engaged ? foeFillHot : foeFill;
     }
     for (const [id, z] of foeZones) if (!seen.has(id)) { scene.remove(z.node); foeZones.delete(id); }
   }
@@ -867,6 +872,12 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         if (t) t.hp = msg.hp;
         showShot(msg.id, msg.tx, msg.tz, true, t?.owner === myId ? 0.7 : 0.45);
       }
+      if (msg?.type === 'gunner_shot') { // (étape 685 : des canonniers tirent sur une tourelle dans leur zone — toujours touchée)
+        const t = armyList.find((a) => a.id === msg.target);
+        if (t) t.hp = msg.hp;
+        const p = armies.positionOf(msg.id, clock());
+        if (!document.hidden) effects.volley(armies.gunnerShot(msg.id, msg.tx, msg.tz) ?? [[p?.x ?? msg.x, 1.5, p?.z ?? msg.z]], msg.tx, msg.tz);
+      }
       if (msg?.type === 'warrior_hit') { // (étape 663 : des guerriers frappent une tourelle)
         const t = armyList.find((a) => a.id === msg.target);
         if (t) t.hp = msg.hp;
@@ -915,13 +926,14 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         [10, 9, 5, 1].forEach((men, i) => {
           list.push({ id: 10 + i, owner: 'w', kind: 'infantry', men, hp: men, maxHp: 10, x: X + 20 + i * 10, z: Z + 15, path: [[X + 20 + i * 10, Z + 60]], at: 0, speed: 3 });
           list.push({ id: 20 + i, owner: 'w', kind: 'infantry', men, hp: men, maxHp: 10, x: X + 20 + i * 10, z: Z + 30, path: [], at: 0, speed: 3, engaged: true });
+          list.push({ id: 40 + i, owner: 'w', kind: 'archer', men, hp: men, maxHp: 10, x: X + 20 + i * 10, z: Z + 60, path: [[X + 20 + i * 10, Z + 100]], at: 0, speed: 3 }); // (étape 685 : les canonniers)
           list.push({ id: 30 + i, owner: 'w', kind: 'saboteur', men, hp: men, maxHp: 10, x: X + 20 + i * 10, z: Z + 45, path: [[X + 20 + i * 10, Z + 90]], at: 0, speed: 5 }); // (étape 684 : les pilleurs)
         });
         for (const a of list) a.popFull = true;
         warm.set(list, () => ENEMY_COLOR, true);
         warm.update(0.016, 100, 800, 600);
         warm.warmDeaths?.();
-        warm.die('turret', X, Z); warm.die('ancient', X - 12, Z); warm.die('mine', X + 12, Z); warm.die('infantry', X + 20, Z + 30); warm.die('saboteur', X + 20, Z + 45); // (leurs morts : éclats, corps)
+        warm.die('turret', X, Z); warm.die('ancient', X - 12, Z); warm.die('mine', X + 12, Z); warm.die('infantry', X + 20, Z + 30); warm.die('saboteur', X + 20, Z + 45); warm.die('archer', X + 20, Z + 60); // (leurs morts : éclats, corps)
         warm.update(0.016, 200, 800, 600);
         const pk = createPickups({ scene: root, groundY });
         pk.add({ id: 1, kind: 'boost', x: X, z: Z + 50 }); pk.add({ id: 2, kind: 'heal', x: X + 10, z: Z + 50 });

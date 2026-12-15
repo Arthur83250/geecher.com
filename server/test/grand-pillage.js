@@ -88,7 +88,8 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   const pill = await import(pathToFileURL(path.join(__dirname, '..', 'src', 'engine', 'pillage.js')).href);
   /** Étape 683 : une partie au niveau 3 (ses mines — étape 684 : seul le niveau 3 en a), son décompte de 0 à 5 s. */
   let zsPos = null; // (armyPosAt : la position d'une armée — zones.js)
-  const level3 = (players, seed) => { const g = pill.newGame(players, 0, seed); pill.gotoLevel(g, 3, 0); return g; };
+  const OLD3 = { n: 3, mines: 5, warriors: 5, men: 10, turrets: 5 }; // (étape 685 : l'ancien niveau 3 — les mines et les tourelles ennemies ne sont plus d'aucun niveau, mais restent testées)
+  const level3 = (players, seed) => { const g = pill.newGame(players, 0, seed); pill.gotoLevel(g, 3, 0, OLD3); return g; };
   await step('lancée (étape 665 : seul, en solo) : la graine de la carte et une tourelle mobile par joueur, chacune sur son départ ; l\'écran de chargement', async () => {
     net.send('start_game');
     start = await expect('game_start');
@@ -385,6 +386,40 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(Math.hypot(ex - t.x, ez - t.z) < Math.hypot(w.x - t.x, w.z - t.z), 'vers elle');
   });
 
+  await step('étape 685 : niveau 3 — 5 guerriers, 5 pilleurs, 5 canonniers ; un canonnier tire (25 toutes les 2 s) sur une tourelle dans sa zone de 15 m, puis reprend sa route', async () => {
+    assert.deepEqual({ ...pill.GUNNER }, { range: 15, damage: 25, cadence: 2 });
+    const g = pill.newGame([{ id: 'a', color: 0 }], 0, 64);
+    pill.gotoLevel(g, 3, 0);
+    assert.equal(g.mines.length, 0);
+    assert.deepEqual(g.warriors.map((w) => w.kind).sort(), [...Array(5).fill('archer'), ...Array(5).fill('infantry'), ...Array(5).fill('saboteur')]);
+    for (const w of g.warriors) assert.deepEqual([w.men, w.hp, w.speed], [10, 10, pill.WARRIOR.speed]);
+    const t = g.armies[0];
+    t.hp = t.maxHp = 1000;
+    g.warriors = g.warriors.filter((w) => w.kind === 'archer').slice(0, 1);
+    const [w] = g.warriors;
+    let now = g.levelAt + 1;
+    // (loin : il marche tout droit, sans tirer)
+    Object.assign(w, { x: Math.round((t.x * 0.2) * 100) / 100, z: Math.round((t.z * 0.2) * 100) / 100, path: [], at: now });
+    if (Math.hypot(w.x - t.x, w.z - t.z) <= 16) Object.assign(t, { x: -w.x, z: -w.z });
+    assert.equal(pill.step(g, now).filter((e) => e.type === 'gunner_shot').length, 0);
+    assert.ok(w.path.length && !w.engaged, 'il marche');
+    const dir = w.dir;
+    // (une tourelle à 14 m : il s'arrête, lui fait face, tire)
+    now += 100;
+    const q = zsPos(w, now);
+    Object.assign(t, { x: Math.round((q.x + 14) * 100) / 100, z: q.z });
+    let ev = pill.step(g, now).filter((e) => e.type === 'gunner_shot');
+    assert.deepEqual([ev.length, ev[0]?.dmg, ev[0]?.target, t.hp, w.engaged, w.target, w.path.length], [1, 25, t.id, 975, true, t.id, 0]);
+    assert.equal(pill.step(g, now + 1000).filter((e) => e.type === 'gunner_shot').length, 0, 'la cadence');
+    assert.equal(pill.step(g, now + 2000).filter((e) => e.type === 'gunner_shot').length, 1, '2 s plus tard');
+    assert.equal(pill.armiesMessage(g, now + 2000).warriors[0].engaged, true);
+    // (elle sort de la zone : il reprend sa direction)
+    Object.assign(t, { x: Math.round((w.x + 16) * 100) / 100, z: w.z });
+    assert.equal(pill.step(g, now + 2100).filter((e) => e.type === 'gunner_shot').length, 0);
+    assert.ok(!w.engaged && w.path.length, 'il repart');
+    assert.ok(Math.abs(w.dir - dir) < 1e-9, 'dans sa direction');
+  });
+
   await step('étape 669 : les roues crantées — 10 par ennemi détruit (au tireur) ; une capacité passive +1 pour 10, à tout moment', async () => {
     const g = level3([{ id: 'a', color: 0 }, { id: 'b', color: 1 }], 61);
     g.warriors = [];
@@ -489,7 +524,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   await step('étape 674 : niveau 3 — 5 mines, 5 armées de 10, 5 tourelles mobiles ennemies (étape 675 : 10 PV, 50 dégâts, elles roulent au hasard et tirent dans leur zone de 10 m)', async () => {
     assert.deepEqual({ ...pill.FOE_TURRET }, { hp: 10, damage: 50, range: 10, reloadMs: 3000 });
     const g = pill.newGame([{ id: 'a', color: 0 }], 0, 59);
-    assert.equal(pill.gotoLevel(g, 3, g.levelAt).level, 3);
+    assert.equal(pill.gotoLevel(g, 3, g.levelAt, OLD3).level, 3);
     assert.equal(g.mines.length, 5);
     const foes = g.warriors.filter((w) => w.kind === 'turret'), armies = g.warriors.filter((w) => w.kind === 'infantry');
     assert.equal(armies.length, 5);
@@ -519,7 +554,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(pill.step(g, now + 4000).filter((e) => e.type === 'foe_shot').length, 0, 'hors de sa zone');
     // (un tir du joueur sur une tourelle ennemie : 10 dégâts, détruite d'un coup, 10 roues crantées)
     const g2 = pill.newGame([{ id: 'a', color: 0 }], 0, 60);
-    pill.gotoLevel(g2, 3, g2.levelAt);
+    pill.gotoLevel(g2, 3, g2.levelAt, OLD3);
     const t2 = g2.armies[0], foe = g2.warriors.find((w) => w.kind === 'turret'), aim = 0.4, at = g2.levelAt + 1;
     g2.mines = []; g2.warriors = [foe];
     Object.assign(foe, { x: Math.round((t2.x + Math.sin(aim) * 8) * 100) / 100, z: Math.round((t2.z + Math.cos(aim) * 8) * 100) / 100, path: [], at });
