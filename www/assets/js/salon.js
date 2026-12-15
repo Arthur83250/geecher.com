@@ -857,6 +857,9 @@ function handleMessage(msg) {
     case 'mine_boom':   // … étape 659 : une mine explose contre une tourelle
     case 'turret_down': // … une tourelle détruite
     case 'pickup':      // … étape 662 : un bonus ramassé
+    case 'warrior_hit': // … étape 663 : des guerriers frappent une tourelle
+    case 'level_clear': // … un niveau gagné
+    case 'level_start': // … le suivant commence
       gameHandle?.onEvent?.(msg);
       return;
 

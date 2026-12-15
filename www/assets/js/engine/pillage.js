@@ -38,9 +38,17 @@
 // appui bref : BOOST_TAP_S au moins), sa tourelle va BOOST_MULT fois plus vite et la réserve se vide ; elle est pleine au début
 // de chaque niveau. Des ennemis portent un BONUS DE BOOST (LEVELS[].boosts) qu'ils lâchent en mourant ; la tourelle qui passe
 // dessus (PICKUP_R) remplit sa réserve. Le serveur tient la réserve (drive : msg.boost) pour vérifier la vitesse.
+//
+// Étape 663 : le NIVEAU 2 — 10 armées de GUERRIERS (10 soldats chacune, l'armée de la Guerre des Dieux-Rois, à sa vitesse avec
+// l'amélioration « Augmentation vitesse des armées ») et 10 mines. Les guerriers suivent la tourelle la plus proche et la frappent
+// au contact (WARRIOR) ; un tir abîme l'armée (ses PV : WARRIOR.hp par soldat — elle perd ses soldats un à un). Un niveau est
+// gagné quand tous ses ennemis sont détruits : après une pause (LEVEL_PAUSE_MS), le suivant commence (les tourelles détruites
+// reviennent, toutes repartent de leur zone de départ) ; après le dernier, la partie est gagnée (game.over, reason 'victory').
 // Ce fichier est partagé avec le navigateur (copie : www/assets/js/engine/pillage.js).
 
-import { generateMap, walkableAt, onIsland } from '../biomes/abondance/map-gen.js';
+import { generateMap, walkableAt, onIsland, findPath } from '../biomes/abondance/map-gen.js';
+import { armySlots, armyPosAt, armySpeedOf } from '../biomes/abondance/zones.js';
+import { ARMY_FORMATION } from '../biomes/abondance/reglages.js';
 import { randomInt } from './rand.js';
 
 const fail = (code, extra = {}) => ({ ok: false, code, ...extra });
@@ -99,7 +107,19 @@ export const MINE_HIT = MINE.radius + SHOT_BLAST;
 /** Les niveaux : leurs ennemis. */
 export const LEVELS = Object.freeze([
   Object.freeze({ n: 1, mines: 10, boosts: 3 }), // (étape 662 : 3 mines lâchent un bonus de boost)
+  Object.freeze({ n: 2, mines: 10, warriors: 10, men: 10, boosts: 3 }), // (étape 663 : 10 armées de 10 guerriers, 10 mines)
 ]);
+/**
+ * Étape 663 : les guerriers — PV par soldat, dégâts par soldat à chaque coup (toutes les `cadence` s, au contact), vitesse (celle
+ * de la Guerre, avec l'amélioration de vitesse : 1,7 × 1,8 m/s), et le délai entre deux recalculs de leur chemin.
+ */
+export const WARRIOR = Object.freeze({ hp: 10, damage: 1, cadence: 2, speed: armySpeedOf('infantry', 2), followMs: 400 });
+export const LEVEL_PAUSE_MS = 3000;    // ms : entre la fin d'un niveau et le début du suivant
+/** Le rayon (m) d'une armée de `men` soldats (sa formation : le soldat le plus éloigné du centre, et sa carrure — army.js). */
+export function armyRadius(men) {
+  const tier = Math.max(0, Math.min(ARMY_FORMATION.rows.length - 1, Math.floor(men / ARMY_FORMATION.per)));
+  return Math.max(1.6, ...armySlots(tier).map(([x, z]) => Math.hypot(x, z))) + 0.6 * ARMY_FORMATION.scale[tier];
+}
 export const BOOST_MULT = 2;           // le boost : la vitesse (et l'accélération) × 2
 export const BOOST_TAP_S = 0.3;        // s : un appui bref donne au moins ce boost
 export const PICKUP_R = 2.6;           // m : une tourelle ramasse un bonus à cette distance (centre à centre)
@@ -231,7 +251,7 @@ export function newGame(players, now, seed = randomInt(2 ** 31)) {
     const stats = baseLevels(), hp = turretStats(stats).hp;
     armies.push({ id: i + 1, owner: p.id, kind: 'turret', level: 1, stats, hp, maxHp: hp, boost: 0, boostMax: 0, x, z, aim: round2(aim), path: [], at: now });
   });
-  const game = { pillage: true, seed: map.seed, rs: (map.seed ^ 0x2545f491) | 0, spawns, startAt: now, armies, starts, mines: [], nextMineId: 1001, pickups: [], nextPickupId: 1 };
+  const game = { pillage: true, seed: map.seed, rs: (map.seed ^ 0x2545f491) | 0, spawns, startAt: now, armies, starts, mines: [], warriors: [], nextMineId: 1001, pickups: [], nextPickupId: 1, fallen: {} };
   MAPS.set(game, map);
   startLevel(game, 1, now);
   return game;
@@ -243,23 +263,58 @@ export function newGame(players, now, seed = randomInt(2 ** 31)) {
  */
 export function startLevel(game, n, now) {
   const def = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, n - 1))], map = mapOf(game);
-  Object.assign(game, { level: n, levelFrom: now, levelAt: now + LEVEL_COUNTDOWN_MS, mines: [], pickups: [] });
-  for (const t of game.armies) { const st = turretStats(t.stats); t.hp = t.maxHp = st.hp; t.boost = t.boostMax = st.boost; } // (étape 662 : la réserve de boost pleine)
-  const R = MAP_OPTIONS.radius * 1.4, speed = TURRET_SPEED * MINE.speedMult;
-  for (let tries = 0; game.mines.length < def.mines && tries < 4000; tries++) {
-    const x = (rand(game) * 2 - 1) * R, z = (rand(game) * 2 - 1) * R;
-    if (!walkableAt(map, x, z) || inStartZone(game, x, z, 6)) continue;
-    if (game.mines.some((m) => Math.hypot(m.x - x, m.z - z) < 8)) continue;
-    const m = { id: game.nextMineId++, kind: 'mine', owner: 'enemy', dark: true, hp: MINE.hp, maxHp: MINE.hp, x: round2(x), z: round2(z), path: [], at: game.levelAt, speed };
+  Object.assign(game, { level: n, levelFrom: now, levelAt: now + LEVEL_COUNTDOWN_MS, mines: [], warriors: [], pickups: [] });
+  delete game.nextAt;
+  // (étape 663 : les tourelles détruites reviennent ; toutes repartent de leur zone de départ, remises à neuf)
+  for (const t of Object.values(game.fallen ?? {})) if (game.starts.some((z) => z.owner === t.owner)) game.armies.push(t);
+  game.fallen = {};
+  for (const t of game.armies) {
+    const st = turretStats(t.stats), z = game.starts.find((q) => q.owner === t.owner);
+    t.hp = t.maxHp = st.hp; t.boost = t.boostMax = st.boost; // (étape 662 : la réserve de boost pleine)
+    if (z) Object.assign(t, { x: z.x, z: z.z, aim: round2(Math.atan2(-z.x, -z.z)), movedAt: now, drivenAt: now, shotAt: undefined });
+  }
+  const R = MAP_OPTIONS.radius * 1.4, all = [];
+  const spot = (gap) => {
+    for (let tries = 0; tries < 4000; tries++) {
+      const x = (rand(game) * 2 - 1) * R, z = (rand(game) * 2 - 1) * R;
+      if (!walkableAt(map, x, z) || inStartZone(game, x, z, 6)) continue;
+      if (all.some((e) => Math.hypot(e.x - x, e.z - z) < gap)) continue;
+      return [round2(x), round2(z)];
+    }
+    return null;
+  };
+  for (let k = 0; k < (def.mines ?? 0); k++) {
+    const p = spot(8);
+    if (!p) break;
+    const m = { id: game.nextMineId++, kind: 'mine', owner: 'enemy', dark: true, hp: MINE.hp, maxHp: MINE.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: TURRET_SPEED * MINE.speedMult };
     const q = waypoint(game, map, m.x, m.z);
     if (q) m.path = [q];
-    game.mines.push(m);
+    game.mines.push(m); all.push(m);
   }
-  const carriers = [...game.mines]; // (étape 662 : les porteurs de bonus de boost, au hasard)
+  for (let k = 0; k < (def.warriors ?? 0); k++) { // (étape 663)
+    const p = spot(10);
+    if (!p) break;
+    const men = def.men ?? 10, hp = men * WARRIOR.hp;
+    const w = { id: game.nextMineId++, kind: 'infantry', owner: 'enemy', dark: true, men, hp, maxHp: hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: WARRIOR.speed };
+    game.warriors.push(w); all.push(w);
+  }
+  const carriers = [...all]; // (étape 662 : les porteurs de bonus de boost, au hasard)
   for (let k = 0; k < Math.min(def.boosts ?? 0, carriers.length); k++) carriers.splice(Math.floor(rand(game) * carriers.length), 1)[0].drop = 'boost';
-  const count = game.mines.length; // (étape 661 : l'heure où chacun apparaît, un par un jusqu'à la fin du décompte)
-  game.mines.forEach((m, i) => { m.spawnAt = Math.round(game.levelFrom + ((i + 1) / (count + 1)) * LEVEL_COUNTDOWN_MS); });
+  const order = [...all]; // (étape 661 : l'heure où chacun apparaît, un par un jusqu'à la fin du décompte — dans un ordre mélangé)
+  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rand(game) * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  order.forEach((e, i) => { e.spawnAt = Math.round(game.levelFrom + ((i + 1) / (order.length + 1)) * LEVEL_COUNTDOWN_MS); });
   game.dirty = true;
+}
+
+/** Étape 663 : la tourelle `t` perd `dmg` PV — détruite à 0 (gardée pour le niveau suivant), peut-être la fin de partie. */
+function hurt(game, t, dmg, events, now) {
+  t.hp = Math.max(0, t.hp - dmg);
+  if (t.hp > 0) return;
+  game.armies = game.armies.filter((a) => a !== t);
+  (game.fallen ??= {})[t.owner] = t;
+  events.push({ type: 'turret_down', id: t.id, owner: t.owner, x: t.x, z: t.z, serverTime: now });
+  const over = checkOver(game, now);
+  if (over) events.push(over);
 }
 
 /** Étape 662 : les valeurs des règles pendant un boost (vitesse et accélération × BOOST_MULT). */
@@ -317,9 +372,16 @@ function waypoint(game, map, x, z) {
  */
 export function step(game, now) {
   const events = [];
-  if (game.over || !game.mines?.length || now < (game.levelAt ?? 0)) return events;
+  if (game.over) return events;
+  // (étape 663 : un niveau gagné — après la pause, le suivant ; après le dernier, la victoire)
+  if (game.nextAt !== undefined) {
+    if (now >= game.nextAt) { startLevel(game, game.level + 1, now); events.push({ type: 'level_start', level: game.level, levelFrom: game.levelFrom, levelAt: game.levelAt, serverTime: now }); }
+    return events;
+  }
+  if (now < (game.levelAt ?? 0)) return events;
   const map = mapOf(game);
   for (const m of [...game.mines]) {
+    if (game.over) break;
     let p = minePos(m, now);
     for (let guard = 0; p.arrived && guard < 4; guard++) { // (arrivée : elle repart de là, à l'heure où elle y est arrivée)
       const at = m.path?.length ? Math.min(now, p.end) : now;
@@ -333,18 +395,51 @@ export function step(game, now) {
     const t = game.armies.find((a) => a.kind === 'turret' && Math.hypot(a.x - p.x, a.z - p.z) <= MINE.touch);
     if (!t) continue;
     game.mines = game.mines.filter((o) => o !== m);
-    t.hp = Math.max(0, t.hp - MINE.damage);
     const drop = dropOf(game, m, p.x, p.z);
-    events.push({ type: 'mine_boom', id: m.id, x: round2(p.x), z: round2(p.z), target: t.id, hp: t.hp, ...(drop && { drop }), serverTime: now });
-    if (t.hp <= 0) {
-      game.armies = game.armies.filter((a) => a !== t);
-      events.push({ type: 'turret_down', id: t.id, owner: t.owner, x: t.x, z: t.z, serverTime: now });
-      const over = checkOver(game, now);
-      if (over) { events.push(over); break; }
+    events.push({ type: 'mine_boom', id: m.id, x: round2(p.x), z: round2(p.z), target: t.id, hp: Math.max(0, t.hp - MINE.damage), ...(drop && { drop }), serverTime: now });
+    hurt(game, t, MINE.damage, events, now);
+    game.dirty = true;
+  }
+  for (const w of game.warriors ?? []) { // (étape 663 : les guerriers suivent la tourelle la plus proche, et la frappent au contact)
+    if (game.over) break;
+    const p = armyPosAt(w, now);
+    let t = null, best = Infinity;
+    for (const a of game.armies) { const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < best) { best = d; t = a; } }
+    if (!t) { if (w.path?.length) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: false }); game.dirty = true; } continue; }
+    const contact = armyRadius(w.men) + TURRET_R;
+    if (best <= contact + 0.3) {
+      if (w.path?.length || !w.engaged) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: true }); game.dirty = true; }
+      if (now - (w.hitAt ?? -Infinity) >= WARRIOR.cadence * 1000) {
+        w.hitAt = now;
+        const dmg = w.men * WARRIOR.damage;
+        events.push({ type: 'warrior_hit', id: w.id, target: t.id, dmg, hp: Math.max(0, t.hp - dmg), serverTime: now });
+        hurt(game, t, dmg, events, now);
+      }
+      continue;
+    }
+    if (w.engaged || now - (w.followAt ?? -Infinity) >= WARRIOR.followMs || !w.path?.length) {
+      w.followAt = now;
+      const k = (best - contact + 0.2) / best; // (jusqu'au contact)
+      const gx = p.x + (t.x - p.x) * k, gz = p.z + (t.z - p.z) * k;
+      let path = [[round2(gx), round2(gz)]];
+      const n = Math.ceil(Math.hypot(gx - p.x, gz - p.z));
+      for (let s2 = 1; s2 <= n; s2++) if (!walkableAt(map, p.x + ((gx - p.x) * s2) / n, p.z + ((gz - p.z) * s2) / n)) { path = findPath(map, p.x, p.z, gx, gz) ?? []; break; }
+      Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: path.map(([a, b]) => [round2(a), round2(b)]), engaged: false });
+      game.dirty = true;
+    }
+  }
+  if (!game.over) for (const t of game.armies) events.push(...collect(game, t, now)); // (étape 662 : un bonus tombé sous une tourelle)
+  // (étape 663 : plus aucun ennemi : le niveau est gagné)
+  if (!game.over && !game.mines.length && !(game.warriors ?? []).length) {
+    if (game.level < LEVELS.length) {
+      game.nextAt = now + LEVEL_PAUSE_MS;
+      events.push({ type: 'level_clear', level: game.level, nextAt: game.nextAt, serverTime: now });
+    } else {
+      game.over = { reason: 'victory', level: game.level, durationMs: Math.max(0, now - (game.startAt ?? now)) };
+      events.push({ type: 'game_over', ...game.over, serverTime: now });
     }
     game.dirty = true;
   }
-  if (!game.over) for (const t of game.armies) events.push(...collect(game, t, now)); // (étape 662 : un bonus tombé sous une tourelle)
   return events;
 }
 
@@ -394,6 +489,14 @@ export function fire(game, playerId, msg, now) {
     hits.push({ id: m.id, x: round2(p.x), z: round2(p.z), hp: m.hp });
     if (m.hp <= 0) { game.mines = game.mines.filter((o) => o !== m); const d = dropOf(game, m, p.x, p.z); if (d) drops.push(d); }
   }
+  for (const w of [...(game.warriors ?? [])]) { // (étape 663 : une armée de guerriers dans le souffle perd des PV, donc des soldats)
+    const p = armyPosAt(w, now);
+    if (Math.hypot(p.x - tx, p.z - tz) > armyRadius(w.men) + SHOT_BLAST) continue;
+    w.hp = Math.max(0, w.hp - st.damage);
+    w.men = Math.ceil(w.hp / WARRIOR.hp);
+    hits.push({ id: w.id, x: round2(p.x), z: round2(p.z), hp: w.hp, men: w.men });
+    if (w.hp <= 0) { game.warriors = game.warriors.filter((o) => o !== w); const d = dropOf(game, w, p.x, p.z); if (d) drops.push(d); }
+  }
   game.dirty = true;
   return { ok: true, shot: { type: 'turret_shot', id: t.id, owner: playerId, x: t.x, z: t.z, aim: round2(aim), tx, tz, hits, drops, serverTime: now } };
 }
@@ -411,6 +514,7 @@ export function checkOver(game, now) {
 /** Un joueur quitte la partie : sa tourelle disparaît. */
 export function removePlayer(game, playerId) {
   game.armies = game.armies.filter((a) => a.owner !== playerId);
+  if (game.fallen) delete game.fallen[playerId];
   game.starts = (game.starts ?? []).filter((s) => s.owner !== playerId); // (sa zone de départ disparaît)
 }
 
@@ -420,5 +524,6 @@ export const armiesMessage = (game, now) => ({
   armies: game.armies.map(({ id, owner, kind, level, stats, hp, maxHp, boost, boostMax, x, z, aim }) => ({ id, owner, kind, level, stats, hp, maxHp, boost: round2(boost ?? 0), boostMax, x, z, aim, path: [], at: now })),
   pickups: game.pickups ?? [], // (étape 662)
   mines: (game.mines ?? []).map(({ id, kind, owner, dark, hp, maxHp, x, z, path, at, speed, spawnAt }) => ({ id, kind, owner, dark, hp, maxHp, x, z, path, at, speed, spawnAt })), // (étape 659)
+  warriors: (game.warriors ?? []).map(({ id, kind, owner, dark, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged }) => ({ id, kind, owner, dark, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged: !!engaged })), // (étape 663)
   starts: game.starts ?? [], level: game.level, levelFrom: game.levelFrom, levelAt: game.levelAt, serverTime: now,
 });

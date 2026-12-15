@@ -58,6 +58,8 @@ const SFX_MINE_BOOM = new URL('../../../audio/abondance/effets/mine-explosion.mp
 const SFX_MINE_DOWN = new URL('../../../audio/abondance/effets/mine-destruction.mp3', import.meta.url).href;
 const SFX_TURRET_DOWN = new URL('../../../audio/abondance/effets/tourelle-destruction.mp3', import.meta.url).href;
 const SFX_PICKUP = new URL('../../../audio/abondance/effets/livion-bouclier-on.mp3', import.meta.url).href; // (étape 662 : un bonus ramassé)
+const SFX_WARRIOR_HIT = new URL('../../../audio/abondance/effets/guerrier-attaque.mp3', import.meta.url).href;  // (étape 663 : les guerriers frappent une tourelle)
+const SFX_WARRIOR_DOWN = new URL('../../../audio/abondance/effets/armee-mort.mp3', import.meta.url).href;      // (… une armée de guerriers détruite)
 const ENEMY_COLOR = '#b44dff'; // les yeux des mines ennemies
 const ZONE_FADE_MS = 1500;     // (étape 659 : les zones de départ s'effacent après le décompte)
 
@@ -215,7 +217,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
     statsKey = key;
     for (const { u, box, value, fill } of statBoxes) {
       const lv = Math.max(1, Math.min(STAT_MAX_LEVEL, levels[u.key] ?? 1));
-      value.textContent = u.raw ? fr(statValue(u.key, lv), 0) : String(lv); // (étape 661 : les PV et les dégâts, tels quels)
+      value.textContent = u.gauge ? '' : u.raw ? fr(statValue(u.key, lv), 0) : String(lv); // (étape 661 : les PV et les dégâts, tels quels ; 663 : le boost, sa jauge seule)
       if (!u.gauge) fill.style.width = `${(lv / STAT_MAX_LEVEL) * 100}%`; // (le boost : sa jauge montre la réserve)
       box.title = `${u.label} : niveau ${lv} sur ${STAT_MAX_LEVEL} — ${u.real(statValue(u.key, lv))}`;
     }
@@ -230,7 +232,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
   reloadFill.style.cssText = 'height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#7c3aed,#c084fc);box-shadow:0 0 6px #a855f7';
   reload.append(reloadFill);
   container.append(reload);
-  // Étape 658 : le décompte du niveau — une barre sur toute la largeur, en haut de l'écran, et son titre
+  // Étape 658 : le décompte du niveau — une barre sur toute la largeur, en haut de l'écran
   const countdown = document.createElement('div');
   countdown.className = 'gp-countdown';
   countdown.style.cssText = 'position:absolute;left:0;right:0;top:0;z-index:13;pointer-events:none;display:none;text-align:center';
@@ -239,9 +241,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
   const cdFill = document.createElement('div');
   cdFill.style.cssText = 'height:100%;width:0;background:linear-gradient(90deg,#f59e0b,#fde047);box-shadow:0 0 10px #fbbf24';
   cdTrack.append(cdFill);
-  const cdText = document.createElement('div');
-  cdText.style.cssText = 'display:inline-block;margin-top:.55rem;padding:.3rem 1rem;border-radius:999px;background:rgba(10,12,24,.7);border:1px solid rgba(255,255,255,.18);color:#fff;font-weight:800;letter-spacing:.03em;font-size:1rem;text-shadow:0 1px 2px rgba(0,0,0,.5)';
-  countdown.append(cdTrack, cdText);
+  countdown.append(cdTrack); // (étape 663 : plus de titre dessous — le niveau s'annonce en grand au centre)
   container.append(countdown);
   // Étape 659 : ma jauge de vie, au-dessus de ma tourelle (au-dessus de la barre de recharge)
   const hpBar = document.createElement('div');
@@ -299,11 +299,22 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
     held.clear();
     spectator.hidden = true;
     clearTimeout(bannerTimer); banner.hidden = true; banner.classList.remove('is-on'); // (pas de « Tourelle détruite » sous la fin de partie)
-    overSub.textContent = `Toutes les tourelles ont été détruites — niveau ${o.level ?? level.n}`;
+    if (o.reason === 'victory') { overTitle.textContent = 'VICTOIRE'; overSub.textContent = `Tous les niveaux sont terminés (${o.level ?? level.n})`; } // (étape 663)
+    else { overTitle.textContent = 'FIN DE PARTIE'; overSub.textContent = `Toutes les tourelles ont été détruites — niveau ${o.level ?? level.n}`; }
     over.hidden = false;
     overBtn.disabled = false;
   }
   let level = { n: game.level ?? 1, from: game.levelFrom ?? 0, at: game.levelAt ?? 0 }; // (heures du serveur)
+  /** Étape 663 : un nouveau niveau — annoncé ; ma tourelle (revenue à sa zone, ou de retour) repart de là, rechargée. */
+  function newLevel(n, from, at) {
+    const again = n !== level.n;
+    level = { n, from, at };
+    if (!again) return;
+    announce(`Niveau ${n}`);
+    shown.clear(); // (toutes les tourelles sont replacées à leur zone : setList les reprend là)
+    sent = null; lastShot = -Infinity;
+    if (!ended) spectator.hidden = true;
+  }
   container.append(topLeft, side);
   // Étape 657 : pas de sélection de texte ni de cadre de focus sur l'écran de jeu
   const prevSelect = container.style.userSelect;
@@ -325,7 +336,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
   const clock = () => Date.now() + (offsets.length ? Math.max(...offsets) : 0);
   syncClock(game.serverTime);
   const armies = createArmies({ scene, groundY: GROUND_Y, container, camera, clock, badges: false });
-  let armyList = [], mineList = game.mines ?? []; // les tourelles ; les mines (étape 659)
+  const enemiesOf = (m) => (m.mines ?? []).concat(m.warriors ?? []); // (étape 663 : les mines et les armées de guerriers)
+  let armyList = [], mineList = enemiesOf(game); // les tourelles ; les ennemis (étape 659)
   // (étape 661 : une mine n'est montrée qu'à son heure — spawnAt — et surgit de rien)
   const visibleMines = () => { const now = clock(); return mineList.filter((m) => (m.spawnAt ?? 0) <= now); };
   let minesShown = 0;
@@ -524,12 +536,11 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
     // Étape 659 : à la fin du décompte, les zones de départ s'effacent
     const zk = level.at ? Math.max(0, Math.min(1, (clock() - level.at) / ZONE_FADE_MS)) : 0;
     for (const m of zoneMeshes.values()) { m.material.opacity = 0.9 * (1 - zk); m.visible = zk < 1; }
-    // Le décompte du niveau : la barre se remplit, puis « C'est parti ! » un instant
+    // Le décompte du niveau : la barre se remplit, puis s'efface
     const left = level.at - clock(), span = Math.max(1, level.at - level.from);
     if (left > -1200 && level.at) {
       countdown.style.display = 'block';
       cdFill.style.width = `${Math.max(0, Math.min(1, 1 - left / span)) * 100}%`;
-      cdText.textContent = left > 0 ? `Niveau ${level.n} — départ dans ${Math.ceil(left / 1000)}` : 'C\'est parti !';
       countdown.style.opacity = left > 0 ? '1' : String(Math.max(0, 1 + left / 1200));
     } else countdown.style.display = 'none';
     // Les autres : en douceur vers leur position annoncée ; leur tête tourne comme la mienne
@@ -567,30 +578,33 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
     /** Étape 653 : les tourelles (positions, têtes) annoncées par le serveur. */
     onTurrets(msg) {
       syncClock(msg.serverTime);
-      if (msg.mines) mineList = msg.mines;
+      if (msg.mines || msg.warriors) mineList = enemiesOf(msg);
       if (msg.pickups) pickups.set(msg.pickups);
+      if (msg.levelAt && msg.levelAt !== level.at) newLevel(msg.level ?? level.n, msg.levelFrom ?? level.from, msg.levelAt); // (avant la liste : ma tourelle reprend sa place)
       setList(msg.armies);
       if (msg.starts) { starts = msg.starts; showStarts(); }
-      if (msg.levelAt) {
-        if (msg.level !== level.n || msg.levelAt !== level.at) { if (msg.level !== level.n) announce(`Niveau ${msg.level}`); }
-        level = { n: msg.level ?? level.n, from: msg.levelFrom ?? level.from, at: msg.levelAt };
-      }
     },
     /** Un tir (d'un autre joueur : le mien est déjà montré), ou ma position refusée par le serveur. */
     onEvent(msg) {
       if (msg?.type === 'turret_shot' && msg.owner !== myId) showShot(msg.id, msg.tx, msg.tz);
       if (msg?.type === 'turret_shot' && msg.hits?.length) { // (étape 659 : des mines touchées — détruites à 0 PV)
         syncClock(msg.serverTime);
-        let gone = false;
+        let gone = false, changed = false, mineDown = false, warriorDown = false;
         for (const h of msg.hits) {
           const m = mineList.find((q) => q.id === h.id);
           if (!m) continue;
-          if (h.hp > 0) { m.hp = h.hp; continue; }
-          armies.die('mine', h.x, h.z);
+          if (h.hp > 0) { // (étape 663 : une armée de guerriers perd des soldats — un nouvel objet, pour que sa formation change)
+            if (h.men !== undefined && h.men !== m.men) { mineList = mineList.map((q) => (q === m ? { ...m, hp: h.hp, men: h.men } : q)); changed = true; } else m.hp = h.hp;
+            continue;
+          }
+          armies.die(m.kind ?? 'mine', h.x, h.z);
           mineList = mineList.filter((q) => q !== m);
           gone = true;
+          if (m.kind === 'mine') mineDown = true; else warriorDown = true;
         }
-        if (gone) { pushArmies(); playSfx(SFX_MINE_DOWN, { volume: 0.7 }); }
+        if (gone || changed) pushArmies();
+        if (mineDown) playSfx(SFX_MINE_DOWN, { volume: 0.7 });
+        if (warriorDown) playSfx(SFX_WARRIOR_DOWN, { volume: 0.7 });
       }
       if (msg?.type === 'turret_shot') for (const d of msg.drops ?? []) pickups.add(d); // (étape 662 : un bonus tombe)
       if (msg?.type === 'pickup') { // un bonus ramassé
@@ -616,6 +630,13 @@ export async function createGame({ container, game = {}, onDrive, onFire, onClos
         playSfx(SFX_TURRET_DOWN, { volume: 0.8 });
         if (msg.owner === myId) { announce('Tourelle détruite', false); if (!ended) spectator.hidden = false; }
       }
+      if (msg?.type === 'warrior_hit') { // (étape 663 : des guerriers frappent une tourelle)
+        const t = armyList.find((a) => a.id === msg.target);
+        if (t) t.hp = msg.hp;
+        if (t?.owner === myId) playSfx(SFX_WARRIOR_HIT, { volume: 0.45 });
+      }
+      if (msg?.type === 'level_clear') announce(`Niveau ${msg.level} terminé`, false);
+      if (msg?.type === 'level_start') { syncClock(msg.serverTime); if (msg.levelAt !== level.at) newLevel(msg.level, msg.levelFrom, msg.levelAt); }
       if (msg?.type === 'game_over') showOver(msg); // (étape 660)
       if (msg?.type === 'turret_fix') {
         const o = shown.get(msg.id);
