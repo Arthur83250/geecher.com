@@ -300,6 +300,39 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   cdTrack.append(cdFill);
   countdown.append(cdTrack); // (étape 663 : plus de titre dessous — le niveau s'annonce en grand au centre)
   container.append(countdown);
+  // Étape 682 : le décompte EN GRAND au centre de l'écran — « Niveau N », puis les chiffres (5, 4, 3…) qui battent chaque
+  // seconde, avec des ondes jaunes (les couleurs de la barre du décompte)
+  const cdBig = document.createElement('div');
+  cdBig.className = 'gp-cd';
+  cdBig.hidden = true;
+  const cdLevel = document.createElement('span');
+  cdLevel.className = 'gp-cd-level';
+  const cdDigit = document.createElement('strong');
+  cdDigit.className = 'gp-cd-digit';
+  const cdWaves = document.createElement('div');
+  cdWaves.className = 'gp-cd-waves';
+  cdBig.append(cdWaves, cdLevel, cdDigit);
+  container.append(cdBig);
+  let cdShown = 0;
+  function updateBigCountdown() {
+    const now = clock(), left = level.at - now;
+    const n = level.at && now >= level.from && left > 0 && !ended && cleared === null ? Math.ceil(left / 1000) : 0;
+    if (n === cdShown) return;
+    cdShown = n;
+    cdBig.hidden = !n;
+    if (!n) return;
+    cdLevel.textContent = `Niveau ${level.n}`;
+    cdDigit.textContent = String(n);
+    cdDigit.classList.remove('is-beat');
+    void cdDigit.offsetWidth; // (relance le battement)
+    cdDigit.classList.add('is-beat');
+    for (let i = 0; i < 2; i++) { // deux ondes, l'une après l'autre
+      const w = document.createElement('i');
+      w.style.animationDelay = `${i * 0.22}s`;
+      w.addEventListener('animationend', () => w.remove());
+      cdWaves.append(w);
+    }
+  }
   // Étape 659 : ma jauge de vie, au-dessus de ma tourelle (au-dessus de la barre de recharge)
   const hpBar = document.createElement('div');
   hpBar.className = 'gp-hp';
@@ -362,7 +395,13 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const nextBox = document.createElement('div');
   nextBox.className = 'gp-next';
   nextBox.hidden = true;
-  nextBox.style.cssText = 'position:absolute;left:50%;top:64%;transform:translateX(-50%);z-index:15;display:flex;flex-direction:column;align-items:center;gap:.6rem';
+  nextBox.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:15;display:flex;flex-direction:column;align-items:center;gap:1.1rem;text-align:center'; // (étape 682 : au centre de l'écran)
+  // Étape 682 : au-dessus du bouton, « Niveau N terminé » ; en dessous, une invitation à répartir ses points
+  const nextTitle = document.createElement('h1');
+  nextTitle.className = 'gp-next-title';
+  const nextHint = document.createElement('p');
+  nextHint.className = 'gp-next-hint';
+  nextHint.textContent = 'Utilisez vos points pour renforcer votre tourelle';
   const nextBtn = document.createElement('button');
   nextBtn.type = 'button';
   nextBtn.tabIndex = -1; // (jamais le focus : Espace, c'est le boost)
@@ -372,7 +411,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const nextWait = document.createElement('span');
   nextWait.textContent = 'En attente de l’hôte pour le niveau suivant…';
   nextWait.style.cssText = 'padding:.45rem 1.1rem;border-radius:999px;background:rgba(10,12,24,.7);border:1px solid rgba(255,255,255,.18);color:#fff;font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.5)';
-  nextBox.append(nextBtn, nextWait);
+  nextBox.append(nextTitle, nextBtn, nextWait, nextHint);
   container.append(nextBox);
   // Étape 681 : la carte GRISÉE tant que le niveau suivant n'est pas lancé — un voile (backdrop-filter) entre la scène et
   // l'interface, percé à l'endroit de la roue crantée (dessinée dans le même canvas : elle garde sa couleur)
@@ -399,7 +438,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     const host = myId !== null && myId === hostId;
     nextBox.hidden = n === null || ended;
     nextBtn.hidden = !host; nextWait.hidden = host;
-    nextBtn.textContent = `Lancer le niveau ${n ?? ''}`;
+    nextBtn.textContent = 'Niveau suivant'; // (étape 682)
+    if (n !== null) nextTitle.textContent = `Niveau ${n - 1} terminé`;
     nextBtn.disabled = false;
   }
   let ended = false;
@@ -426,7 +466,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     showNext(null); // (étape 671 : le niveau suivant est lancé)
     clearTimeout(levelTimer); // (étape 665 : annoncé à son début — après l'écran de chargement)
     const wait = from - clock();
-    if (wait > 50) levelTimer = setTimeout(() => announce(`Niveau ${n}`), wait); else announce(`Niveau ${n}`);
+    if (wait > 50) levelTimer = setTimeout(() => playSfx(SFX_LEVEL), wait); else playSfx(SFX_LEVEL); // (étape 682 : le niveau s'annonce par le décompte, au centre)
     shown.clear(); // (toutes les tourelles sont replacées à leur zone : setList les reprend là)
     sent = null; lastShot = -Infinity;
     if (!ended) spectator.hidden = true;
@@ -549,7 +589,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const locked = () => clock() < level.at; // (le décompte : ni conduite ni tir)
   setList(game.armies);
   if (game.over) showOver(game.over); // (une reconnexion après la fin)
-  else if (!game.loading || game.loading.go) announce(`Niveau ${level.n}`); // (étape 659 : le niveau s'annonce au début du décompte ; étape 665 : après l'écran de chargement — onTurrets)
+  else if (!game.loading || game.loading.go) playSfx(SFX_LEVEL); // (étape 659 : le niveau s'annonce au début du décompte ; étape 665 : après l'écran de chargement — onTurrets)
 
   // ----- Clavier : la conduite (held : les touches tenues, déclaré plus haut) -----
   const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '') || e.target?.isContentEditable;
@@ -721,6 +761,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     renderer.render(scene, camera);
     gearIcon.render(dt, canvas); // (étape 669 : la roue crantée, en haut à droite)
     updateVeil(); // (étape 681)
+    updateBigCountdown(); // (étape 682)
   };
   raf = requestAnimationFrame(frame);
 
