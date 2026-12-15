@@ -103,7 +103,8 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(msg.mines.every((q) => q.spawnAt > go.startAt && q.at === msg.levelAt), 'les ennemis aussi');
     start = { ...start, mines: msg.mines, armies: msg.armies, levelFrom: msg.levelFrom, levelAt: msg.levelAt, serverTime: msg.serverTime };
     const m = pill.pillageMap(start.seed);
-    assert.ok(m.MAP_WIDTH > 110 && m.MAP_WIDTH < 180 && m.MAP_DEPTH > 110 && m.MAP_DEPTH < 180, 'étape 654 : une île deux fois plus petite');
+    assert.ok(Math.abs(m.MAP_WIDTH - 110) < 1 && Math.abs(m.MAP_DEPTH - 110) < 1, 'étape 668 : 110 m de diamètre');
+    assert.ok(m.LAND[0].outer.every(([x, z]) => Math.abs(Math.hypot(x, z) - 55) < 0.05), 'étape 667 : un cercle parfait');
     assert.equal(m.LAKES.length + m.RIVERS.length + m.PLATEAUS.length + m.FALLS.length, 0, 'ni lacs, ni rivières, ni plateaux');
     assert.equal(m.LAND[0].holes.length, 0);
     for (const a of start.armies) {
