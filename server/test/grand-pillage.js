@@ -298,10 +298,15 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     const g = pill.newGame([{ id: 'a', color: 0 }, { id: 'b', color: 1 }], 0, 61);
     const [ta] = g.armies, now = g.levelAt + 1, aim = 0.3;
     const place = (q, d) => Object.assign(q, { x: Math.round((ta.x + Math.sin(aim) * d) * 100) / 100, z: Math.round((ta.z + Math.cos(aim) * d) * 100) / 100, path: [], at: now });
-    place(g.mines[0], 8); place(g.mines[1], 8.5);
-    const res = pill.fire(g, 'a', { aim, dist: 8 }, now);
-    assert.equal(res.shot.hits.filter((h) => h.hp === 0).length, 2);
-    assert.deepEqual([res.shot.gain, res.shot.gears, g.gears.a ?? 0, g.gears.b ?? 0], [20, 20, 20, 0], 'deux mines : 20 roues, au tireur');
+    place(g.mines[0], 8.5); place(g.mines[1], 8);
+    const near = g.mines[1].id;
+    let res = pill.fire(g, 'a', { aim, dist: 8 }, now);
+    assert.deepEqual(res.shot.hits.map((h) => [h.id, h.hp]), [[near, 0]], 'étape 670 : une seule unité touchée — la plus proche de l\'impact');
+    assert.equal(g.mines.length, 9);
+    assert.deepEqual([res.shot.gain, res.shot.gears], [10, 10], 'une mine : 10 roues, au tireur');
+    res = pill.fire(g, 'a', { aim, dist: 8 }, now + 3000);
+    assert.equal(res.shot.hits.length, 1);
+    assert.deepEqual([res.shot.gain, res.shot.gears, g.gears.a ?? 0, g.gears.b ?? 0], [10, 20, 20, 0], 'la deuxième, au tir suivant');
     assert.deepEqual(pill.armiesMessage(g, now).gears, { a: 20 });
     assert.equal(pill.upgradeStat(g, 'b', { stat: 'range' }).code, 'not_enough_gears');
     assert.equal(pill.upgradeStat(g, 'a', { stat: 'boost' }).code, 'bad_message', 'le boost : une capacité active');
@@ -326,6 +331,52 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     pill.retry(g, now + 10);
     assert.deepEqual(g.gears, {});
     assert.equal(ta.stats.damage, 1);
+  });
+
+  await step('étape 670 : les armées en carré (10 soldats : 2 × 2 ; 20 : 3 × 3…) ; une armée et une mine superposées : le tir n\'en touche qu\'une', async () => {
+    const zs = await import(pathToFileURL(path.join(__dirname, '..', 'src', 'biomes', 'abondance', 'zones.js')).href);
+    assert.deepEqual([5, 10, 19, 20, 30, 45].map((m) => zs.squareSlots(zs.squareSide(m)).length), [1, 4, 4, 9, 16, 25]);
+    assert.ok(pill.armyRadius(20) > pill.armyRadius(10) && pill.armyRadius(10) < 3);
+    const g = pill.newGame([{ id: 'a', color: 0 }], 0, 62);
+    g.mines = []; pill.step(g, g.levelAt + 1); pill.step(g, g.nextAt);
+    const t = g.armies[0], aim = 1, now = g.levelAt + 1;
+    const at = (d) => [Math.round((t.x + Math.sin(aim) * d) * 100) / 100, Math.round((t.z + Math.cos(aim) * d) * 100) / 100];
+    const [w, m] = [g.warriors[0], g.mines[0]];
+    Object.assign(w, { x: at(8)[0], z: at(8)[1], path: [], at: now });
+    Object.assign(m, { x: at(9)[0], z: at(9)[1], path: [], at: now });
+    const res = pill.fire(g, 'a', { aim, dist: 8 }, now);
+    assert.deepEqual(res.shot.hits.map((h) => h.id), [w.id], 'l\'armée (la plus proche), pas la mine');
+    assert.ok(g.mines.includes(m) && m.hp === pill.MINE.hp, 'la mine : intacte');
+  });
+
+  await step('étape 670 : à plusieurs, toutes les tourelles détruites reviennent au niveau suivant', async () => {
+    const { RoomManager } = require('../src/engine/rooms.js');
+    const fakeWs = () => { const ws = { readyState: 1, sent: [], send(x) { ws.sent.push(JSON.parse(x)); } }; return ws; };
+    const manager = new RoomManager({ batchEconomy: false });
+    const ws = [fakeWs(), fakeWs(), fakeWs()];
+    manager.createRoom(ws[0], 'Alice', 'le-grand-pillage');
+    const room = [...manager.rooms.values()][0];
+    manager.joinRoom(ws[1], room.code, 'Bob', undefined, 'le-grand-pillage');
+    manager.joinRoom(ws[2], room.code, 'Carla', undefined, 'le-grand-pillage');
+    const ps = room.sortedPlayers();
+    assert.ok(manager.startGame(room, ps[0]).ok);
+    const g = room.game;
+    let t = g.levelAt + 500;
+    for (const p of ps.slice(0, 2)) { // (A et B détruites ; C joue encore)
+      const tur = g.armies.find((q) => q.owner === p.id), mine = g.mines.find((q) => (q.spawnAt ?? 0) <= t);
+      Object.assign(mine, { x: tur.x, z: tur.z, path: [], at: t });
+      tur.hp = 1; manager.tick(t); t += 60;
+    }
+    assert.deepEqual(g.armies.map((q) => q.owner), [ps[2].id]);
+    assert.ok(!g.over);
+    g.mines = []; manager.tick(t); // (niveau gagné par C)
+    t = g.nextAt; for (const w of ws) w.sent.length = 0;
+    manager.tick(t);
+    assert.equal(g.level, 2);
+    assert.deepEqual(g.armies.map((q) => q.owner).sort(), ps.map((p) => p.id).sort(), 'les trois tourelles');
+    for (const q of g.armies) assert.equal(q.hp, q.maxHp);
+    for (const w of ws) assert.ok(w.sent.some((msg) => msg.type === 'turrets' && msg.armies.length === 3), 'annoncé à tous');
+    manager.shutdown?.();
   });
 
   await step('le dernier niveau gagné : victoire, fin de partie', async () => {

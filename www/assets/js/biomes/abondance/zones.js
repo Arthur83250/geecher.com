@@ -471,6 +471,17 @@ export function armyBodyRadius(a) {
   const side = Math.max(...pts.map(([x, z]) => Math.max(Math.abs(x), Math.abs(z)))), diag = Math.max(...pts.map(([x, z]) => Math.hypot(x, z)));
   return Math.max(ARMY_BODY.banner, (side + diag) / 2 + 0.35 * k * F.scale[t]);
 }
+/**
+ * Étape 670 : la formation CARRÉE (Tourelle shoot) — un carré de n × n bonshommes, n = 1 + un par ARMY_FORMATION.per soldats
+ * (10 soldats : 2 × 2 = 4 ; 20 : 3 × 3 = 9 ; … ; 10 × 10 au plus) ; les grands carrés un peu resserrés (SQUARE_SCALE).
+ */
+export const SQUARE_SCALE = Object.freeze([1, 1, 1, 0.97, 0.95, 0.93, 0.92, 0.9, 0.88, 0.87]);
+export const squareSide = (men = 0) => Math.max(1, Math.min(SQUARE_SCALE.length, Math.floor(men / ARMY_FORMATION.per) + 1));
+export function squareSlots(side, k = 1) {
+  const n = Math.max(1, Math.min(SQUARE_SCALE.length, side)), gap = ARMY_FORMATION.gap * k * SQUARE_SCALE[n - 1], out = [];
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) out.push([(c - (n - 1) / 2) * gap, ((n - 1) / 2 - r) * gap]);
+  return out;
+}
 /** Étape 414 : palier de formation d'une armée (étape 425 : un tous les ARMY_FORMATION.per soldats). */
 export const armyTier = (men = 0) => Math.max(0, Math.min(ARMY_FORMATION.rows.length - 1, Math.floor(men / ARMY_FORMATION.per)));
 /**

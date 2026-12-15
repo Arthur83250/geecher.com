@@ -400,7 +400,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   };
   const clock = () => Date.now() + (offsets.length ? Math.max(...offsets) : 0);
   syncClock(game.serverTime);
-  const armies = createArmies({ scene, groundY: GROUND_Y, container, camera, clock, badges: false, banners: false }); // (étape 664 : sans la grande bannière)
+  const armies = createArmies({ scene, groundY: GROUND_Y, container, camera, clock, badges: false, banners: false, square: true }); // (étape 664 : sans la grande bannière ; étape 670 : en carré)
   const enemiesOf = (m) => (m.mines ?? []).concat(m.warriors ?? []); // (étape 663 : les mines et les armées de guerriers)
   let armyList = [], mineList = enemiesOf(game); // les tourelles ; les ennemis (étape 659)
   // (étape 661 : une mine n'est montrée qu'à son heure — spawnAt — et surgit de rien)
@@ -665,7 +665,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
             if (h.men !== undefined && h.men !== m.men) { mineList = mineList.map((q) => (q === m ? { ...m, hp: h.hp, men: h.men } : q)); changed = true; } else m.hp = h.hp;
             continue;
           }
-          armies.die(m.kind ?? 'mine', h.x, h.z);
+          armies.die(m.kind ?? 'mine', h.x, h.z, { id: h.id });
           mineList = mineList.filter((q) => q !== m);
           gone = true;
           if (m.kind === 'mine') mineDown = true; else warriorDown = true;
@@ -688,7 +688,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       if (msg?.type === 'mine_boom') { // une mine explose contre une tourelle
         syncClock(msg.serverTime);
         mineList = mineList.filter((q) => q.id !== msg.id);
-        armies.die('mine', msg.x, msg.z);
+        armies.die('mine', msg.x, msg.z, { id: msg.id });
         const t = armyList.find((a) => a.id === msg.target);
         if (t) t.hp = msg.hp;
         pushArmies();
@@ -697,7 +697,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         playSfx(SFX_MINE_BOOM, { volume: t?.owner === myId ? 0.85 : 0.5 });
       }
       if (msg?.type === 'turret_down') { // une tourelle détruite
-        armies.die('turret', msg.x, msg.z);
+        armies.die('turret', msg.x, msg.z, { id: msg.id }); // (étape 670 : celle-là — pas une alliée tout près)
         armyList = armyList.filter((a) => a.id !== msg.id);
         shown.delete(msg.id);
         pushArmies();
@@ -713,7 +713,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       if (msg?.type === 'level_start' || msg?.type === 'game_retry') { // (étape 664 : la console — « niveau N » —, ou « Réessayer » : les ennemis restants détruits)
         syncClock(msg.serverTime);
         if (msg.type === 'game_retry') { ended = false; over.hidden = true; held.clear(); showGears(0); }
-        for (const k of msg.killed ?? []) armies.die(k.kind, k.x, k.z);
+        for (const k of msg.killed ?? []) armies.die(k.kind, k.x, k.z, { id: k.id });
         if (msg.killed?.length) { mineList = []; pickups.set([]); pushArmies(); playSfx(SFX_MINE_DOWN, { volume: 0.6 }); }
         if (msg.levelAt !== level.at) newLevel(msg.level, msg.levelFrom, msg.levelAt);
       }
@@ -740,7 +740,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         }
       } catch (e) { console.warn('prewarm : chemins', e); }
       const r = await prewarmScene({ renderer, scene, camera, groundY: GROUND_Y, effects, onProgress, build: (root, { groundY, camera: cam, effects: fx, X, Z }) => {
-        const warm = createArmies({ scene: root, groundY, container: null, camera: cam, clock: () => 0, badges: false, banners: false });
+        const warm = createArmies({ scene: root, groundY, container: null, camera: cam, clock: () => 0, badges: false, banners: false, square: true });
         const list = [
           { id: 1, owner: 'w', kind: 'turret', level: 1, hp: 50, maxHp: 50, x: X, z: Z, aim: 0, path: [], at: 0 },
           { id: 2, owner: 'w', kind: 'mine', hp: 10, maxHp: 10, x: X + 12, z: Z, path: [[X + 40, Z]], at: 0, speed: 9 },

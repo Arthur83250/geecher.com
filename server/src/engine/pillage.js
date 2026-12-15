@@ -51,8 +51,7 @@
 // Ce fichier est partagé avec le navigateur (copie : www/assets/js/engine/pillage.js).
 
 import { generateMap, walkableAt, onIsland, findPath } from '../biomes/abondance/map-gen.js';
-import { armySlots, armyPosAt, armySpeedOf } from '../biomes/abondance/zones.js';
-import { ARMY_FORMATION } from '../biomes/abondance/reglages.js';
+import { armyPosAt, armySpeedOf, squareSide, squareSlots, SQUARE_SCALE } from '../biomes/abondance/zones.js';
 import { randomInt } from './rand.js';
 
 const fail = (code, extra = {}) => ({ ok: false, code, ...extra });
@@ -128,9 +127,9 @@ export const LEVELS = Object.freeze([
 export const WARRIOR = Object.freeze({ hp: 1, damage: 1, cadence: 2, speed: armySpeedOf('infantry', 2), followMs: 400 });
 export const LEVEL_PAUSE_MS = 3000;    // ms : entre la fin d'un niveau et le début du suivant
 /** Le rayon (m) d'une armée de `men` soldats (sa formation : le soldat le plus éloigné du centre, et sa carrure — army.js). */
-export function armyRadius(men) {
-  const tier = Math.max(0, Math.min(ARMY_FORMATION.rows.length - 1, Math.floor(men / ARMY_FORMATION.per)));
-  return Math.max(1.6, ...armySlots(tier).map(([x, z]) => Math.hypot(x, z))) + 0.6 * ARMY_FORMATION.scale[tier];
+export function armyRadius(men) { // (étape 670 : la formation carrée — n × n bonshommes)
+  const n = squareSide(men);
+  return Math.max(1.6, ...squareSlots(n).map(([x, z]) => Math.hypot(x, z))) + 0.6 * SQUARE_SCALE[n - 1];
 }
 export const BOOST_MULT = 2;           // le boost : la vitesse (et l'accélération) × 2
 export const BOOST_TAP_S = 0.3;        // s : un appui bref donne au moins ce boost
@@ -494,16 +493,25 @@ export function fire(game, playerId, msg, now) {
   t.aim = round2(aim);
   const [tx, tz] = shotImpact(mapOf(game), t.x, t.z, aim, typeof msg.dist === 'number' ? msg.dist : st.range, st.range);
   const hits = [], drops = []; // (étape 659 : les mines dans le souffle ; étape 662 : les bonus qu'elles lâchent)
-  for (const m of [...(game.mines ?? [])]) {
-    const p = minePos(m, now);
-    if (Math.hypot(p.x - tx, p.z - tz) > MINE_HIT) continue;
+  // (étape 670 : UNE seule unité touchée — parmi celles que le souffle atteint, la plus proche de l'impact)
+  let best = null, bestD = Infinity;
+  for (const m of game.mines ?? []) {
+    if ((m.spawnAt ?? 0) > now) continue;
+    const p = minePos(m, now), d = Math.hypot(p.x - tx, p.z - tz);
+    if (d <= MINE_HIT && d < bestD) { best = { e: m, p, mine: true }; bestD = d; }
+  }
+  for (const w of game.warriors ?? []) {
+    if ((w.spawnAt ?? 0) > now) continue;
+    const p = armyPosAt(w, now), d = Math.hypot(p.x - tx, p.z - tz);
+    if (d <= armyRadius(w.men) + SHOT_BLAST && d < bestD) { best = { e: w, p, mine: false }; bestD = d; }
+  }
+  if (best?.mine) {
+    const { e: m, p } = best;
     m.hp = Math.max(0, m.hp - st.damage);
     hits.push({ id: m.id, x: round2(p.x), z: round2(p.z), hp: m.hp });
     if (m.hp <= 0) { game.mines = game.mines.filter((o) => o !== m); const d = dropOf(game, m, p.x, p.z); if (d) drops.push(d); }
-  }
-  for (const w of [...(game.warriors ?? [])]) { // (étape 663 : une armée de guerriers dans le souffle perd des PV, donc des soldats)
-    const p = armyPosAt(w, now);
-    if (Math.hypot(p.x - tx, p.z - tz) > armyRadius(w.men) + SHOT_BLAST) continue;
+  } else if (best) { // (étape 663 : une armée de guerriers perd des PV, donc des soldats)
+    const { e: w, p } = best;
     w.hp = Math.max(0, w.hp - st.damage);
     w.men = Math.ceil(w.hp / WARRIOR.hp);
     hits.push({ id: w.id, x: round2(p.x), z: round2(p.z), hp: w.hp, men: w.men });
@@ -567,8 +575,8 @@ export function delayStart(game, from) {
  */
 export function gotoLevel(game, n, now) {
   const killed = [];
-  for (const m of game.mines ?? []) if ((m.spawnAt ?? 0) <= now) { const p = now < (game.levelAt ?? 0) ? m : minePos(m, now); killed.push({ kind: 'mine', x: round2(p.x), z: round2(p.z) }); }
-  for (const w of game.warriors ?? []) if ((w.spawnAt ?? 0) <= now) { const p = armyPosAt(w, now); killed.push({ kind: w.kind, x: round2(p.x), z: round2(p.z) }); }
+  for (const m of game.mines ?? []) if ((m.spawnAt ?? 0) <= now) { const p = now < (game.levelAt ?? 0) ? m : minePos(m, now); killed.push({ id: m.id, kind: 'mine', x: round2(p.x), z: round2(p.z) }); }
+  for (const w of game.warriors ?? []) if ((w.spawnAt ?? 0) <= now) { const p = armyPosAt(w, now); killed.push({ id: w.id, kind: w.kind, x: round2(p.x), z: round2(p.z) }); }
   startLevel(game, Math.max(1, Math.min(LEVELS.length, Math.floor(n))), now);
   return { type: 'level_start', level: game.level, levelFrom: game.levelFrom, levelAt: game.levelAt, killed, serverTime: now };
 }

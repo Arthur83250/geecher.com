@@ -10,7 +10,7 @@ import { WARRIOR, GUNNER, SABOTEUR, WORKER, MINE_MODEL, TURRET, TURRET_BALL_R, T
 import { TROLL_MODEL } from './troll-model.js'; // (étape 646 : le géant articulé)
 import { setHighlighted } from './highlight.js';
 import { loadTexture } from './shader-kit.js'; // (étape 611 : les textures de l'ouvrier)
-import { ZONE_RADIUS, armyPosAt, ARMY_FORMATION, armySlots, BUILDING_YAW } from './zones.js';
+import { ZONE_RADIUS, armyPosAt, ARMY_FORMATION, armySlots, BUILDING_YAW, squareSide, squareSlots, SQUARE_SCALE } from './zones.js';
 import { makeBlob, blobParts } from './building-blobs.js';
 import { domeOfNode } from './model-bounds.js'; // (étape 651 : la taille réelle de l'asset, pour le bouclier de Valérion)
 let ghostBlobMat = null; // (étape 484 : l'ombre au sol, plus légère, d'une unité invisible)
@@ -172,6 +172,10 @@ const TIER_RINGS = ARMY_FORMATION.rows.map((rows) => [rows.reduce((s, n) => s + 
 /** L'armée a-t-elle une bannière (et donc sa jauge de vie dedans) ? (infanterie, tireurs, saboteurs) */
 const BLOB_K = 1.35; // (étape 417 : l'ombre diffuse d'une armée — un peu plus large que sa formation)
 export const hasBanner = (kind = 'infantry') => kind === 'infantry' || kind === 'archer' || kind === 'saboteur';
+// Étape 670 : les paliers de la formation CARRÉE (createArmies({ square: true }) — Tourelle shoot) : SQ + côté du carré
+const SQ = 100;
+const tierScale = (t) => (t >= SQ ? SQUARE_SCALE[t - SQ - 1] : TIER_SCALE[t]);
+const tierFor = (kind, men, square) => (square && tiered(kind) ? SQ + squareSide(men) : menTier(men));
 export const menTier = (men = 0) => Math.max(0, Math.min(TIER_RINGS.length - 1, Math.floor(men / ARMY_FORMATION.per))); // (étape 425 : tous les 10 soldats)
 const tiered = (kind) => kind === 'infantry' || kind === 'archer' || kind === 'saboteur';
 /** Étape 268 : ceux qui marchent en formation (les soldats, et les ouvriers — sans bannière ni jauge). */
@@ -180,16 +184,16 @@ const walkers = (kind) => tiered(kind) || kind === 'workers';
  * Étape 213 : rayon (m) réellement occupé par une armée — ses bonshommes (un ou deux rangs selon son effectif), la bannière —
  * pour le cercle de sélection et la boîte de sélection : une petite armée a un petit cercle.
  */
-export function armyFootprint(kind = 'infantry', men = 0) {
+export function armyFootprint(kind = 'infantry', men = 0, square = false) { // (étape 670 : square — la formation carrée)
   if (kind === 'troll') return 5.25; // (étape 249 : géant ×1,25)
   if (kind === 'mine') return 2.2; // (étape 245 : deux fois plus petite ; étape 633 : deux fois plus grande)
   if (kind === 'messenger') return 1.6; // (étape 285 : le cavalier)
   if (kind === 'turret') return 2.6; // (étape 249)
   if (kind === 'ancient') return 3.6; // (étape 462 : la tourelle ancienne)
-  const tier = walkers(kind) ? menTier(men) : TIER_RINGS.length - 1; // (étape 268 : les ouvriers aussi, selon leur nombre)
+  const tier = walkers(kind) ? tierFor(kind, men, square) : TIER_RINGS.length - 1; // (étape 268 : les ouvriers aussi, selon leur nombre)
   const k = kind === 'saboteur' ? ARMY_FORMATION.sabK : 1;
   const pts = formationSlots(tier, k);
-  return Math.max(1.6, ...pts.map(([x, z]) => Math.hypot(x, z))) + 0.6 * k * TIER_SCALE[tier]; // (le soldat le plus éloigné du centre, et sa carrure)
+  return Math.max(1.6, ...pts.map(([x, z]) => Math.hypot(x, z))) + 0.6 * k * tierScale(tier); // (le soldat le plus éloigné du centre, et sa carrure)
 }
 /**
  * Étape 240 : places des soldats d'un palier — un carré de n × n (n pair : la bannière passe au milieu, entre deux colonnes et
@@ -202,6 +206,7 @@ const GUNNER_MUZZLE = (() => {
   return m;
 })();
 function formationSlots(tier, k = 1) {
+  if (tier >= SQ) return squareSlots(tier - SQ, k); // (étape 670 : le carré)
   return armySlots(tier, k); // (étape 414 : une grille colonnes × rangs, zones.js)
 }
 function sharedGeometries(kind = 'infantry', tier = TIER_RINGS.length - 1) {
@@ -231,7 +236,7 @@ function sharedGeometries(kind = 'infantry', tier = TIER_RINGS.length - 1) {
     for (const [x, z] of formationSlots(tierNow, sab ? ARMY_FORMATION.sabK : 1)) {
       { // étape 241 : les modèles 3D fournis (army-models.js), un par soldat — ~350 triangles chacun, même dans les carrés de 100
         const into = { men, flag: wear, pole: bows, gear, skin, helm, armor, pack };
-        const model = workers ? WORKER : infantry ? WARRIOR : archer ? GUNNER : SABOTEUR, sc = TIER_SCALE[tierNow];
+        const model = workers ? WORKER : infantry ? WARRIOR : archer ? GUNNER : SABOTEUR, sc = tierScale(tierNow);
         const phase = (slot++ * 2.39996) % (Math.PI * 2) * 0.35; // (étape 255 : chacun son pas, à peu près au même rythme)
         for (const key of walkParts(kind)) { // (étape 611 : l'ouvrier — ses cinq parties ; étape 613 : six, avec le casque)
           const arr = model[key], side = model.walk[key], n = arr.length / 3, w = new Float32Array(n * 4);
@@ -606,7 +611,7 @@ function tones(hex, kind = 'infantry', dark = false) {
   return { men: new THREE.Color('#b0843f'), flag: base.clone(), pole: new THREE.Color('#4a3422'), gear: new THREE.Color('#b9c1cb'), skin: new THREE.Color('#dcaa82'), ...((kind === 'infantry' || kind === 'archer' || kind === 'saboteur') && { skin: new THREE.Color('#ffffff') }), ...Object.fromEntries((BRONZE_PARTS[kind] ?? []).map((k) => [k, new THREE.Color(BRONZE)])) }; // (étapes 617-618 : la tête texturée ; étape 619 : le bronze) // (étape 616 : l'armure et le casque du guerrier ; étape 617 : bronze lisse, la tête texturée — peau) (étape 243-244 : skin = le corps des soldats, faces « default.color » — beige couleur de peau)
 }
 
-export function createArmies({ scene, groundY = 0, container = null, camera = null, clock = Date.now, badges = true, banners = true }) { // (étape 664 : banners — false : pas de grande bannière au milieu des armées, ni sa jauge de vie) // (étape 653 : badges — false : pas de pastille au-dessus des armées) // clock : heure de la partie (figée en pause)
+export function createArmies({ scene, groundY = 0, container = null, camera = null, clock = Date.now, badges = true, banners = true, square = false }) { // (étape 670 : square — la formation carrée, n × n) // (étape 664 : banners — false : pas de grande bannière au milieu des armées, ni sa jauge de vie) // (étape 653 : badges — false : pas de pastille au-dessus des armées) // clock : heure de la partie (figée en pause)
   const group = new THREE.Group();
   scene.add(group);
   let hiddenFn = null; // brouillard de guerre
@@ -659,7 +664,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
   }
   function fallSoldiers(it) {
     const kind = it.kind, model = kind === 'infantry' ? WARRIOR : kind === 'archer' ? GUNNER : SABOTEUR;
-    const tier = it.tier ?? 0, sc = TIER_SCALE[tier], geo = corpseGeometries(model);
+    const tier = it.tier ?? 0, sc = tierScale(tier), geo = corpseGeometries(model);
     const troop = it.node.userData.troop;
     const root = new THREE.Group();
     root.position.copy(it.node.position);
@@ -844,7 +849,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
   if (layer) { layer.className = 'army-badges'; container.append(layer); }
 
   function add(army, hex, animate) {
-    const tier = menTier(army.men);
+    const tier = tierFor(army.kind ?? 'infantry', army.men, square);
     const geo = sharedGeometries(army.kind ?? 'infantry', tier);
     const meshes = {};
     const t = tones(hex, army.kind ?? 'infantry', !!army.dark); // (étape 272 : obscure — noir-violet)
@@ -909,7 +914,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       node.userData.troop = troop;
     }
     if (geo.puddle) { const pud = new THREE.Mesh(geo.puddle, materials.pole); pud.userData.noBounds = true; node.add(pud); } // (les flaques restent au sol)
-    const blob = makeBlob(BLOB_K * armyFootprint(army.kind ?? 'infantry', army.men)); // (étape 417 : ombre diffuse au sol, comme les bâtiments)
+    const blob = makeBlob(BLOB_K * armyFootprint(army.kind ?? 'infantry', army.men, square)); // (étape 417 : ombre diffuse au sol, comme les bâtiments)
     blob.material = armyBlobMaterial(); // (étape 574)
     node.add(blob);
     let hpBar = null;
@@ -1011,11 +1016,11 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
             it.hpBar.fillMat.color.setHSL((k * 120) / 360, 0.75, 0.48); // 120° = vert, 0° = rouge
           }
         }
-        if (walkers(it.kind) && menTier(a.men) !== it.tier) { // l'armée a franchi un palier : plus (ou moins) de bonshommes
-          it.tier = menTier(a.men);
+        if (walkers(it.kind) && tierFor(it.kind, a.men, square) !== it.tier) { // l'armée a franchi un palier : plus (ou moins) de bonshommes
+          it.tier = tierFor(it.kind, a.men, square);
           const geo = sharedGeometries(it.kind, it.tier);
           for (const [k, m] of Object.entries(it.meshes)) if (geo[k]) m.geometry = geo[k];
-          const r = BLOB_K * armyFootprint(it.kind, a.men); it.blob?.scale.set(r, 1, r); // (étape 417 : l'ombre suit la formation)
+          const r = BLOB_K * armyFootprint(it.kind, a.men, square); it.blob?.scale.set(r, 1, r); // (étape 417 : l'ombre suit la formation)
         }
         const label = it.kind === 'turret' ? `Nv ${a.level ?? 1}` : String(a.men ?? ''); // tourelle : son niveau
         if (it.badge && it.men !== label) { it.men = label; it.badge.textContent = label; }
@@ -1058,6 +1063,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
         const d = Math.hypot(it.node.position.x - x, it.node.position.z - z);
         if (d < bd) { bd = d; best = it; }
       }
+      if (opts.id !== undefined && items.get(opts.id)?.kind === kind && !items.get(opts.id).doomed) best = items.get(opts.id); // (étape 670 : celle-là — pas sa voisine)
       if (best) { best.doomed = opts; return; }
       for (const [id, g] of ghosts) {
         if (g.it.kind !== kind || Math.hypot(g.it.node.position.x - x, g.it.node.position.z - z) > 8) continue;
@@ -1087,7 +1093,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       it.aimHeading = Math.atan2(x - it.node.position.x, z - it.node.position.z);
       it.aimUntil = performance.now() + 1500;
       troop.updateWorldMatrix(true, false);
-      const tier = it.tier ?? 0, sc = TIER_SCALE[tier], slots = formationSlots(tier), step = Math.max(1, slots.length / max), out = [];
+      const tier = it.tier ?? 0, sc = tierScale(tier), slots = formationSlots(tier), step = Math.max(1, slots.length / max), out = [];
       for (let k = 0; k < slots.length && out.length < max; k += step) {
         const [sx, sz] = slots[Math.floor(k)];
         _v.set(sx + GUNNER_MUZZLE[0] * sc, GUNNER_MUZZLE[1] * sc, sz + GUNNER_MUZZLE[2] * sc).applyMatrix4(troop.matrixWorld);
@@ -1159,7 +1165,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
     /** Étape 213 : rayon du cercle de sélection d'une armée (sa taille réelle, selon son effectif). */
     /** Étape 651 : le dôme qui enveloppe cette armée (ses soldats, sa bannière, son asset) : { r, h } ou null. */
     domeOf(id) { const it = items.get(id); return it && !it.doomed ? domeOfNode(it.node) : null; },
-    radiusOf(id) { const it = items.get(id); return it ? armyFootprint(it.kind, it.data.men) : 0; },
+    radiusOf(id) { const it = items.get(id); return it ? armyFootprint(it.kind, it.data.men, square) : 0; },
 
     positionOf(id, nowMs = clock()) {
       const it = items.get(id);
