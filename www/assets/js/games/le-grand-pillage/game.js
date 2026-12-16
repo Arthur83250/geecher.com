@@ -715,6 +715,31 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     }
     for (const [id, z] of foeZones) if (!seen.has(id)) { scene.remove(z.node); foeZones.delete(id); }
   }
+  // Étape 714 : là où les ennemis vont apparaître — une petite zone rouge (un disque pâle et son bord), dès le début du niveau
+  // (le décompte) et jusqu'à l'apparition de chacun : on évite d'y garer sa tourelle. Deux maillages instanciés (un seul appel de
+  // dessin chacun, quel que soit le nombre d'ennemis).
+  const SPAWN_MARK_R = 3, SPAWN_MARK_MAX = 256;
+  const spawnFillGeo = new THREE.CircleGeometry(SPAWN_MARK_R, 40).rotateX(-Math.PI / 2);
+  const spawnRingGeo = new THREE.RingGeometry(SPAWN_MARK_R - 0.12, SPAWN_MARK_R + 0.12, 48).rotateX(-Math.PI / 2);
+  const spawnFillMat = foeMat(0.16), spawnRingMat = foeMat(0.7);
+  const spawnFill = new THREE.InstancedMesh(spawnFillGeo, spawnFillMat, SPAWN_MARK_MAX), spawnRing = new THREE.InstancedMesh(spawnRingGeo, spawnRingMat, SPAWN_MARK_MAX);
+  for (const im of [spawnFill, spawnRing]) { im.count = 0; im.renderOrder = 1; im.frustumCulled = false; scene.add(im); }
+  spawnFill.position.y = GROUND_Y + 0.08; spawnRing.position.y = GROUND_Y + 0.09;
+  const _spawnM = new THREE.Matrix4();
+  function updateSpawnMarks(now) {
+    let n = 0;
+    if (!ended && cleared === null) for (const e of mineList) {
+      if (n >= SPAWN_MARK_MAX || (e.spawnAt ?? 0) <= now) continue;
+      _spawnM.makeTranslation(e.x, 0, e.z);
+      spawnFill.setMatrixAt(n, _spawnM); spawnRing.setMatrixAt(n, _spawnM); n++;
+    }
+    spawnFill.count = spawnRing.count = n;
+    if (n) {
+      spawnFill.instanceMatrix.needsUpdate = spawnRing.instanceMatrix.needsUpdate = true;
+      const k = 0.5 + 0.5 * Math.sin(performance.now() / 220); // (elles battent doucement)
+      spawnFillMat.opacity = 0.1 + 0.1 * k; spawnRingMat.opacity = 0.45 + 0.4 * k;
+    }
+  }
   const locked = () => clock() < level.at; // (le décompte : ni conduite ni tir)
   setList(game.armies);
   if (game.over) showOver(game.over); // (une reconnexion après la fin)
@@ -906,6 +931,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       if (popped) playSfx(SFX_POPS[Math.floor(Math.random() * SFX_POPS.length)], { volume: 0.6 }); // (étape 690 : un ennemi apparaît)
       if (popped || (mineList.some((m) => (m.spawnAt ?? 0) <= nowC) && visibleMines().length !== minesShown)) pushArmies(true);
     }
+    updateSpawnMarks(clock()); // (étape 714)
     if (!ended) updateFoeZones(clock()); else for (const z of foeZones.values()) z.node.visible = false; // (étape 676 ; étape 697 : plus à la fin de partie)
     const fights = []; // (étape 696 : les armées qui attaquent — leur son)
     for (const w of mineList) { // (étape 672 : une armée qui frappe une tourelle lui fait face ; étape 674 : une tourelle ennemie la vise)
@@ -1175,6 +1201,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); markGeo.dispose(); armies.dispose(); effects.dispose(); for (const tr of boostTrails.values()) tr.dispose(); pickups.dispose(); } catch (err) { console.error(err); }
       island.dispose(); scenery.dispose(); ocean?.dispose(); falls?.dispose();
       markMat.dispose(); zoneGeo.dispose();
+      spawnFillGeo.dispose(); spawnRingGeo.dispose(); spawnFillMat.dispose(); spawnRingMat.dispose(); spawnFill.dispose(); spawnRing.dispose(); // (étape 714)
       foeZoneGeo.dispose(); foeFillGeo.dispose(); for (const m of [foeLine, foeLineHot, foeFill, foeFillHot]) m.dispose(); // (étape 676) // (la forme de l'arc est partagée : sel-ring.js)
       for (const m of zoneMeshes.values()) m.material.dispose();
       setGameSettings(null); keySettings.dispose();
