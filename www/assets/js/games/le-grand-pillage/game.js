@@ -104,6 +104,8 @@ const SFX_GATLING = new URL('../../../audio/tourelle-shoot/effets/mitraillage.mp
 const GATLING_FADE_IN_S = 0.12, GATLING_FADE_OUT_S = 0.3; // m : le dôme autour de la tourelle
 const SFX_STAT_UP = new URL('../../../audio/abondance/ui/notification.mp3', import.meta.url).href; // (étape 669 : une capacité augmentée)
 const SFX_GEARS = new URL('../../../audio/abondance/ui/achat.mp3', import.meta.url).href;         // (… des roues crantées gagnées)
+const SFX_GIANT_DOWN = new URL('../../../audio/abondance/effets/geant-mort.mp3', import.meta.url).href;            // (étape 742 : un géant détruit…)
+const SFX_GIANT_DOWN_DARK = new URL('../../../audio/abondance/effets/geant-mort-obscur.mp3', import.meta.url).href; // (… un géant obscur, le boss)
 const SFX_WARRIOR_DOWN = new URL('../../../audio/abondance/effets/armee-mort.mp3', import.meta.url).href;      // (… une armée de guerriers détruite)
 const ENEMY_COLOR = '#b44dff'; // les yeux des mines ennemies
 const ZONE_FADE_MS = 1500;     // (étape 659 : les zones de départ s'effacent après le décompte)
@@ -214,7 +216,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   shieldRoot.position.y = GROUND_Y;
   scene.add(shieldRoot);
   const shieldFx = createShieldBubbles({ scene: shieldRoot });
-  preloadSfx([SFX_BOLT, SFX_METEOR, SFX_GATLING, SFX_SHIELD_ON, SFX_SHIELD_BREAK, SFX_ANTIBOLT, SFX_BOOST, ...SFX_MOTORS, ...SFX_POPS, SFX_PICKUP, ...SFX_SHOTS, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN, ...Object.values(SFX_FIGHT)]); // (étape 723 : les sons des attaques, le séisme compris)
+  preloadSfx([SFX_BOLT, SFX_METEOR, SFX_GATLING, SFX_SHIELD_ON, SFX_SHIELD_BREAK, SFX_ANTIBOLT, SFX_BOOST, ...SFX_MOTORS, ...SFX_POPS, SFX_PICKUP, ...SFX_SHOTS, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN, SFX_GIANT_DOWN, SFX_GIANT_DOWN_DARK, ...Object.values(SFX_FIGHT)]); // (étape 723 : les sons des attaques, le séisme compris)
 
   // ----- Caméra : toute l'île à l'écran (zoom 1) ; la molette zoome un peu, la caméra suit alors ma tourelle -----
   let box = terrain.landBounds();
@@ -661,7 +663,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     held.clear();
     spectator.hidden = true;
     clearTimeout(bannerTimer); banner.hidden = true; banner.classList.remove('is-on'); // (pas de « Tourelle détruite » sous la fin de partie)
-    if (o.reason === 'victory') { overTitle.textContent = 'VICTOIRE'; overSub.textContent = `Tous les niveaux sont terminés (${o.level ?? level.n})`; } // (étape 663)
+    if (o.reason === 'victory') { overTitle.textContent = 'VICTOIRE'; overSub.textContent = 'Félicitations, brave guerrier, tu as vaincu !'; } // (étape 742) // (étape 663)
     else { overTitle.textContent = 'FIN DE PARTIE'; overSub.textContent = ''; } // (étape 664 : sans sous-titre)
     overSub.hidden = !overSub.textContent;
     over.hidden = false;
@@ -889,7 +891,6 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const meteorFillGeo = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2);
   const meteorRingMat = foeMat(0.85);
   meteorRingMat.color.set(METEOR_COLOR);
-  const METEOR_SPIN = 2.2; // (rad/s : le symbole de la foudre du boss — étape 740 : plus de symbole pour les météorites)
   /** Une zone d'impact (dans `root`) : { node } — étape 740 : seulement le cercle en pointillé (ni symbole, ni disque). */
   function meteorMark(root) {
     const node = new THREE.Group(), ring = new THREE.Mesh(meteorRingGeo, meteorRingMat);
@@ -938,22 +939,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const BOLT_COLOR = '#8cff32';
   const boltRingGeo = dashedRingGeometry(BOSS.bolt.radius, 0.45, 28, 0.55);
   const boltEdgeGeo = new THREE.RingGeometry(BOSS.bolt.radius - 0.18, BOSS.bolt.radius + 0.18, 96).rotateX(-Math.PI / 2);
-  const boltRingMat = foeMat(0.9), boltFillMat = foeMat(0.2), boltLiveMat = foeMat(0.22), boltEdgeMat = foeMat(0.9);
-  for (const m of [boltRingMat, boltFillMat, boltLiveMat, boltEdgeMat]) m.color.set(BOLT_COLOR);
-  const boltIconTex = (() => { // (le symbole : un éclair vert cerclé de blanc)
-    const c = document.createElement('canvas');
-    c.width = c.height = 128;
-    const g = c.getContext('2d');
-    g.lineJoin = 'round';
-    const path = () => { g.beginPath(); g.moveTo(74, 8); g.lineTo(30, 70); g.lineTo(60, 70); g.lineTo(46, 120); g.lineTo(98, 52); g.lineTo(66, 52); g.closePath(); };
-    g.strokeStyle = '#ffffff'; g.lineWidth = 12; path(); g.stroke();
-    g.fillStyle = BOLT_COLOR; path(); g.fill();
-    g.strokeStyle = '#3f7d12'; g.lineWidth = 3; path(); g.stroke();
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  })();
-  const boltIconMat = noFog(new THREE.SpriteMaterial({ map: boltIconTex, transparent: true, depthTest: false, depthWrite: false }));
+  const boltRingMat = foeMat(0.9), boltLiveMat = foeMat(0.22), boltEdgeMat = foeMat(0.9);
+  for (const m of [boltRingMat, boltLiveMat, boltEdgeMat]) m.color.set(BOLT_COLOR);
   const boltZigMat = new THREE.MeshBasicMaterial({ color: '#b6ff5a', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
   const zigPool = [];
   const boltLight = new THREE.PointLight(BOLT_COLOR, 0, 80, 1.4);
@@ -983,21 +970,19 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     if (root === scene) { boltLight.position.set(x, GROUND_Y + 12, z); boltLight.intensity = 60; }
     fx.explode(x, z, 0.55 + Math.random() * 0.35);
   }
-  /** Une zone de foudre (dans `root`) : l'alerte (cercle en pointillé, disque, symbole) et la zone qui frappe (bord, disque). */
+  /** Une zone de foudre (dans `root`) : l'alerte (étape 742 : seulement le cercle en pointillé) et la zone qui frappe (bord, disque). */
   function boltMark(root) {
     const node = new THREE.Group(), warn = new THREE.Group(), live = new THREE.Group();
-    const ring = new THREE.Mesh(boltRingGeo, boltRingMat), fill = new THREE.Mesh(meteorFillGeo, boltFillMat), icon = new THREE.Sprite(boltIconMat);
-    ring.position.y = 0.12; fill.position.y = 0.11; icon.position.y = 1.8;
-    icon.scale.setScalar(4.6);
+    const ring = new THREE.Mesh(boltRingGeo, boltRingMat);
+    ring.position.y = 0.12;
     const edge = new THREE.Mesh(boltEdgeGeo, boltEdgeMat), disc = new THREE.Mesh(meteorFillGeo, boltLiveMat);
     edge.position.y = 0.12; disc.position.y = 0.11; disc.scale.setScalar(BOSS.bolt.radius);
-    for (const o of [ring, fill, edge, disc]) o.renderOrder = 2;
-    icon.renderOrder = 3;
-    warn.add(fill, ring, icon); live.add(disc, edge);
+    for (const o of [ring, edge, disc]) o.renderOrder = 2;
+    warn.add(ring); live.add(disc, edge);
     node.add(warn, live);
     node.traverse((o) => { o.frustumCulled = false; });
     root.add(node);
-    return { node, warn, live, ring, fill };
+    return { node, warn, live, ring };
   }
   const bolts = new Map(); // id -> { b (du serveur), node, warn, live, fill, next, sfx }
   function addBolt(b) {
@@ -1012,7 +997,6 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const clearBolts = () => { for (const id of [...bolts.keys()]) dropBolt(id); };
   function updateBolts(now, dt) {
     const on = !ended && cleared === null, still = pausedAt !== null || ended;
-    boltIconMat.rotation = -(performance.now() / 1000) * METEOR_SPIN;
     const k = 0.5 + 0.5 * Math.sin(performance.now() / 160);
     boltRingMat.opacity = 0.6 + 0.35 * k;
     boltLiveMat.opacity = 0.16 + 0.1 * k;
@@ -1021,7 +1005,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       o.node.visible = on;
       const striking = now >= o.b.at;
       o.warn.visible = !striking; o.live.visible = striking;
-      if (!striking) { const p = Math.max(0, Math.min(1, (now - o.b.warnAt) / Math.max(1, o.b.at - o.b.warnAt))); o.fill.scale.setScalar(Math.max(0.01, o.b.r * p)); continue; }
+      if (!striking) continue;
       if (!on || still || document.hidden) continue;
       if (!o.sfx) { o.sfx = true; const me = myTurret() && shown.get(myTurret().id), d = me ? Math.hypot(me.x - o.b.x, me.z - o.b.z) : 0; playSfx(SFX_BOLT, { volume: 0.95 * Math.max(0.35, 1 - d / 120) }); }
       o.next -= dt;
@@ -1349,7 +1333,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       if (msg?.type === 'turret_shot' && msg.owner !== myId) showShot(msg.id, msg.tx, msg.tz);
       if (msg?.type === 'turret_shot' && msg.hits?.length) { // (étape 659 : des mines touchées — détruites à 0 PV)
         syncClock(msg.serverTime);
-        let gone = false, changed = false, mineDown = false, warriorDown = false, foeDown = false;
+        let gone = false, changed = false, mineDown = false, warriorDown = false, foeDown = false, giantDown = null; // (étape 742 : giantDown — 'dark' ou 'plain')
         for (const h of msg.hits) {
           const m = mineList.find((q) => q.id === h.id);
           if (!m) continue;
@@ -1360,11 +1344,12 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
           armies.die(m.kind ?? 'mine', h.x, h.z, { id: h.id });
           mineList = mineList.filter((q) => q !== m);
           gone = true;
-          if (m.kind === 'mine') mineDown = true; else if (m.kind === 'turret') foeDown = true; else warriorDown = true;
+          if (m.kind === 'mine') mineDown = true; else if (m.kind === 'turret') foeDown = true; else if (m.kind === 'troll') giantDown = m.dark || giantDown === 'dark' ? 'dark' : 'plain'; else warriorDown = true;
         }
         if (gone || changed) pushArmies();
         if (mineDown) playSfx(SFX_MINE_DOWN, { volume: 0.7 });
         if (warriorDown && Math.random() < 0.5) playSfx(SFX_WARRIOR_DOWN, { volume: 0.7 }); // (étape 695 : une armée détruite — le son, une fois sur deux)
+        if (giantDown) playSfx(giantDown === 'dark' ? SFX_GIANT_DOWN_DARK : SFX_GIANT_DOWN, { volume: 0.85 }); // (étape 742 : la mort d'un géant — à chaque fois)
         if (foeDown) playSfx(SFX_TURRET_DOWN, { volume: 0.7 }); // (étape 674 : une tourelle ennemie détruite)
       }
       if (msg?.type === 'turret_shot') for (const d of msg.drops ?? []) pickups.add(d);
@@ -1601,7 +1586,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', noMenu);
       if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); }
-      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); markGeo.dispose(); ruler.geometry.dispose(); rulerMat.dispose(); armies.dispose(); effects.dispose(); for (const tr of boostTrails.values()) tr.dispose(); pickups.dispose(); shieldFx.dispose(); stunAura.dispose(); sky.dispose(); boltRingGeo.dispose(); boltEdgeGeo.dispose(); for (const m of [boltRingMat, boltFillMat, boltLiveMat, boltEdgeMat, boltIconMat, boltZigMat]) m.dispose(); boltIconTex.dispose(); for (const b of zigPool) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); } meteorRingGeo.dispose(); meteorFillGeo.dispose(); meteorRingMat.dispose(); } catch (err) { console.error(err); }
+      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); markGeo.dispose(); ruler.geometry.dispose(); rulerMat.dispose(); armies.dispose(); effects.dispose(); for (const tr of boostTrails.values()) tr.dispose(); pickups.dispose(); shieldFx.dispose(); stunAura.dispose(); sky.dispose(); boltRingGeo.dispose(); boltEdgeGeo.dispose(); for (const m of [boltRingMat, boltLiveMat, boltEdgeMat, boltZigMat]) m.dispose(); for (const b of zigPool) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); } meteorRingGeo.dispose(); meteorFillGeo.dispose(); meteorRingMat.dispose(); } catch (err) { console.error(err); }
       island.dispose(); scenery.dispose(); ocean?.dispose(); falls?.dispose();
       markMat.dispose(); zoneGeo.dispose();
       spawnFillGeo.dispose(); spawnRingGeo.dispose(); spawnFillMat.dispose(); spawnRingMat.dispose(); spawnFill.dispose(); spawnRing.dispose(); // (étape 714)
