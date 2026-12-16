@@ -248,7 +248,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   // Étape 669 : en haut à droite, mes roues crantées (à la place de la liste des joueurs) — la roue dorée en 3D, et leur nombre
   const side = document.createElement('div');
   side.className = 'gp-gears';
-  side.title = 'Roues crantées — 10 par ennemi détruit ; 10 pour augmenter une capacité passive';
+  side.title = 'Roues crantées — par ennemi détruit : guerrier 2, pilleur 5, canonnier 8, mine 10, tourelle 20 ; 10 pour augmenter une capacité passive'; // (étape 719)
   side.style.cssText = 'position:absolute;top:.9rem;right:1rem;z-index:12;display:flex;align-items:center;gap:.1rem;color:#ffe7a6;pointer-events:none'; // (la roue est dessinée dans le canvas, dessous : rien ne doit la couvrir — le fond est sous le nombre seul)
   const gearSlot = document.createElement('div');
   gearSlot.style.cssText = 'width:3.4rem;height:3.4rem;flex:none';
@@ -451,6 +451,31 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   hpFill.style.cssText = 'height:100%;width:100%;border-radius:99px;background:#22c55e';
   hpBar.append(hpFill);
   container.append(hpBar);
+  // Étape 720 : la jauge de vie des tourelles mobiles ENNEMIES (au-dessus de chacune, comme la mienne)
+  const FOE_BAR_Y = 6.2; // m : au-dessus de leur tête
+  const foeBars = new Map(); // id -> { bar, fill }
+  function updateFoeBars(now) {
+    const seen = new Set();
+    if (!ended && cleared === null) for (const w of mineList) {
+      if (w.kind !== 'turret' || (w.spawnAt ?? 0) > now) continue;
+      seen.add(w.id);
+      let b = foeBars.get(w.id);
+      if (!b) {
+        const bar = hpBar.cloneNode(false), fill = hpFill.cloneNode(false);
+        bar.style.width = '44px'; bar.style.marginLeft = '-22px'; bar.style.zIndex = '10';
+        bar.append(fill); container.append(bar);
+        foeBars.set(w.id, (b = { bar, fill }));
+      }
+      const p = armyPosAt(w, now), k = Math.max(0, Math.min(1, (w.hp ?? 1) / Math.max(1, w.maxHp ?? w.hp ?? 1)));
+      _foeBar.set(p.x, GROUND_Y + FOE_BAR_Y, p.z).project(camera);
+      b.bar.style.display = _foeBar.z < 1 ? 'block' : 'none';
+      b.bar.style.transform = `translate(${((_foeBar.x + 1) / 2) * container.clientWidth}px, ${((1 - _foeBar.y) / 2) * container.clientHeight}px)`;
+      b.fill.style.width = `${k * 100}%`;
+      b.fill.style.background = `hsl(${k * 120}, 75%, 48%)`;
+    }
+    for (const [id, b] of foeBars) if (!seen.has(id)) { b.bar.remove(); foeBars.delete(id); }
+  }
+  const _foeBar = new THREE.Vector3();
   // Étape 659 : l'annonce d'un niveau, comme une phase de la Guerre (le même bandeau, le même son)
   const banner = document.createElement('div');
   banner.className = 'dn-cycle-banner';
@@ -657,6 +682,35 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   // Au pied de MA tourelle : l'arc qui tourne, le cercle de sa portée ; et le point d'impact (le curseur, dans la portée)
   const markMat = noFog(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide }));
   const markGeo = dashedRingGeometry(AIM_R, AIM_WIDTH);
+  // Étape 721 : F maintenue — une GRADUATION au sol, de ma tourelle dans la direction du tir : un trait jusqu'à la portée, un
+  // petit cran tous les mètres, un plus grand tous les 5 m, et une barre au bout (le plus loin où l'on peut viser)
+  const rulerMat = noFog(new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+  const ruler = new THREE.Mesh(new THREE.BufferGeometry(), rulerMat);
+  ruler.renderOrder = 1; ruler.visible = false; ruler.frustumCulled = false;
+  scene.add(ruler);
+  let rulerKey = '', rulerK = 0;
+  function rulerGeometry(lo, hi) {
+    const pos = [], idx = [];
+    const quad = (x0, x1, z0, z1) => { const b = pos.length / 3; pos.push(x0, 0, z0, x1, 0, z0, x1, 0, z1, x0, 0, z1); idx.push(b, b + 1, b + 2, b, b + 2, b + 3); };
+    quad(-0.07, 0.07, lo, hi); // (le trait)
+    for (let m = Math.ceil(lo); m < hi - 0.3; m++) { const big = m % 5 === 0, h = big ? 0.8 : 0.38, w = big ? 0.1 : 0.06; quad(-h, h, m - w, m + w); }
+    quad(-1.4, 1.4, hi - 0.15, hi + 0.15); // (la barre du bout : la portée)
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    return g;
+  }
+  function updateRuler(me, dt) {
+    const on = !!me && !ended && cleared === null && held.has(keys.aim);
+    rulerK = Math.max(0, Math.min(1, rulerK + (on ? 1 : -1) * dt / 0.15)); // (un fondu rapide)
+    ruler.visible = rulerK > 0 && !!me;
+    if (!ruler.visible) return;
+    const lo = shotDistance(0, st.range), hi = st.range, key = `${lo.toFixed(2)}|${hi.toFixed(2)}`;
+    if (key !== rulerKey) { rulerKey = key; ruler.geometry.dispose(); ruler.geometry = rulerGeometry(lo, hi); }
+    ruler.position.set(me.x, GROUND_Y + 0.11, me.z);
+    ruler.rotation.y = me.a;
+    rulerMat.opacity = 0.75 * rulerK;
+  }
   const mark = new THREE.Mesh(markGeo, markMat); // (étape 658 : le même arc que la sélection ; étape 708 : un cercle entier, en pointillé, qui tourne)
   mark.renderOrder = 1;
   mark.visible = false;
@@ -850,6 +904,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     focus.x += (gx - focus.x) * k; focus.y += (gz - focus.y) * k;
     placeCamera();
     updateAimPoint();
+    updateRuler(me, dt); // (étape 721)
     if (me) {
       if (hasAim && Math.hypot(aimPoint.x - me.x, aimPoint.z - me.z) > 0.5) Object.assign(me, turnHead(me, Math.atan2(aimPoint.x - me.x, aimPoint.z - me.z), dt, st));
       else Object.assign(me, turnHead(me, me.a, dt, st));
@@ -932,6 +987,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       if (popped || (mineList.some((m) => (m.spawnAt ?? 0) <= nowC) && visibleMines().length !== minesShown)) pushArmies(true);
     }
     updateSpawnMarks(clock()); // (étape 714)
+    updateFoeBars(clock()); // (étape 720)
     if (!ended) updateFoeZones(clock()); else for (const z of foeZones.values()) z.node.visible = false; // (étape 676 ; étape 697 : plus à la fin de partie)
     const fights = []; // (étape 696 : les armées qui attaquent — leur son)
     for (const w of mineList) { // (étape 672 : une armée qui frappe une tourelle lui fait face ; étape 674 : une tourelle ennemie la vise)
@@ -1198,7 +1254,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', noMenu);
       if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); }
-      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); markGeo.dispose(); armies.dispose(); effects.dispose(); for (const tr of boostTrails.values()) tr.dispose(); pickups.dispose(); } catch (err) { console.error(err); }
+      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); markGeo.dispose(); ruler.geometry.dispose(); rulerMat.dispose(); armies.dispose(); effects.dispose(); for (const tr of boostTrails.values()) tr.dispose(); pickups.dispose(); } catch (err) { console.error(err); }
       island.dispose(); scenery.dispose(); ocean?.dispose(); falls?.dispose();
       markMat.dispose(); zoneGeo.dispose();
       spawnFillGeo.dispose(); spawnRingGeo.dispose(); spawnFillMat.dispose(); spawnRingMat.dispose(); spawnFill.dispose(); spawnRing.dispose(); // (étape 714)

@@ -87,7 +87,18 @@ export const PASSIVE_STATS = Object.freeze(['range', 'reload', 'speed', 'hp']); 
 export const TURRET_DAMAGE = 10;
 export const STARTUP_S = 1;
 export const UPGRADE_COST = 10;
-export const GEARS_PER_KILL = 10;
+export const GEARS_PER_KILL = 10; // (l'ancien barème — étape 719 : GEARS, par sorte d'ennemi)
+/**
+ * Étape 719 : les roues crantées d'un ennemi détruit, par sorte — guerrier 2, pilleur 5, canonnier 8, mine 10, tourelle 20,
+ * géant 50 ; une armée plus grosse que celle de base (10 soldats : 10 PV) en rapporte autant de fois plus (20 PV : le double).
+ */
+export const GEARS = Object.freeze({ infantry: 2, saboteur: 5, archer: 8, mine: 10, turret: 20, giant: 50 });
+export const GEARS_BASE_HP = 10; // (les PV d'une armée de base : 10 soldats d'1 PV)
+export function gearsOf(e) {
+  const base = GEARS[e?.kind] ?? GEARS_PER_KILL;
+  const k = e?.men !== undefined ? (e.maxHp ?? GEARS_BASE_HP) / GEARS_BASE_HP : 1; // (les armées : selon leurs PV ; mines, tourelles : tel quel)
+  return Math.round(base * k);
+}
 export const HEAD_SPEED = 360;
 /** Un niveau valable (entier, entre 1 et le plafond). */
 export const clampLevel = (lv) => Math.max(1, Math.min(STAT_MAX_LEVEL, Math.floor(Number.isFinite(lv) ? lv : 1)));
@@ -713,7 +724,7 @@ export function fire(game, playerId, msg, now) {
     }
     if (w.hp <= 0) { game.warriors = game.warriors.filter((o) => o !== w); const d = dropOf(game, w, p.x, p.z); if (d) drops.push(d); }
   }
-  const kills = hits.filter((h) => h.hp <= 0).length, gain = kills * GEARS_PER_KILL; // (étape 669 : les roues crantées gagnées)
+  const gain = best && best.e.hp <= 0 ? gearsOf(best.e) : 0; // (étape 669 : les roues crantées gagnées ; étape 719 : selon l'ennemi)
   if (gain) (game.gears ??= {})[playerId] = (game.gears[playerId] ?? 0) + gain;
   game.dirty = true;
   return { ok: true, shot: { type: 'turret_shot', id: t.id, owner: playerId, x: t.x, z: t.z, aim: round2(aim), tx, tz, hits, drops, ...(gain && { gain, gears: game.gears[playerId] }), serverTime: now } };

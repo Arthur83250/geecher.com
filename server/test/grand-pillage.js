@@ -721,7 +721,25 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
       assert.equal(pill.fire(g2, 'a', { aim, dist: 8 }, at).shot.hits[0]?.hp, 50 - 10 * k);
     }
     assert.ok(!g2.warriors.includes(foe));
-    assert.equal(g2.gears.a, 10);
+    assert.equal(g2.gears.a, 20); // (étape 719 : une tourelle — 20 roues)
+  });
+
+  await step('étape 719 : les roues crantées selon l\'ennemi détruit (guerrier 2, pilleur 5, canonnier 8, mine 10, tourelle 20, géant 50) — une armée deux fois plus grosse, le double', async () => {
+    assert.deepEqual({ ...pill.GEARS }, { infantry: 2, saboteur: 5, archer: 8, mine: 10, turret: 20, giant: 50 });
+    assert.equal(pill.gearsOf({ kind: 'infantry', men: 10, maxHp: 10 }), 2);
+    assert.equal(pill.gearsOf({ kind: 'infantry', men: 20, maxHp: 20 }), 4, '20 guerriers, 20 PV : 4 roues');
+    assert.equal(pill.gearsOf({ kind: 'saboteur', men: 3, maxHp: 10 }), 5, 'abîmée : selon ses PV de départ');
+    assert.equal(pill.gearsOf({ kind: 'archer', men: 10, maxHp: 10 }), 8);
+    assert.equal(pill.gearsOf({ kind: 'mine', maxHp: 10 }), 10);
+    assert.equal(pill.gearsOf({ kind: 'turret', maxHp: 50 }), 20);
+    // (un vrai tir : un canonnier de 10 PV, détruit — 8 roues)
+    const g = pill.newGame([{ id: 'a', color: 0 }], 0, 66);
+    pill.gotoLevel(g, 4, 0); spawned(g);
+    const t = g.armies[0], w = g.warriors.find((q) => q.kind === 'archer'), aim = 0.4, at = g.levelAt + 1;
+    g.mines = []; g.warriors = [w, ...g.warriors.filter((q) => q !== w)];
+    Object.assign(w, { x: Math.round((t.x + Math.sin(aim) * 8) * 100) / 100, z: Math.round((t.z + Math.cos(aim) * 8) * 100) / 100, path: [], at, hp: 1, men: 1 });
+    const res = pill.fire(g, 'a', { aim, dist: 8 }, at);
+    assert.deepEqual([res.shot.hits[0].id, res.shot.hits[0].hp, res.shot.gain, g.gears.a], [w.id, 0, 8, 8]);
   });
 
   await step('le collider des mines épouse leur contour : un tir les touche si son souffle atteint l\'araignée', async () => {
