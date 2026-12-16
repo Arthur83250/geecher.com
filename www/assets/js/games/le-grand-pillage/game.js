@@ -30,7 +30,7 @@
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY, METEOR, BOSS } from '../../engine/pillage.js';
+import { BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY, METEOR, BOSS, LEVELS } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -67,6 +67,10 @@ const ZOOM_STEP = 1.1;         // par cran de molette
 // ajouter un ici) ; baissée à MUSIC_DUCK entre deux niveaux (le niveau gagné, jusqu'au lancement du suivant)
 const MUSIC = ['tourelle-shoot-001', 'tourelle-shoot-002'].map((f) => new URL(`../../../audio/tourelle-shoot/musique/${f}.mp3`, import.meta.url).href);
 const MUSIC_DUCK = 0.3;
+// Étape 744 : la musique du BOSS FINAL (le niveau du boss : LEVELS[].boss) — à la place des autres, en fondu, tant qu'on y est
+const MUSIC_BOSS = new URL('../../../audio/tourelle-shoot/musique/anvil-heartbeat.mp3', import.meta.url).href;
+const MUSIC_SWITCH_S = 1.5;
+const musicFor = (n) => (LEVELS[(n ?? 1) - 1]?.boss ? MUSIC_BOSS : MUSIC);
 // Étape 690 : l'apparition d'un ennemi pendant le décompte — un « pop » tiré au hasard parmi ceux-ci
 const SFX_POPS = ['pop_00', 'pop_01', 'pop_02'].map((f) => new URL(`../../../audio/tourelle-shoot/effets/${f}.mp3`, import.meta.url).href);
 // Étape 691 : le moteur de ma tourelle — en boucle tant qu'elle roule (une touche de déplacement tenue), un des deux sons tiré au
@@ -208,9 +212,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const fightSfx = new Map(); // (étape 696 : clé -> le son d'une armée qui attaque)
   const pickups = createPickups({ scene, groundY: GROUND_Y }); // (étape 662 : les bonus au sol)
   pickups.set(game.pickups ?? []);
-  preloadMusic(MUSIC);
+  preloadMusic([...MUSIC, MUSIC_BOSS]);
   duckMusic(1, 0);
-  playMusic(MUSIC); // (étape 689 : dès l'entrée dans la partie)
+  playMusic(musicFor(game.level)); // (étape 689 : dès l'entrée dans la partie ; étape 744 : celle du boss à son niveau)
   // (étape 730 : les boucliers — posés au niveau du sol ; les ennemis paralysés par l'éclair — l'aura anti-foudre, plus dense)
   const shieldRoot = new THREE.Group();
   shieldRoot.position.y = GROUND_Y;
@@ -679,6 +683,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     level = { n, from, at };
     levelTag.textContent = `Niveau ${n}`; // (étape 722)
     setMapFor(n); // (étape 683 : l'île de ce niveau)
+    playMusic(musicFor(n), { fade: MUSIC_SWITCH_S }); // (étape 744 : le boss final a sa musique — rien ne change si c'est déjà la bonne)
     showNext(null); // (étape 671 : le niveau suivant est lancé)
     clearTimeout(levelTimer); // (étape 665 : annoncé à son début — après l'écran de chargement)
     const wait = from - clock();
