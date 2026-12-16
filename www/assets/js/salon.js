@@ -28,7 +28,7 @@ const HEROES = gameId === 'guerre-des-dieux-rois'; // les Dieux-rois (équipes, 
 const BOTS = gameId !== 'le-grand-pillage'; // (étape 655 : Le Grand Pillage — pas d'IA dans le salon : le jeu a ses niveaux)
 // Étape 665 : l'écran de chargement de chaque jeu (la Guerre : celui par défaut)
 const LOADING_OPTIONS = {
-  'le-grand-pillage': { title: 'Tourelle shoot', subtitle: 'Tenez bon face aux vagues ennemies', background: '/assets/img/abondance/tourelle-shoot/chargement.jpg?v=1', portraits: false, versus: false },
+  'le-grand-pillage': { title: 'Tourelle shoot', subtitle: 'Tenez bon face aux vagues ennemies', background: '/assets/img/abondance/tourelle-shoot/chargement.jpg?v=1', portraits: false, versus: false, roster: false }, // (étape 729 : sans les joueurs)
 };
 const BOT_LABELS = { easy: 'IA facile', normal: 'IA normale', hard: 'IA difficile' };
 

@@ -46,7 +46,7 @@ export function preloadPortraits(teams, { large = false } = {}) {
  * Étape 665 : les options d'un autre jeu (Le Grand Pillage) — son titre, son sous-titre, son image de fond (`fallback` si elle
  * manque), et ses joueurs : sans portrait de Dieu-roi (`portraits` : false — l'initiale du joueur), sans « VS » (`versus`).
  */
-export function createLoadingScreen({ title: titleText = 'Guerre des Dieux-Rois', subtitle = 'Les Dieu-rois se disputent les Insulae', background = BACKGROUND, fallback = BACKGROUND, portraits = true, versus = true } = {}) {
+export function createLoadingScreen({ title: titleText = 'Guerre des Dieux-Rois', subtitle = 'Les Dieu-rois se disputent les Insulae', background = BACKGROUND, fallback = BACKGROUND, portraits = true, versus = true, roster = true } = {}) {
   const root = document.createElement('div');
   root.className = 'dn-loading';
   root.hidden = true;
@@ -61,6 +61,7 @@ export function createLoadingScreen({ title: titleText = 'Guerre des Dieux-Rois'
   title.append(h, sub);
   const arena = document.createElement('div');
   arena.className = 'dn-loading-arena';
+  if (!roster) arena.style.visibility = 'hidden'; // (étape 729 : roster false — ni le nom ni la photo des joueurs ; leur place reste, la barre en bas)
   // (étape 193 : une colonne par équipe, « VS » entre chaque équipe : 2, 3… jusqu'à 6 équipes)
   const foot = document.createElement('div');
   foot.className = 'dn-loading-foot';
