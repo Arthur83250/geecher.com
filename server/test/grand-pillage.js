@@ -322,7 +322,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.deepEqual(g.warriors.map((w) => w.kind).sort(), [...Array(10).fill('infantry'), ...Array(10).fill('saboteur')], 'étape 704 : 10 armées de guerriers, 10 de pilleurs');
     for (const w of g.warriors) {
       assert.deepEqual([w.men, w.hp, w.dark], [10, 10, undefined]); // (étape 664 : 1 PV par soldat ; armées classiques)
-      assert.ok(Math.abs(w.speed - 1.7 * 1.8) < 1e-9, 'la vitesse des guerriers de la Guerre, améliorée (étape 685 : pilleurs compris)');
+      assert.ok(Math.abs(w.speed - (w.kind === 'saboteur' ? 2 : 1) * 1.7 * 1.8) < 1e-9, 'la vitesse des guerriers de la Guerre, améliorée (étape 705 : le double pour les pilleurs)');
       assert.ok(!pill.inStartZone(g, w.x, w.z, 2));
     }
     assert.equal(g.armies.length, 2, 'la tourelle détruite revient');
@@ -380,26 +380,26 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(!g2.warriors.includes(w));
   });
 
-  await step('étape 684 : les pilleurs suivent la tourelle la plus proche et la frappent au contact (25 toutes les 2 s)', async () => {
+  await step('étape 705 : les pilleurs vont tout droit comme les guerriers, deux fois plus vite, et frappent au contact (25 toutes les 2 s)', async () => {
+    assert.equal(pill.PILLAGER.speed, 2 * pill.WARRIOR.speed);
     const g = pill.newGame([{ id: 'a', color: 0 }], 0, 63);
     pill.gotoLevel(g, 2, 0);
     g.warriors = g.warriors.filter((w) => w.kind === 'saboteur');
     assert.equal(g.warriors.length, 10);
+    assert.ok(g.warriors.every((w) => w.speed === pill.PILLAGER.speed));
     const t = g.armies[0];
     t.hp = t.maxHp = 1000;
-    let now = g.levelAt;
-    const hits = [];
-    for (let k = 0; k < 1200 && !hits.length; k++) { now += 50; hits.push(...pill.step(g, now).filter((e) => e.type === 'warrior_hit')); }
-    assert.ok(hits.length, 'ils l\'ont rattrapée');
-    assert.deepEqual([hits[0].dmg, hits[0].target], [25, t.id]);
-    const w = g.warriors.find((q) => q.id === hits[0].id);
-    assert.deepEqual([w.kind, w.engaged, w.target], ['saboteur', true, t.id], 'il lui fait face');
-    // (la tourelle s'en va : il la suit)
+    pill.step(g, g.levelAt);
+    const w = g.warriors[0], [ex, ez] = w.path[0];
+    // (sa route : tout droit, quelle que soit la tourelle — elle ne change pas quand la tourelle bouge)
     Object.assign(t, { x: t.x + 6, z: t.z });
-    pill.step(g, now + 100);
-    assert.ok(!w.engaged && w.path.length, 'il la suit');
-    const [ex, ez] = w.path.at(-1);
-    assert.ok(Math.hypot(ex - t.x, ez - t.z) < Math.hypot(w.x - t.x, w.z - t.z), 'vers elle');
+    pill.step(g, g.levelAt + 500);
+    assert.deepEqual(w.path[0], [ex, ez], 'il ne la suit pas');
+    // (la tourelle sur sa route : il s'arrête et frappe)
+    const p = zsPos(w, g.levelAt + 1000);
+    Object.assign(t, { x: p.x, z: p.z });
+    const ev = pill.step(g, g.levelAt + 1000).filter((e) => e.type === 'warrior_hit' && e.id === w.id);
+    assert.deepEqual([ev.length, ev[0]?.dmg, w.engaged, w.target], [1, 25, true, t.id], 'au contact : il frappe');
   });
 
   await step('étape 700 : les ennemis n\'apparaissent que dans le disque central — l\'anneau des 5 zones de départ en est exclu', async () => {
@@ -422,7 +422,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     pill.gotoLevel(g, 3, 0);
     assert.equal(g.mines.length, 0);
     assert.deepEqual(g.warriors.map((w) => w.kind).sort(), [...Array(10).fill('archer'), ...Array(10).fill('infantry'), ...Array(10).fill('saboteur')]);
-    for (const w of g.warriors) assert.deepEqual([w.men, w.hp, w.speed], [10, 10, pill.WARRIOR.speed]);
+    for (const w of g.warriors) assert.deepEqual([w.men, w.hp, w.speed], [10, 10, w.kind === 'saboteur' ? pill.PILLAGER.speed : pill.WARRIOR.speed]); // (étape 705 : les pilleurs, deux fois plus vite)
     const t = g.armies[0];
     t.hp = t.maxHp = 1000;
     g.warriors = g.warriors.filter((w) => w.kind === 'archer').slice(0, 1);
