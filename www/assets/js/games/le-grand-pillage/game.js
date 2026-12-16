@@ -71,6 +71,14 @@ const MOTOR_FADE_S = 0.18;
 // Étape 693 : le boost — en boucle tant qu'il agit (touche tenue, réserve non vide), puis le même fondu rapide
 const SFX_BOOST = new URL('../../../audio/tourelle-shoot/effets/boost_00.mp3', import.meta.url).href;
 // Étape 692 : le tir — un des deux sons, tiré au hasard à chaque tir (assets/audio/tourelle-shoot/effets/)
+// Étape 696 : l'attaque des armées ennemies, comme dans la Guerre — en boucle tant qu'elles attaquent une tourelle (les
+// FIGHT_MAX plus proches de ma tourelle), un son par sorte
+const SFX_FIGHT = {
+  infantry: new URL('../../../audio/abondance/effets/guerrier-attaque.mp3', import.meta.url).href,
+  saboteur: new URL('../../../audio/abondance/effets/saboteur-attaque.mp3', import.meta.url).href,
+  archer: new URL('../../../audio/abondance/effets/canonnier-tir.mp3', import.meta.url).href,
+};
+const FIGHT_MAX = 3;
 const SFX_SHOTS = ['tourelle-mobile-tir', 'tourelle-ancienne-tir'].map((f) => new URL(`../../../audio/tourelle-shoot/effets/${f}.mp3`, import.meta.url).href);
 const SFX_LEVEL = new URL('../../../audio/abondance/ui/annonce-phase.mp3', import.meta.url).href;          // (étape 659 : comme une phase de la Guerre)
 const SFX_MINE_BOOM = new URL('../../../audio/abondance/effets/mine-explosion.mp3', import.meta.url).href;
@@ -142,6 +150,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const boostTrails = new Map(); // (étape 694 : id de la tourelle -> sa traînée de feu ; étape 695 : celles des autres aussi)
   const boostSeen = new Map(), otherBoostSfx = new Map(); // (étape 695 : id -> heure du dernier boost reçu ; le son de leur boost)
   const BOOST_SEEN_MS = 400;
+  const fightSfx = new Map(); // (étape 696 : clé -> le son d'une armée qui attaque)
   const pickups = createPickups({ scene, groundY: GROUND_Y }); // (étape 662 : les bonus au sol)
   pickups.set(game.pickups ?? []);
   preloadMusic(MUSIC);
@@ -821,11 +830,26 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       pushArmies(true);
     }
     updateFoeZones(clock()); // (étape 676)
+    const fights = []; // (étape 696 : les armées qui attaquent — leur son)
     for (const w of mineList) { // (étape 672 : une armée qui frappe une tourelle lui fait face ; étape 674 : une tourelle ennemie la vise)
       if (!w.engaged || w.target == null) continue;
       const o = shown.get(w.target);
       if (o) armies.aimTurret(w.id, o.x, o.z);
+      if (!SFX_FIGHT[w.kind] || pausedAt !== null || (w.spawnAt ?? 0) > clock()) continue;
+      const p = armyPosAt(w, clock());
+      // (étape 696 : au corps à corps — guerriers, pilleurs —, des éclats gris autour de l'armée et de la tourelle frappée, comme
+      // dans la Guerre ; les canonniers : seulement leurs salves)
+      if (w.kind !== 'archer' && !document.hidden) {
+        effects.emitCombat(`a${w.id}`, p.x, p.z, dt, 40, 2.4);
+        if (o) effects.emitCombat(`t${w.id}`, o.x, o.z, dt, 30, 2);
+      }
+      const me2 = myTurret() && shown.get(myTurret().id);
+      fights.push({ key: `f${w.id}`, url: SFX_FIGHT[w.kind], d: me2 ? Math.hypot(me2.x - p.x, me2.z - p.z) : 0 });
     }
+    fights.sort((x, y) => x.d - y.d);
+    const wantFights = new Map(fights.slice(0, FIGHT_MAX).map((f) => [f.key, f]));
+    for (const [k, h] of fightSfx) if (!wantFights.has(k)) { h.stop(0.8); fightSfx.delete(k); }
+    for (const [k, f] of wantFights) if (!fightSfx.has(k)) fightSfx.set(k, playSfxHandle(f.url, { loop: true, volume: 0.5, fadeIn: 0.6 }));
     if (boostFill) boostFill.style.width = `${fuelMax ? (fuel / fuelMax) * 100 : 0}%`;
     pickups.update(dt);
     effects.update(dt);
@@ -1028,6 +1052,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       motor?.stop(0); motor = null; // (étape 691)
       boostSfx?.stop(0); boostSfx = null; // (étape 693)
       for (const h of otherBoostSfx.values()) h.stop(0); otherBoostSfx.clear(); // (étape 695)
+      for (const h of fightSfx.values()) h.stop(0); fightSfx.clear(); // (étape 696)
       duckMusic(1, 0); // (étape 689 : la musique des autres jeux, à son volume ; le salon l'arrête)
       cancelAnimationFrame(raf);
       clearTimeout(bannerTimer); clearTimeout(levelTimer);
