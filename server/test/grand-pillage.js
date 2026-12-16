@@ -172,10 +172,10 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(times.at(-1), start.levelAt + 20000, 'le dernier 20 s plus tard');
     // (étape 710 : les mines, au niveau 4 : 10 PV, 50 dégâts, la moitié de la vitesse des pilleurs, la zone des canonniers)
     const g = level4([{ id: 'a', color: 0 }], 4242);
-    // (étape 728 : le nouveau tableau niveaux.xlsx — 8 niveaux)
-    const T = { warriors: [20, 10, 10, 0, 0, 0, 0, 0], pillagers: [0, 10, 0, 10, 25, 0, 0, 0], gunners: [0, 0, 10, 10, 0, 25, 0, 0], warriors50: [0, 0, 0, 0, 0, 0, 10, 0], pillagers50: [0, 0, 0, 0, 0, 0, 10, 15], gunners50: [0, 0, 0, 0, 0, 0, 10, 15], mines: Array(8).fill(0), turrets: Array(8).fill(0), giants: Array(8).fill(0) }; // (étape 728)
-    const TOTAL = [20, 20, 20, 20, 25, 25, 30, 30];
-    assert.equal(pill.LEVELS.length, 8);
+    // (étape 730 : 25 niveaux — les géants à partir du 19)
+    const T = { warriors: [20, 10, 10, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 15, 0, 0, 20, 0, 0, 0, 0, 0, 0], pillagers: [0, 10, 0, 10, 25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], gunners: [0, 0, 10, 10, 0, 25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], warriors50: [0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0], pillagers50: [0, 0, 0, 0, 0, 0, 5, 10, 0, 8, 0, 10, 0, 0, 0, 0, 0, 10, 0, 10, 0, 0, 0, 5, 10], gunners50: [0, 0, 0, 0, 0, 0, 5, 0, 10, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 10, 0, 10, 5, 0], mines: [0, 0, 0, 0, 0, 0, 5, 10, 10, 10, 20, 15, 30, 10, 20, 0, 10, 0, 0, 10, 0, 20, 0, 5, 5], turrets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 5, 0, 5, 8, 10, 12, 15, 0, 0, 8, 0, 12, 5, 10], giants: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 1, 3, 2, 3, 5] };
+    const TOTAL = [20, 20, 20, 20, 25, 25, 20, 20, 20, 24, 23, 30, 30, 25, 28, 25, 22, 25, 21, 22, 19, 23, 24, 28, 30];
+    assert.equal(pill.LEVELS.length, 25);
     pill.LEVELS.forEach((l, i) => {
       assert.equal(l.n, i + 1);
       for (const k of Object.keys(T)) assert.equal(l[k] ?? 0, T[k][i], `niveau ${i + 1} : ${k}`);
@@ -1039,7 +1039,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(ls && ls.level === 2 && ls.killed.length === before, 'les ennemis du niveau précédent détruits');
     assert.ok(wb.sent.some((m) => m.type === 'turrets' && m.warriors.length === 20), 'étape 728 : 10 guerriers et 10 pilleurs');
     for (const q of g.armies) { const z = g.starts.find((s) => s.owner === q.owner); assert.deepEqual([q.x, q.z], [z.x, z.z], 'replacées dans leur zone'); }
-    manager.cheat(room, pa, { text: 'niveau 11' }, t);
+    manager.cheat(room, pa, { text: 'niveau 26' }, t);
     assert.equal(res().ok, false);
     manager.cheat(room, pb, { text: 'niveau 1' }, t);
     assert.equal(wb.sent.filter((m) => m.type === 'cheat_result').pop().ok, false, 'réservé au maître du salon');
