@@ -113,7 +113,7 @@ export const HEAD_STIFFNESS = 7;       // la tête : un ressort amorti (pulsatio
 export const SHOT_MIN = 4;             // m : le tir le plus court (hors du cercle de sélection de la tourelle)
 export const START_ZONE_COUNT = 5;     // les zones de départ (et donc les joueurs, au plus)
 export const START_ZONE_R = 6;         // m : le rayon d'une zone de départ
-export const LEVEL_COUNTDOWN_MS = 5000; // ms : le décompte au début d'un niveau (ni conduite ni tir)
+export const LEVEL_COUNTDOWN_MS = 10000; // ms : le décompte au début d'un niveau (ni conduite ni tir) — étape 690 : 10 s (5 avant)
 export const SHOT_BLAST = 1;           // m : le souffle d'un tir autour de l'impact (étape 660 : il doit atteindre le contour d'une mine)
 export const TURRET_R = 2;             // m : la boule de la tourelle (army-models.js : TURRET_BALL_R 1,94)
 /**

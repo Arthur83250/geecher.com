@@ -61,6 +61,8 @@ const ZOOM_STEP = 1.1;         // par cran de molette
 // ajouter un ici) ; baissée à MUSIC_DUCK entre deux niveaux (le niveau gagné, jusqu'au lancement du suivant)
 const MUSIC = ['tourelle-shoot-001', 'tourelle-shoot-002'].map((f) => new URL(`../../../audio/tourelle-shoot/musique/${f}.mp3`, import.meta.url).href);
 const MUSIC_DUCK = 0.3;
+// Étape 690 : l'apparition d'un ennemi pendant le décompte — un « pop » tiré au hasard parmi ceux-ci
+const SFX_POPS = ['pop_00', 'pop_01', 'pop_02'].map((f) => new URL(`../../../audio/tourelle-shoot/effets/${f}.mp3`, import.meta.url).href);
 const SFX_SHOT = new URL('../../../audio/abondance/effets/tourelle-tir.mp3', import.meta.url).href;
 const SFX_LEVEL = new URL('../../../audio/abondance/ui/annonce-phase.mp3', import.meta.url).href;          // (étape 659 : comme une phase de la Guerre)
 const SFX_MINE_BOOM = new URL('../../../audio/abondance/effets/mine-explosion.mp3', import.meta.url).href;
@@ -134,7 +136,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   preloadMusic(MUSIC);
   duckMusic(1, 0);
   playMusic(MUSIC); // (étape 689 : dès l'entrée dans la partie)
-  preloadSfx([SFX_PICKUP, SFX_SHOT, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN]);
+  preloadSfx([...SFX_POPS, SFX_PICKUP, SFX_SHOT, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN]);
 
   // ----- Caméra : toute l'île à l'écran (zoom 1) ; la molette zoome un peu, la caméra suit alors ma tourelle -----
   let box = terrain.landBounds();
@@ -779,7 +781,10 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       armies.drive(a.id, o.x, o.z, o.a, true);
     }
     // Étape 661 : les ennemis surgissent un par un pendant le décompte
-    if (mineList.some((m) => (m.spawnAt ?? 0) <= clock()) && visibleMines().length !== minesShown) pushArmies(true);
+    if (mineList.some((m) => (m.spawnAt ?? 0) <= clock()) && visibleMines().length !== minesShown) {
+      if (visibleMines().length > minesShown && clock() < level.at) playSfx(SFX_POPS[Math.floor(Math.random() * SFX_POPS.length)], { volume: 0.6 }); // (étape 690 : un ennemi apparaît)
+      pushArmies(true);
+    }
     updateFoeZones(clock()); // (étape 676)
     for (const w of mineList) { // (étape 672 : une armée qui frappe une tourelle lui fait face ; étape 674 : une tourelle ennemie la vise)
       if (!w.engaged || w.target == null) continue;

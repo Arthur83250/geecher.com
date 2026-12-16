@@ -161,8 +161,10 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     }
     const times = start.warriors.map((q) => q.spawnAt).sort((x, y) => x - y); // (étape 661 : un par un, tout le long du décompte)
     for (let i = 1; i < times.length; i++) assert.ok(times[i] > times[i - 1], 'un par un');
-    assert.ok(times[0] > start.levelFrom && times[0] < start.levelFrom + 1000, 'le premier tout de suite');
-    assert.ok(times.at(-1) < start.levelAt && times.at(-1) > start.levelAt - 1000, 'le dernier juste avant la fin');
+    const gap = pill.LEVEL_COUNTDOWN_MS / times.length; // (étape 690 : décompte de 10 s)
+    assert.equal(pill.LEVEL_COUNTDOWN_MS, 10000);
+    assert.ok(times[0] > start.levelFrom && times[0] < start.levelFrom + gap, 'le premier tout de suite');
+    assert.ok(times.at(-1) < start.levelAt && times.at(-1) > start.levelAt - gap, 'le dernier juste avant la fin');
     // (les mines, au niveau 3 : 10 PV, 25 dégâts, deux fois plus vite que la tourelle)
     const g = level3([{ id: 'a', color: 0 }], 4242);
     assert.deepEqual([pill.MINE.hp, pill.MINE.damage], [10, 25]);
