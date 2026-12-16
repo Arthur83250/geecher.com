@@ -1102,6 +1102,22 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         pk.add({ id: 1, kind: 'boost', x: X, z: Z + 50 }); pk.add({ id: 2, kind: 'heal', x: X + 10, z: Z + 50 });
         pk.update(0.016); pk.collect(2); pk.update(0.016);
         fx?.muzzleFlash(X, 3, Z + 70, 1, 0, 0.55); fx?.fireball(X + 20, Z + 70, 2.4, 0.3); fx?.fireball(X + 40, Z + 70, 3.2, 0.45);
+        // (étape 711 : ce qui n'arrivait qu'en partie — l'explosion d'une mine, la salve et le tir des canonniers, le tir de la
+        // tourelle, la poussière du combat, le feu des pots d'échappement, la fumée de la surchauffe, la tourelle qui rougit, la
+        // traînée de feu du boost)
+        fx?.mineBlast(X + 60, Z + 70, 10);
+        const gm = warm.gunnerShot(40, X + 20, Z + 100);
+        fx?.volley(gm ?? [[X + 20, 1.5, Z + 60]], X + 20, Z + 100);
+        fx?.fireball(X + 20, Z + 100, 1.8);
+        warm.turretShot(1, X, Z + 20, false); warm.turretShot(3, X - 12, Z + 20, false);
+        fx?.emitCombat?.('warm-a', X + 20, Z + 30, 0.1, 40, 2.4);
+        fx?.emitSmoke?.('warm-s', X - 12, 7.5, Z, 0.1, 10);
+        const pipes = warm.exhaustsOf?.(3);
+        for (const [k, q] of (pipes ?? []).entries()) fx?.emitExhaust?.(`warm-e${k}`, q[0], q[1], q[2], q[3], q[4], q[5], 0.1);
+        warm.overheat(1, 2000); warm.overheat(3, 2000);
+        warm.update(0.5, 300, 800, 600);
+        const trail = createBoostTrail({ scene: root });
+        for (let k = 0; k < 4; k++) trail.update([[X - 12 + k, 7, Z, 0, 0, -1], [X - 10 + k, 7, Z, 0, 0, -1]], k * 0.05);
         fx?.update?.(0.016);
       } });
       onClientLog?.('prewarm', `${Math.round(performance.now() - t0)} ms (assets ${r.build}, textures ${r.textures}, shaders ${r.compile}, rendu ${r.render})`);
