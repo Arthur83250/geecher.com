@@ -30,7 +30,7 @@
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY } from '../../engine/pillage.js';
+import { BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -143,7 +143,7 @@ const STAT_UI = [
   { key: 'range', label: 'Portée', c1: '#ea580c', c2: '#fbbf24', icon: svg('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/>'), real: (v) => `${fr(v)} m` },
   { key: 'reload', label: 'Recharge', c1: '#6d28d9', c2: '#c084fc', icon: svg('<path d="M7 3h10M7 21h10"/><path d="M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/>'), real: (v) => `${fr(v, 2)} s entre deux tirs` },
   { key: 'speed', label: 'Vitesse', c1: '#0e7490', c2: '#22d3ee', icon: svg('<path d="M4 6l6 6-6 6M12 6l6 6-6 6"/>'), real: (v) => `${fr(v, 2)} m/s` },
-  { key: 'boost', gauge: true, active: true, label: 'Boost', c1: '#4338ca', c2: BOOST_COLOR, icon: svg(`<path d="${BOOST_ICON}"/><path d="M8 22h8"/>`), real: (v) => `réserve de ${fr(v, 1)} s — vitesse × 2 (Espace)` },
+  { key: 'boost', gauge: true, active: true, label: 'Boost', c1: '#4338ca', c2: BOOST_COLOR, icon: svg(`<path d="${BOOST_ICON}"/><path d="M8 22h8"/>`), real: (v) => `réserve de ${fr(v, 1)} s — vitesse × ${BOOST_MULT} (Espace)` }, // (étape 732 : × BOOST_MULT)
   // (étape 730 : les capacités actives ramassées — le mitraillage (une jauge), le bouclier et l'éclair (des charges, une touche))
   { key: 'gatling', gauge: true, active: true, power: true, label: 'Mitraillage', c1: '#9a3412', c2: GATLING_COLOR, icon: svg(`<path d="${GATLING_ICON}"/>`) },
   { key: 'shield', active: true, power: true, label: 'Bouclier', c1: '#155e75', c2: SHIELD_COLOR, icon: svg(`<path d="${SHIELD_ICON}"/>`) },
@@ -369,7 +369,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       plus = document.createElement('button');
       plus.type = 'button';
       plus.tabIndex = -1; // (jamais le focus : Espace, c'est le boost)
-      plus.textContent = u.key === 'hp' ? '+10' : '+1'; // (étape 671 : sans le prix dessous — il est dans l'infobulle ; étape 688 : les PV, +10 d'un coup)
+      plus.textContent = u.key === 'hp' ? `+${fr(TURRET_STATS.hp.step, 0)}` : '+1'; // (étape 732 : les PV — ce qu'un niveau en donne) // (étape 671 : sans le prix dessous — il est dans l'infobulle ; étape 688 : les PV, +10 d'un coup)
       plus.style.cssText = 'flex:none;pointer-events:auto;display:flex;align-items:center;justify-content:center;font-size:1rem;font-weight:800;line-height:1;width:2.6rem;height:2.4rem;padding:0;border-radius:9px;cursor:pointer;color:#fff;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.55);text-shadow:0 1px 2px rgba(0,0,0,.5);transition:transform .08s,background .15s,opacity .15s';
       plus.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
       plus.addEventListener('pointerenter', () => showCostTip(plus, box)); // (étape 706 : le prix seul, avec la roue crantée)
@@ -413,17 +413,17 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       let k = 0, val = '', label = u.label, tip = '', on = false;
       if (u.key === 'gatling') {
         k = gatling / GATLING.seconds; on = gatling > 0;
-        tip = `Mitraillage : clic gauche maintenu — un tir toutes les ${fr(GATLING.intervalMs / 1000, 1)} s, sans attendre la recharge, tant que la jauge n'est pas vide (${GATLING.seconds} s de tir). Un bonus rare (1 ennemi sur 50).`;
+        tip = `Mitraillage : clic gauche maintenu — un tir toutes les ${fr(GATLING.intervalMs / 1000, 1)} s, sans attendre la recharge, tant que la jauge n'est pas vide (${GATLING.seconds} s de tir). Un bonus (1 ennemi sur ${Math.round(1 / DROP_CHANCE.gatling)}).`;
       } else {
         const n = powers[u.key] ?? 0, key = keyName(keys[u.key]);
         val = n ? `×${n}` : ''; label = `${u.label} (${key})`;
         if (u.key === 'shield') {
           const left = t?.shield ?? 0;
           k = left / SHIELD.hp; on = n > 0 || left > 0;
-          tip = `Bouclier (touche ${key}) : un dôme autour de la tourelle, qui absorbe ${SHIELD.hp} dégâts avant de se briser. ${n} charge${n > 1 ? 's' : ''}. Un bonus (1 ennemi sur 25).`;
+          tip = `Bouclier (touche ${key}) : un dôme autour de la tourelle, qui absorbe ${SHIELD.hp} dégâts avant de se briser. ${n} charge${n > 1 ? 's' : ''}. Un bonus (1 ennemi sur ${Math.round(1 / DROP_CHANCE.shield)}). Perdu si la tourelle est détruite.`;
         } else {
           k = Math.max(0, stunEnd - clock()) / LIGHTNING.ms; on = n > 0 || k > 0;
-          tip = `Éclair (touche ${key}) : tous les ennemis apparus sont paralysés ${LIGHTNING.ms / 1000} s. ${n} charge${n > 1 ? 's' : ''}. Un bonus très rare (1 ennemi sur 100).`;
+          tip = `Éclair (touche ${key}) : tous les ennemis apparus sont paralysés ${LIGHTNING.ms / 1000} s. ${n} charge${n > 1 ? 's' : ''}. Un bonus (1 ennemi sur ${Math.round(1 / DROP_CHANCE.lightning)}). Perdu si la tourelle est détruite.`;
         }
       }
       const w = `${Math.max(0, Math.min(1, k)) * 100}%`;
@@ -1249,7 +1249,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         shown.delete(msg.id);
         pushArmies();
         playSfx(SFX_TURRET_DOWN, { volume: 0.8 });
-        if (msg.owner === myId) { announce('Tourelle détruite', false); if (!ended) spectator.hidden = false; }
+        if (msg.owner === myId) { announce('Tourelle détruite', false); if (!ended) spectator.hidden = false; gatling = 0; powers.shield = powers.lightning = 0; } // (étape 732 : ses bonus ramassés, perdus)
       }
       if (msg?.type === 'foe_shot') { // (étape 674 : une tourelle ennemie tire sur une tourelle — toujours touchée)
         const t = armyList.find((a) => a.id === msg.target);

@@ -64,13 +64,14 @@ export const MAP_OPTIONS = Object.freeze({ radius: 75, water: false, plateaus: f
  * Les caractéristiques de la tourelle (étape 656), par niveau : valeur = base + pas × (niveau − 1), le niveau allant de 1 à
  * STAT_MAX_LEVEL (le plafond : au-delà, rien ne change). Au niveau 1 : des chiffres ronds.
  */
-export const STAT_MAX_LEVEL = 100; // (étape 722 : 50 → 100)
+export const STAT_MAX_LEVEL = 150; // (étape 722 : 50 → 100 ; étape 732 : 150 — le tableau d'équilibrage)
+// (étape 732 : le tableau d'équilibrage tourelle-shoot-equilibrag.xlsx — les valeurs au niveau 1 et les gains par niveau)
 export const TURRET_STATS = Object.freeze({
-  range:   Object.freeze({ base: 12,  step: 0.5,    unit: 'm' }),   // portée du tir : 12 m → 61,5 m (étape 722 : niveau 100)
-  reload:  Object.freeze({ base: 3,   step: -0.025, unit: 's' }),   // temps de recharge : 3 s → 0,53 s (étape 722 : −0,025 par niveau — à −0,04, il passerait sous zéro avant le niveau 100)
-  speed:   Object.freeze({ base: 4.5, step: 0.075,  unit: 'm/s' }), // vitesse de pointe (étape 657 : deux fois moins) : 4,5 m/s → 11,93 m/s
-  hp:      Object.freeze({ base: 50,  step: 10,     unit: 'PV' }),  // points de vie (étape 659) : 50 → 1 040 (étape 688 : +10 par niveau — 5 avant)
-  boost:   Object.freeze({ base: 3,   step: 0.1,    unit: 's' }),   // réserve de boost (étape 662) : 3 s → 12,9 s
+  range:   Object.freeze({ base: 8,   step: 0.1,    unit: 'm' }),   // portée du tir : 8 m → 22,9 m au niveau 150
+  reload:  Object.freeze({ base: 2,   step: -0.01,  unit: 's' }),   // temps de recharge : 2 s → 0,51 s
+  speed:   Object.freeze({ base: 4,   step: 0.025,  unit: 'm/s' }), // vitesse de pointe : 4 m/s → 7,73 m/s
+  hp:      Object.freeze({ base: 25,  step: 1,      unit: 'PV' }),  // points de vie : 25 → 174
+  boost:   Object.freeze({ base: 3,   step: 0.1,    unit: 's' }),   // réserve de boost (étape 662 : pas améliorable — 3 s)
 });
 export const STAT_KEYS = Object.freeze(Object.keys(TURRET_STATS));
 /**
@@ -195,7 +196,7 @@ export const RESPAWN_HP = 10;
  */
 // Étape 730 : trois bonus de plus, des capacités ACTIVES — l'éclair (1 fois sur 100), le mitraillage (1 sur 50), le bouclier (1 sur
 // 25) ; toujours un seul tirage par ennemi, donc un seul bonus au plus (dans cet ordre : les plus rares d'abord).
-export const DROP_CHANCE = Object.freeze({ lightning: 0.01, gatling: 0.02, shield: 0.04, heal: 0.1, boost: 0.5 });
+export const DROP_CHANCE = Object.freeze({ lightning: 0.01, gatling: 0.01, shield: 0.01, heal: 0.05, boost: 0.1 }); // (étape 732 : le tableau d'équilibrage — bien moins de bonus)
 /**
  * Étape 730 : les capacités actives ramassées. Le MITRAILLAGE — une jauge (comme le boost, `seconds` pleine) : clic gauche
  * maintenu, la tourelle tire toutes les `intervalMs` ms sans attendre sa recharge ; chaque tir avant la fin de la recharge vide
@@ -203,11 +204,11 @@ export const DROP_CHANCE = Object.freeze({ lightning: 0.01, gatling: 0.02, shiel
  * les ennemis déjà apparus paralysés `ms` ms (ni marche, ni attaque, ni explosion). Bouclier et éclair : des charges (au plus
  * POWER_MAX chacun), lancées par leur touche (usePower).
  */
-export const GATLING = Object.freeze({ seconds: 5, intervalMs: 100 });
+export const GATLING = Object.freeze({ seconds: 5, intervalMs: 500 }); // (étape 732 : un tir toutes les 0,5 s — 100 ms avant)
 export const SHIELD = Object.freeze({ hp: 50 });
 export const LIGHTNING = Object.freeze({ ms: 5000 });
 export const POWERS = Object.freeze(['shield', 'lightning']);
-export const POWER_MAX = 9;
+export const POWER_MAX = 1; // (étape 732 : une seule charge de chaque — 9 avant)
 /**
  * Étape 663 : les guerriers — PV par soldat (étape 664 : 1 — une armée de 10 soldats a 10 PV), dégâts d'un coup de l'armée (étape 679 : 25 ; toutes les `cadence` s, au contact), vitesse (celle
  * de la Guerre, avec l'amélioration de vitesse : 1,7 × 1,8 m/s) ; étape 683 : ils vont tout droit d'un bord de l'île à l'autre (line).
@@ -244,7 +245,7 @@ export function armyRadius(men) { // (étape 670 : la formation carrée — n ×
 export const UNIT_SCALE = 1.5; // (étape 703 : × 1,5 — × 2 avant)
 /** Étape 701 : l'opacité de l'ombre au sol de toutes les unités (tourelles comprises). */
 export const SHADOW_OPACITY = 0.1;
-export const BOOST_MULT = 2;           // le boost : la vitesse (et l'accélération) × 2
+export const BOOST_MULT = 3;           // le boost : la vitesse (et l'accélération) × 3 (étape 732 : × 2 avant)
 export const BOOST_TAP_S = 0.3;        // s : un appui bref donne au moins ce boost
 export const PICKUP_R = 2.6;           // m : une tourelle ramasse un bonus à cette distance (centre à centre)
 export const SEND_MS = 100;            // les positions sont transmises au plus 10 fois par seconde
@@ -496,6 +497,7 @@ const alive = (a) => a.dyingAt == null;
 /** La tourelle `t` explose (sa surchauffe finie) : détruite, gardée pour le niveau suivant ; peut-être la fin de partie. */
 function destroy(game, t, events, now) {
   delete t.dyingAt;
+  delete t.gatling; delete t.powers; delete t.shield; // (étape 732 : détruite, elle perd ses bonus ramassés — seul le boost revient au niveau suivant)
   game.armies = game.armies.filter((a) => a !== t);
   (game.fallen ??= {})[t.owner] = t;
   events.push({ type: 'turret_down', id: t.id, owner: t.owner, x: t.x, z: t.z, serverTime: now });
