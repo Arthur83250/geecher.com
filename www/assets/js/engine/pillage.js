@@ -125,9 +125,9 @@ export const MINE = Object.freeze({ hp: 10, damage: 25, speedMult: 2, radius: 2,
 export const MINE_HIT = MINE.radius + SHOT_BLAST;
 /** Les niveaux : leurs ennemis. */
 export const LEVELS = Object.freeze([
-  Object.freeze({ n: 1, warriors: 5, men: 10 }), // (étape 683 : 5 armées de 10 guerriers)
-  Object.freeze({ n: 2, warriors: 5, pillagers: 5, men: 10 }), // (étape 684 : 5 armées de guerriers et 5 de pilleurs)
-  Object.freeze({ n: 3, warriors: 5, pillagers: 5, gunners: 5, men: 10 }), // (étape 685 : 5 armées de guerriers, 5 de pilleurs, 5 de canonniers — les mines et les tourelles ennemies, gardées en réserve, ne sont plus d'aucun niveau)
+  Object.freeze({ n: 1, warriors: 10, men: 10 }), // (étape 683 : 5 armées de 10 guerriers ; étape 704 : 10)
+  Object.freeze({ n: 2, warriors: 10, pillagers: 10, men: 10 }), // (étape 684 : 5 armées de guerriers et 5 de pilleurs ; étape 704 : 10 et 10)
+  Object.freeze({ n: 3, warriors: 10, pillagers: 10, gunners: 10, men: 10 }), // (étape 704 : 10 de chaque ; étape 685 : 5 armées de guerriers, 5 de pilleurs, 5 de canonniers — les mines et les tourelles ennemies, gardées en réserve, ne sont plus d'aucun niveau)
 ]);
 /** Étape 683 : l'île GRANDIT au fil des niveaux — étape 684 : 30 m de rayon au niveau 1, 10 m de plus à chaque niveau. */
 export const RADIUS_BASE = MAP_OPTIONS.radius, RADIUS_STEP = 0; // (étape 687 : 5 m de plus par niveau ; étape 698 : finalement la même île à tous les niveaux — 150 m de diamètre)
@@ -462,8 +462,9 @@ function waypoint(game, map, x, z) {
     const a = rand(game) * Math.PI * 2, d = 10 + rand(game) * 25;
     const qx = x + Math.sin(a) * d, qz = z + Math.cos(a) * d;
     let ok = true;
-    for (let s = 1; s <= Math.ceil(d) && ok; s++) {
-      const px = x + (qx - x) * (s / Math.ceil(d)), pz = z + (qz - z) * (s / Math.ceil(d));
+    const n = Math.ceil(d * 20); // (étape 704 : tous les 5 cm — tous les mètres, le trajet pouvait couper un coin de rive)
+    for (let s = 1; s <= n && ok; s++) {
+      const px = x + (qx - x) * (s / n), pz = z + (qz - z) * (s / n);
       if (!walkableAt(map, px, pz) || inStartZone(game, px, pz, 2)) ok = false;
     }
     if (ok) return [round2(qx), round2(qz)];
