@@ -193,7 +193,7 @@ export const DROP_CHANCE = Object.freeze({ heal: 0.1, boost: 0.5 });
  * tourelle dans leur zone d'influence (`range` m ; étape 686 : 5 m — 15 m avant, comme la Guerre ; étape 687 : 10 m) : ils s'arrêtent, lui font face et tirent
  * (`damage` toutes les `cadence` s, toujours touchée), puis reprennent leur direction quand elle en sort.
  */
-export const GUNNER = Object.freeze({ range: 10, damage: 25, cadence: 2 });
+export const GUNNER = Object.freeze({ range: 10, damage: 25, cadence: 2, followMs: 400 }); // (étape 726 : ils POURSUIVENT la tourelle la plus proche — leur route recalculée toutes les `followMs` ms)
 /** Étape 724 : les armées à 50 PV — 20 soldats de 2,5 PV (la formation carrée de 3 × 3 : 9 bonshommes), mêmes dégâts que les autres. */
 export const ARMY50 = Object.freeze({ hp: 50, men: 20 });
 /**
@@ -576,6 +576,10 @@ export function step(game, now) {
         events.push({ type: 'gunner_shot', id: w.id, target: t.id, x: round2(p.x), z: round2(p.z), tx: t.x, tz: t.z, dmg, hp: Math.max(0, t.hp - dmg), serverTime: now });
         hurt(game, t, dmg, events, now);
       }
+      continue;
+    }
+    if (w.kind === 'archer') { // (étape 726 : hors de portée — le canonnier poursuit la tourelle la plus proche)
+      if (w.engaged || !w.path?.length || p.arrived || now - (w.followAt ?? -Infinity) >= GUNNER.followMs) { w.engaged = false; follow(game, map, w, p, t, now); }
       continue;
     }
     const contact = armyRadius(w.men) + TURRET_R;

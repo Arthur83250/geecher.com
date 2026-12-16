@@ -543,8 +543,8 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     }
   });
 
-  await step('étape 685 : niveau 3 — 5 guerriers, 5 pilleurs, 5 canonniers ; un canonnier tire (25 toutes les 2 s) sur une tourelle dans sa zone de 10 m (étape 687), puis reprend sa route', async () => {
-    assert.deepEqual({ ...pill.GUNNER }, { range: 10, damage: 25, cadence: 2 });
+  await step('étape 685 : niveau 3 — les canonniers ; un canonnier tire (25 toutes les 2 s) sur une tourelle dans sa zone de 10 m (étape 687) ; étape 726 : il poursuit la tourelle la plus proche', async () => {
+    assert.deepEqual({ ...pill.GUNNER }, { range: 10, damage: 25, cadence: 2, followMs: 400 });
     const g = pill.newGame([{ id: 'a', color: 0 }], 0, 64);
     pill.gotoLevel(g, 3, 0); spawned(g);
     assert.equal(g.mines.length, 0);
@@ -555,12 +555,12 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     g.warriors = g.warriors.filter((w) => w.kind === 'archer').slice(0, 1);
     const [w] = g.warriors;
     let now = g.levelAt + 1;
-    // (loin : il marche tout droit, sans tirer)
+    // (loin : il marche vers la tourelle, sans tirer — étape 726 : il la poursuit)
     Object.assign(w, { x: Math.round((t.x * 0.2) * 100) / 100, z: Math.round((t.z * 0.2) * 100) / 100, path: [], at: now });
     if (Math.hypot(w.x - t.x, w.z - t.z) <= 16) Object.assign(t, { x: -w.x, z: -w.z });
     assert.equal(pill.step(g, now).filter((e) => e.type === 'gunner_shot').length, 0);
     assert.ok(w.path.length && !w.engaged, 'il marche');
-    const dir = w.dir;
+    assert.ok(Math.hypot(w.path[0][0] - t.x, w.path[0][1] - t.z) < 1, 'vers elle');
     // (une tourelle à 14 m : il s'arrête, lui fait face, tire)
     now += 100;
     const q = zsPos(w, now);
@@ -570,11 +570,15 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(pill.step(g, now + 1000).filter((e) => e.type === 'gunner_shot').length, 0, 'la cadence');
     assert.equal(pill.step(g, now + 2000).filter((e) => e.type === 'gunner_shot').length, 1, '2 s plus tard');
     assert.equal(pill.armiesMessage(g, now + 2000).warriors[0].engaged, true);
-    // (elle sort de la zone : il reprend sa direction)
+    // (elle sort de la zone : il la poursuit — étape 726)
     Object.assign(t, { x: Math.round((w.x + 11) * 100) / 100, z: w.z });
     assert.equal(pill.step(g, now + 2100).filter((e) => e.type === 'gunner_shot').length, 0);
     assert.ok(!w.engaged && w.path.length, 'il repart');
-    assert.ok(Math.abs(w.dir - dir) < 1e-9, 'dans sa direction');
+    assert.ok(Math.hypot(w.path[0][0] - t.x, w.path[0][1] - t.z) < 1, 'derrière elle');
+    // (elle continue de bouger : sa route suit, toutes les 400 ms)
+    t.z += 6;
+    pill.step(g, now + 2100 + pill.GUNNER.followMs);
+    assert.ok(Math.hypot(w.path[0][0] - t.x, w.path[0][1] - t.z) < 1, 'il la suit');
   });
 
   await step('étape 669 : les roues crantées — 10 par ennemi détruit (au tireur) ; une capacité passive +1 pour 10, à tout moment', async () => {
