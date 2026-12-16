@@ -129,14 +129,18 @@ export const MINE = Object.freeze({ hp: 10, damage: 50, speedMult: 0.5, radius: 
 /** Étape 660 : la distance (de l'impact au centre d'une mine) à laquelle un tir la touche. */
 export const MINE_HIT = MINE.radius + SHOT_BLAST;
 /** Les niveaux : leurs ennemis. */
-// (étape 715 : les niveaux repris — les mines, comme les tourelles ennemies, gardées en réserve : plus d'aucun niveau)
+// (étape 718 : les niveaux du tableau niveaux.xlsx — 20 ennemis chacun, jusqu'au niveau 10)
 export const LEVELS = Object.freeze([
-  Object.freeze({ n: 1, warriors: 10, men: 10 }),
-  Object.freeze({ n: 2, warriors: 8, pillagers: 5, men: 10 }),
-  Object.freeze({ n: 3, warriors: 5, pillagers: 5, gunners: 5, men: 10 }),
-  Object.freeze({ n: 4, warriors: 30, men: 10 }),
-  Object.freeze({ n: 5, pillagers: 30, men: 10 }),
-  Object.freeze({ n: 6, gunners: 30, men: 10 }),
+  Object.freeze({ n: 1, warriors: 20, men: 10 }),
+  Object.freeze({ n: 2, warriors: 10, pillagers: 10, men: 10 }),
+  Object.freeze({ n: 3, warriors: 5, pillagers: 10, gunners: 5, men: 10 }),
+  Object.freeze({ n: 4, warriors: 5, pillagers: 5, gunners: 10, men: 10 }),
+  Object.freeze({ n: 5, warriors: 5, pillagers: 5, gunners: 5, mines: 5, men: 10 }),
+  Object.freeze({ n: 6, pillagers: 5, gunners: 5, mines: 10, men: 10 }),
+  Object.freeze({ n: 7, gunners: 5, mines: 15, men: 10 }),
+  Object.freeze({ n: 8, mines: 20, men: 10 }),
+  Object.freeze({ n: 9, warriors: 5, pillagers: 5, gunners: 5, mines: 4, turrets: 1, men: 10 }),
+  Object.freeze({ n: 10, warriors: 5, pillagers: 5, gunners: 4, mines: 4, turrets: 2, men: 10 }),
 ]);
 /** Étape 683 : l'île GRANDIT au fil des niveaux — étape 684 : 30 m de rayon au niveau 1, 10 m de plus à chaque niveau. */
 export const RADIUS_BASE = MAP_OPTIONS.radius, RADIUS_STEP = 0; // (étape 687 : 5 m de plus par niveau ; étape 698 : finalement la même île à tous les niveaux — 150 m de diamètre)
@@ -146,7 +150,10 @@ export const levelRadius = (n) => RADIUS_BASE + RADIUS_STEP * (Math.max(1, Math.
  * roulent au hasard sur la carte (comme les mines) et tirent sur la tourelle la plus proche dans leur zone d'influence (`range`
  * m ; toujours touchée), une fois par recharge (`reloadMs`) ; à la vitesse d'une tourelle au niveau 1.
  */
-export const FOE_TURRET = Object.freeze({ hp: 10, damage: 50, range: 10, reloadMs: 3000 });
+// Étape 717 : 50 PV ; aussi lente que la tourelle mécanique de la Guerre des Dieux-Rois, sans amélioration (armySpeedOf('turret')) ;
+// elle POURSUIT la tourelle la plus proche (sa route recalculée toutes les `followMs` ms) jusqu'à l'avoir dans sa zone — 1,5 fois
+// celle des canonniers (15 m) —, s'arrête et lui tire dessus (50 dégâts, une fois par recharge).
+export const FOE_TURRET = Object.freeze({ hp: 50, damage: 50, range: 15, reloadMs: 3000, speed: armySpeedOf('turret'), followMs: 400 });
 /** Étape 673 : les PV d'une tourelle détruite qui revient au début du niveau suivant (les autres gardent les leurs). */
 export const RESPAWN_HP = 10;
 /**
@@ -394,9 +401,7 @@ export function startLevel(game, n, now, def = LEVELS[Math.max(0, Math.min(LEVEL
   for (let k = 0; k < (def.turrets ?? 0); k++) { // (étape 674 : les tourelles mobiles ennemies)
     const p = spot(GAP);
     if (!p) break;
-    const f = { id: game.nextMineId++, kind: 'turret', owner: 'enemy', hp: FOE_TURRET.hp, maxHp: FOE_TURRET.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: BASE.speed };
-    const q = waypoint(game, map, f.x, f.z); // (étape 675 : au hasard)
-    if (q) f.path = [q];
+    const f = { id: game.nextMineId++, kind: 'turret', owner: 'enemy', hp: FOE_TURRET.hp, maxHp: FOE_TURRET.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: FOE_TURRET.speed }; // (étape 717 : elle part à la poursuite à son apparition)
     game.warriors.push(f); all.push(f);
   }
   for (const e of all) { // (étape 672 : chaque ennemi, sa chance de lâcher un bonus — DROP_CHANCE)
@@ -624,13 +629,15 @@ function line(game, map, w, p, dir, now) {
  * tourelle la plus proche `t` (à `best` m), si elle est dans sa zone d'influence, elle la vise et lui tire dessus ('foe_shot').
  */
 function foeStep(game, map, f, p, t, best, events, now) {
-  if (p.arrived) {
+  const inRange = !!t && best <= FOE_TURRET.range;
+  if (inRange && f.path?.length) { Object.assign(f, { x: round2(p.x), z: round2(p.z), at: now, path: [] }); game.dirty = true; } // (étape 717 : à portée — elle s'arrête)
+  else if (t && !inRange && (now - (f.followAt ?? -Infinity) >= FOE_TURRET.followMs || p.arrived)) follow(game, map, f, p, t, now); // (… sinon elle la poursuit)
+  else if (!t && p.arrived) { // (plus personne : au hasard)
     Object.assign(f, { x: round2(p.x), z: round2(p.z), at: now, path: [] });
     const q = waypoint(game, map, f.x, f.z);
     if (q) f.path = [q];
     game.dirty = true;
   }
-  const inRange = !!t && best <= FOE_TURRET.range;
   if (!!f.engaged !== inRange || (inRange && f.target !== t.id)) { f.engaged = inRange; f.target = inRange ? t.id : null; game.dirty = true; } // (la tête vise sa cible)
   if (!inRange || now - (f.shotAt ?? -Infinity) < FOE_TURRET.reloadMs) return;
   f.shotAt = now;
