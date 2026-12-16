@@ -45,6 +45,7 @@ export class SoloNet {
       messengers: MESSENGER.start,
       cycle: true,
       startCountdownMs: 0,
+      pillageCountdownMs: 5000, // (étape 734 : Tourelle shoot — le compte à rebours avant l'écran de chargement, même seul ; comme le serveur)
       waitLoading: true,
       solo: true, // (étape 665 : Le Grand Pillage se lance seul)
       loadMinMs: 6000, // (l'écran de chargement : le temps de lire, et de tout préparer)

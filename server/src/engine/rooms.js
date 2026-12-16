@@ -140,7 +140,7 @@ class RoomManager {
    * lastSeen : où elle a vu sa cible pour la dernière fois (une cible dans le brouillard : on va jusque-là, pas plus).
    */
   #chase = new WeakMap();
-  constructor({ maxRooms = 50, graceMs = 15000, emptyTtlMs = 60000, placeMs = PLACE_MS, startCountdownMs = 0, waitLoading = false, loadMinMs = 0, closeDelayMs = 60000, testStart = null, testPhase = null, testDarkEvent = null, cycle = false, fog: fogOn = zones.FOG, instantBuilds = false, batchEconomy = true, boulders = true, messengers = false, solo = false, log = () => {} } = {}) {
+  constructor({ maxRooms = 50, graceMs = 15000, emptyTtlMs = 60000, placeMs = PLACE_MS, startCountdownMs = 0, waitLoading = false, pillageCountdownMs = null, loadMinMs = 0, closeDelayMs = 60000, testStart = null, testPhase = null, testDarkEvent = null, cycle = false, fog: fogOn = zones.FOG, instantBuilds = false, batchEconomy = true, boulders = true, messengers = false, solo = false, log = () => {} } = {}) {
     this.messengers = messengers; // étape 285 : chacun commence avec son messager (server.js : MESSENGER.start ; false pour les anciens tests)
     this.boulders = boulders; // étape 196 : rochers sur certaines ressources (false : aucun, pour les anciens tests)
     this.instantBuilds = instantBuilds; // (tests : constructions instantanées)
@@ -154,6 +154,7 @@ class RoomManager {
     this.placeMs = placeMs;
     this.startCountdownMs = startCountdownMs; // étape 182 : compte à rebours dans le salon avant le lancement (0 : tout de suite)
     this.solo = solo;                         // étape 665 : la partie solo (SoloNet, dans le navigateur)
+    this.pillageCountdownMs = pillageCountdownMs; // étape 734 : Tourelle shoot — son compte à rebours avant l'écran de chargement (null : startCountdownMs), même en solo
     this.waitLoading = waitLoading;           // étape 182 : écran de chargement : la partie part quand tout le monde est prêt
     this.loadMinMs = loadMinMs;               // étape 184 : l'écran de chargement dure au moins ce temps
     this.maxRooms = maxRooms;
@@ -603,9 +604,11 @@ class RoomManager {
     if (room.countdown) { this.#cancelCountdown(room, 'host'); return { ok: true, cancelled: true }; }
     const problem = this.#startProblem(room);
     if (problem) return fail(problem);
-    if (room.def.placement && this.startCountdownMs > 0) {
+    // (étape 734 : Tourelle shoot aussi — le même compte à rebours que la Guerre des Dieux-Rois, avant l'écran de chargement)
+    const countdownMs = room.def.pillage ? (this.pillageCountdownMs ?? this.startCountdownMs) : room.def.placement ? this.startCountdownMs : 0;
+    if (countdownMs > 0) {
       const now = Date.now();
-      room.countdown = { endsAt: now + this.startCountdownMs, timer: setTimeout(() => this.#endCountdown(room), this.startCountdownMs) };
+      room.countdown = { endsAt: now + countdownMs, timer: setTimeout(() => this.#endCountdown(room), countdownMs) };
       room.broadcast({ type: 'start_countdown', endsAt: room.countdown.endsAt, serverTime: now });
       this.log('compte à rebours', room.code);
       return { ok: true };

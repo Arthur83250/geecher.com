@@ -1141,6 +1141,39 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     manager.shutdown?.();
   });
 
+  await step('étape 734 : un compte à rebours avant l\'écran de chargement (en multijoueur comme en solo) ; l\'hôte peut l\'annuler', async () => {
+    const { RoomManager } = require('../src/engine/rooms.js');
+    const fakeWs = () => { const ws = { readyState: 1, sent: [], send(x) { ws.sent.push(JSON.parse(x)); } }; return ws; };
+    const manager = new RoomManager({ batchEconomy: false, waitLoading: true, pillageCountdownMs: 40 });
+    const wa = fakeWs(), wb = fakeWs();
+    manager.createRoom(wa, 'Alice', 'le-grand-pillage');
+    const room = [...manager.rooms.values()][0];
+    manager.joinRoom(wb, room.code, 'Bob', undefined, 'le-grand-pillage');
+    const [pa] = room.sortedPlayers();
+    assert.ok(manager.startGame(room, pa).ok);
+    assert.equal(room.phase, 'lobby', 'pas encore');
+    for (const ws of [wa, wb]) assert.ok(ws.sent.some((m) => m.type === 'start_countdown'), 'le compte à rebours, pour tous');
+    assert.ok(manager.startGame(room, pa).cancelled, 'relancer : annulé');
+    assert.ok(wb.sent.some((m) => m.type === 'start_cancelled'));
+    await sleep(80);
+    assert.equal(room.phase, 'lobby');
+    assert.ok(manager.startGame(room, pa).ok);
+    await sleep(80);
+    assert.equal(room.phase, 'playing');
+    assert.ok(wb.sent.some((m) => m.type === 'game_start' && m.loading), 'puis l\'écran de chargement');
+    manager.shutdown?.();
+    // (en solo aussi)
+    const solo = new RoomManager({ batchEconomy: false, solo: true, waitLoading: true, startCountdownMs: 0, pillageCountdownMs: 40 });
+    const ws = fakeWs();
+    solo.createRoom(ws, 'Solo', 'le-grand-pillage');
+    const r2 = [...solo.rooms.values()][0];
+    assert.ok(solo.startGame(r2, r2.sortedPlayers()[0]).ok);
+    assert.ok(r2.phase === 'lobby' && ws.sent.some((m) => m.type === 'start_countdown'));
+    await sleep(80);
+    assert.equal(r2.phase, 'playing');
+    solo.shutdown?.();
+  });
+
   await step('étape 665 : en multijoueur, pas de partie seul (au moins deux joueurs) ; l\'écran de chargement, puis le départ commun', async () => {
     const { RoomManager } = require('../src/engine/rooms.js');
     const fakeWs = () => { const ws = { readyState: 1, sent: [], send(x) { ws.sent.push(JSON.parse(x)); } }; return ws; };
