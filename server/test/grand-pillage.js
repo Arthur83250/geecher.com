@@ -87,7 +87,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   let start;
   const pill = await import(pathToFileURL(path.join(__dirname, '..', 'src', 'engine', 'pillage.js')).href);
   /** Étape 683 : une partie au niveau 3 (ses mines — étape 684 : seul le niveau 3 en a), son décompte de 0 à 5 s. */
-  let zsPos = null; // (armyPosAt : la position d'une armée — zones.js)
+  let zsPos = null, zsSide = null; // (armyPosAt : la position d'une armée — zones.js)
   const OLD3 = { n: 3, mines: 5, warriors: 5, men: 10, turrets: 5 }; // (étape 685 : l'ancien niveau 3 — les mines et les tourelles ennemies ne sont plus d'aucun niveau, mais restent testées)
   /** Étape 712 : tous les ennemis déjà apparus, à la fin du décompte (ils apparaissent d'ordinaire étalés sur 20 s). */
   const spawned = (g) => { for (const e of [...g.mines, ...g.warriors]) { e.spawnAt = g.levelAt; e.at = g.levelAt; } return g; };
@@ -394,6 +394,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   });
 
   zsPos = (await import(pathToFileURL(path.join(__dirname, '..', 'src', 'biomes', 'abondance', 'zones.js')).href)).armyPosAt;
+  zsSide = (await import(pathToFileURL(path.join(__dirname, '..', 'src', 'biomes', 'abondance', 'zones.js')).href)).squareSide;
   await step('étape 683 : les guerriers vont tout droit jusqu\'au bord de l\'île, puis repartent au hasard ; ils frappent la tourelle qu\'ils touchent (25), puis reprennent leur route', async () => {
     const g = spawned(pill.newGame([{ id: 'a', color: 0 }], 0, 56));
     const m = pill.pillageMap(g.seed, 75), t = g.armies[0];
@@ -761,10 +762,17 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     g.warriors = [w];
     Object.assign(w, { x: Math.round((t.x + Math.sin(aim) * 8) * 100) / 100, z: Math.round((t.z + Math.cos(aim) * 8) * 100) / 100, path: [], at });
     const res = pill.fire(g, 'a', { aim, dist: 8 }, at);
-    assert.deepEqual([res.shot.hits[0].hp, res.shot.hits[0].men], [40, 16]);
+    assert.deepEqual([res.shot.hits[0].hp, res.shot.hits[0].men], [40, 20], 'étape 727 : toujours 9 soldats (3 × 3)');
+    // (étape 727 : à la moitié de ses PV, 4 soldats (2 × 2) — jusqu'au bout)
+    const men = [];
+    for (let k = 1; k <= 4; k++) { w.shotAt = undefined; t.shotAt = undefined; Object.assign(w, { path: [], at: at + k * 10000 }); men.push(pill.fire(g, 'a', { aim, dist: 8 }, at + k * 10000).shot.hits[0].men); }
+    assert.deepEqual(men, [20, 10, 10, 10], '30 PV : 9 ; 20 et 10 PV : 4 ; puis détruite');
+    assert.equal(w.hp, 0);
+    for (const n of [20, 10]) assert.equal(zsSide(n), n === 20 ? 3 : 2);
     // (au contact : 25 dégâts, comme une armée de 10 PV)
+    const w2 = big.find((q) => q.kind === 'infantry' && q !== w); g.warriors = [w2]; // (une armée de 50 PV encore entière)
     t.hp = t.maxHp = 1000;
-    Object.assign(w, { x: t.x, z: t.z, path: [], at: at + 10, hitAt: undefined });
+    Object.assign(w2, { x: t.x, z: t.z, path: [], at: at + 10, hitAt: undefined });
     const ev = pill.step(g, at + 10).find((e) => e.type === 'warrior_hit');
     assert.equal(ev.dmg, 25);
   });

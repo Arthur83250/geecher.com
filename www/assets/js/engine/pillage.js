@@ -787,7 +787,9 @@ export function fire(game, playerId, msg, now) {
     w.hp = Math.max(0, w.hp - st.damage);
     if (w.kind === 'turret' || w.kind === 'troll') hits.push({ id: w.id, x: round2(p.x), z: round2(p.z), hp: w.hp }); // (étape 674 : une tourelle ennemie ; étape 723 : un géant)
     else {
-      w.men = Math.ceil(w.hp / (w.unitHp ?? WARRIOR.hp)); // (étape 723 : un soldat d'une armée de 50 PV en a 5)
+      // (étape 723 : les armées de 50 PV ; étape 727 : leur formation ne change que deux fois — 9 soldats (3 × 3) tant qu'il leur
+      // reste plus de la moitié de leurs PV, puis 4 (2 × 2) jusqu'à leur destruction)
+      w.men = w.unitHp ? (w.hp > w.maxHp / 2 ? ARMY50.men : ARMY50.men / 2) : Math.ceil(w.hp / WARRIOR.hp);
       hits.push({ id: w.id, x: round2(p.x), z: round2(p.z), hp: w.hp, men: w.men });
     }
     if (w.hp <= 0) { game.warriors = game.warriors.filter((o) => o !== w); const d = dropOf(game, w, p.x, p.z); if (d) drops.push(d); }
