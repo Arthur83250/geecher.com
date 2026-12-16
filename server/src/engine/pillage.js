@@ -221,7 +221,9 @@ const dmgOf = (e, base) => (e?.dark ? base * DARK.damage : base);
  * avant (le cercle rouge au sol), la roche tombe pendant les `fallMs` dernières. À l'impact, TOUTES les tourelles qui touchent la
  * zone perdent `damage` PV (comme le séisme : plusieurs joueurs à la fois) ; les ennemis ne sont pas touchés.
  */
-export const METEOR = Object.freeze({ damage: 25, radius: 5, warnMs: 4000, fallMs: 1800, periodMs: 30000, spread: 3 });
+// Étape 739 : seules `aimed` météorites par période (periodMs) et par tourelle en jeu visent une tourelle ; les autres tombent au
+// hasard sur l'île (la terre ferme) — la pluie s'intensifie, sans s'acharner sur une seule tourelle.
+export const METEOR = Object.freeze({ damage: 25, radius: 5, warnMs: 4000, fallMs: 1800, periodMs: 30000, spread: 3, aimed: 2 });
 /** Étape 683 : l'île GRANDIT au fil des niveaux — étape 684 : 30 m de rayon au niveau 1, 10 m de plus à chaque niveau. */
 export const RADIUS_BASE = MAP_OPTIONS.radius, RADIUS_STEP = 0; // (étape 687 : 5 m de plus par niveau ; étape 698 : finalement la même île à tous les niveaux — 150 m de diamètre)
 export const levelRadius = (n) => RADIUS_BASE + RADIUS_STEP * (Math.max(1, Math.floor(n ?? 1)) - 1);
@@ -453,7 +455,7 @@ export function newGame(players, now, seed = randomInt(2 ** 31)) {
  * ferme, hors des zones de départ, écartés les uns des autres) ; ils partent à la fin du décompte.
  */
 export function startLevel(game, n, now, def = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, n - 1))]) { // (étape 685 : def — d'autres ennemis, pour les tests)
-  Object.assign(game, { level: n, levelFrom: now, levelAt: now + LEVEL_COUNTDOWN_MS, mines: [], warriors: [], pickups: [], meteors: [], meteorRate: def.meteors ?? 0, bolts: [] }); // (étape 738 : bolts — la foudre du boss) // (étape 736 : les météorites du niveau)
+  Object.assign(game, { level: n, levelFrom: now, levelAt: now + LEVEL_COUNTDOWN_MS, mines: [], warriors: [], pickups: [], meteors: [], meteorRate: def.meteors ?? 0, meteorAims: [], bolts: [] }); // (étape 738 : bolts — la foudre du boss) // (étape 736 : les météorites du niveau)
   game.meteorNext = game.meteorRate > 0 ? game.levelAt + Math.round(METEOR.periodMs / game.meteorRate) : null; // (l'heure du prochain impact)
   const map = mapOf(game); // (étape 683 : la carte de ce niveau — l'île grandit ; les zones de départ suivent son bord)
   const zones = startZones(map);
@@ -760,15 +762,23 @@ function meteorStep(game, map, events, now) {
     const at = game.meteorNext;
     game.meteorNext += gap;
     const targets = game.armies.filter(alive);
+    game.meteorAims = (game.meteorAims ?? []).filter((q) => q > at - METEOR.periodMs); // (étape 739 : les visées de la dernière période)
+    const aim = targets.length && game.meteorAims.length < METEOR.aimed * targets.length;
     let x, z;
-    if (targets.length) {
+    if (aim) {
+      game.meteorAims.push(at);
       const t = targets[Math.floor(rand(game) * targets.length)];
       const a = rand(game) * Math.PI * 2, d = Math.sqrt(rand(game)) * METEOR.spread;
       [x, z] = [t.x + Math.sin(a) * d, t.z + Math.cos(a) * d];
       if (!walkableAt(map, x, z)) [x, z] = [t.x, t.z];
-    } else {
-      const a = rand(game) * Math.PI * 2, d = Math.sqrt(rand(game)) * spawnRadius(map);
-      [x, z] = [Math.sin(a) * d, Math.cos(a) * d];
+    } else { // (étape 739 : au hasard, sur la terre ferme de toute l'île)
+      const R = levelRadius(game.level);
+      for (let k = 0; k < 40; k++) {
+        const a = rand(game) * Math.PI * 2, d = Math.sqrt(rand(game)) * R;
+        [x, z] = [Math.sin(a) * d, Math.cos(a) * d];
+        if (walkableAt(map, x, z)) break;
+        [x, z] = [0, 0];
+      }
     }
     const m = { id: (game.nextMeteorId = (game.nextMeteorId ?? 0) + 1), x: round2(x), z: round2(z), r: METEOR.radius, at, warnAt: now, fallMs: METEOR.fallMs };
     game.meteors.push(m);
@@ -1136,6 +1146,7 @@ export function shiftTimes(game, d) {
   if (Number.isFinite(game.levelAt)) game.levelAt += d;
   if (Number.isFinite(game.meteorNext)) game.meteorNext += d; // (étape 736)
   for (const m of game.meteors ?? []) { m.at += d; m.warnAt += d; }
+  if (game.meteorAims) game.meteorAims = game.meteorAims.map((q) => q + d); // (étape 739)
   for (const b of game.bolts ?? []) for (const k of ['warnAt', 'at', 'until', 'hitAt']) b[k] += d; // (étape 738)
   for (const e of [...(game.mines ?? []), ...(game.warriors ?? [])]) for (const k of ['at', 'spawnAt', 'shotAt', 'hitAt', 'followAt', 'stunUntil', 'boltAt']) if (Number.isFinite(e[k])) e[k] += d;
   for (const t of [...game.armies, ...Object.values(game.fallen ?? {})]) for (const k of ['at', 'movedAt', 'drivenAt', 'shotAt', 'boostedAt', 'dyingAt']) if (Number.isFinite(t[k])) t[k] += d;

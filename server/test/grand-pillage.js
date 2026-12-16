@@ -1203,6 +1203,22 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(r.ok);
   });
 
+  await step('étape 739 : en solo au niveau 50, 25 météorites par 30 s — mais seulement 2 visent la tourelle, les autres au hasard sur l\'île', async () => {
+    const g = pill.newGame([{ id: 'a', color: 0 }], 0, 6161);
+    pill.gotoLevel(g, 50, 0, { n: 50, meteors: 25, men: 10 });
+    g.warriors = [{ id: 9999, kind: 'infantry', men: 10, hp: 10, maxHp: 10, x: 0, z: 0, path: [], at: 0, spawnAt: Infinity, speed: 1 }]; // (le niveau continue)
+    const t = g.armies[0];
+    t.hp = 1e9;
+    const warns = [];
+    for (let now = g.levelAt; now < g.levelAt + 3 * pill.METEOR.periodMs; now += 100) warns.push(...pill.step(g, now).filter((e) => e.type === 'meteor_warn'));
+    const last = warns.filter((w) => w.at > g.levelAt + 2 * pill.METEOR.periodMs && w.at <= g.levelAt + 3 * pill.METEOR.periodMs);
+    const aimed = last.filter((w) => Math.hypot(w.x - t.x, w.z - t.z) <= pill.METEOR.spread + 0.01);
+    assert.ok(last.length >= 24 && last.length <= 26, `toujours la même pluie (${last.length})`);
+    assert.equal(aimed.length, pill.METEOR.aimed, '2 visées par période');
+    const map = pill.pillageMap(g.seed, pill.levelRadius(50));
+    assert.ok(last.every((w) => gen.walkableAt(map, w.x, w.z)), 'sur la terre ferme');
+  });
+
   await step('étape 738 : le boss final — 1000 PV, il poursuit la plus proche, son séisme (35/s), sa foudre radioactive hors de sa zone', async () => {
     const g = pill.newGame([{ id: 'a', color: 0 }, { id: 'b', color: 1 }], 0, 5858);
     pill.gotoLevel(g, 50, 0);
