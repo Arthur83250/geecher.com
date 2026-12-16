@@ -554,6 +554,43 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     for (const [id, b] of foeBars) if (!seen.has(id)) { b.bar.remove(); foeBars.delete(id); }
   }
   const _foeBar = new THREE.Vector3();
+  /**
+   * Étape 749 : la jauge de vie des AUTRES joueurs — au-dessus de leur tourelle (comme la mienne), avec leur nom, dans leur
+   * couleur. Pas pendant la surchauffe, ni niveau gagné, ni à la fin de partie.
+   */
+  const mateBars = new Map(); // id -> { bar, fill, tag }
+  function updateMateBars() {
+    const seen = new Set();
+    if (!ended && cleared === null) for (const t of armyList) {
+      if (t.owner === myId || t.kind !== 'turret' || dying.has(t.id)) continue;
+      const s = shown.get(t.id);
+      if (!s) continue;
+      seen.add(t.id);
+      let b = mateBars.get(t.id);
+      if (!b) {
+        const bar = hpBar.cloneNode(false), fill = hpFill.cloneNode(false), tag = document.createElement('div');
+        bar.style.overflow = 'visible'; bar.style.zIndex = '10';
+        const clip = document.createElement('div');
+        clip.style.cssText = 'height:100%;border-radius:99px;overflow:hidden';
+        clip.append(fill);
+        tag.style.cssText = 'position:absolute;left:50%;bottom:100%;transform:translateX(-50%);margin-bottom:2px;font-size:.7rem;font-weight:700;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.9),0 0 3px rgba(0,0,0,.8)';
+        bar.append(clip, tag); container.append(bar);
+        mateBars.set(t.id, (b = { bar, fill, tag }));
+      }
+      const color = colorOf(t.owner);
+      b.bar.style.borderColor = color;
+      b.tag.style.color = color;
+      b.tag.textContent = playerNames.get(t.owner) ?? '';
+      const k = Math.max(0, Math.min(1, (t.hp ?? 1) / Math.max(1, t.maxHp ?? t.hp ?? 1)));
+      _foeBar.set(s.x, GROUND_Y + BAR_Y, s.z).project(camera);
+      b.bar.style.display = _foeBar.z < 1 ? 'block' : 'none';
+      b.bar.style.transform = `translate(${((_foeBar.x + 1) / 2) * container.clientWidth}px, ${((1 - _foeBar.y) / 2) * container.clientHeight}px)`;
+      b.fill.style.width = `${k * 100}%`;
+      b.fill.style.background = `hsl(${k * 120}, 75%, 48%)`;
+      b.bar.title = `${playerNames.get(t.owner) ?? ''} — ${t.hp ?? '?'} / ${t.maxHp ?? '?'} PV`;
+    }
+    for (const [id, b] of mateBars) if (!seen.has(id)) { b.bar.remove(); mateBars.delete(id); }
+  }
   // Étape 659 : l'annonce d'un niveau, comme une phase de la Guerre (le même bandeau, le même son)
   const banner = document.createElement('div');
   banner.className = 'dn-cycle-banner';
@@ -1246,6 +1283,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     updateMeteors(clock()); // (étape 736)
     updateBolts(clock(), dt); // (étape 738)
     updateFoeBars(clock()); // (étape 720)
+    updateMateBars(); // (étape 749 : la vie des autres joueurs)
     if (!ended) updateFoeZones(clock()); else for (const z of foeZones.values()) z.node.visible = false; // (étape 676 ; étape 697 : plus à la fin de partie)
     const fights = []; // (étape 696 : les armées qui attaquent — leur son)
     for (const w of mineList) { // (étape 672 : une armée qui frappe une tourelle lui fait face ; étape 674 : une tourelle ennemie la vise)
