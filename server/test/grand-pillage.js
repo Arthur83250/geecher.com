@@ -1258,6 +1258,27 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(pill.gearsOf(boss), B.gears);
   });
 
+  await step('étape 741 : un géant obscur poursuit la tourelle la plus proche (un géant classique va tout droit) ; la foudre du boss, 25 m de diamètre', async () => {
+    assert.equal(pill.BOSS.bolt.radius * 2, 25);
+    const g = pill.newGame([{ id: 'a', color: 0 }], 0, 7272);
+    pill.gotoLevel(g, 40, 0, { n: 40, giants: 1, darkGiants: 1, men: 10 });
+    spawned(g);
+    const t = g.armies[0], dark = g.warriors.find((w) => w.dark), plain = g.warriors.find((w) => !w.dark);
+    const now = g.levelAt + 100;
+    Object.assign(t, { x: 40, z: 0 });
+    Object.assign(dark, { x: -10, z: 5, path: [], at: now });
+    Object.assign(plain, { x: -10, z: -5, path: [], at: now, dir: Math.PI });
+    pill.step(g, now);
+    const toward = (w) => { const q = w.path[0]; return q && Math.hypot(q[0] - t.x, q[1] - t.z) < Math.hypot(w.x - t.x, w.z - t.z) - 5; };
+    assert.ok(toward(dark), 'l\'obscur va vers la tourelle');
+    // elle se déplace : il la suit
+    Object.assign(t, { x: 0, z: 45 });
+    pill.step(g, now + pill.GIANT.followMs + 10);
+    const q = dark.path[0], p0 = { x: dark.x, z: dark.z };
+    assert.ok(q && Math.hypot(q[0] - t.x, q[1] - t.z) < Math.hypot(p0.x - t.x, p0.z - t.z) - 5, 'sa route recalculée vers elle');
+    assert.ok(plain.followAt === undefined && dark.followAt !== undefined, 'le géant classique ne poursuit personne (tout droit, au hasard)');
+  });
+
   await step('étape 734 : un compte à rebours avant l\'écran de chargement (en multijoueur comme en solo) ; l\'hôte peut l\'annuler', async () => {
     const { RoomManager } = require('../src/engine/rooms.js');
     const fakeWs = () => { const ws = { readyState: 1, sent: [], send(x) { ws.sent.push(JSON.parse(x)); } }; return ws; };

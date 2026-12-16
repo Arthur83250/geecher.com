@@ -281,7 +281,7 @@ export const ARMY50 = Object.freeze({ hp: 50, men: 20 });
  * zone : ils s'arrêtent et déclenchent un SÉISME, tant qu'elle y reste — `dps` dégâts par seconde à toutes les tourelles de la
  * zone (par coups de `tickMs` ms) ; puis ils reprennent leur route. `hp` (pas encore décidé : 200), `radius` (le tir les touche).
  */
-export const GIANT = Object.freeze({ range: 22.5, dps: 25, tickMs: 200, hp: 200, radius: 2.5, speed: armySpeedOf('infantry', 2) });
+export const GIANT = Object.freeze({ range: 22.5, dps: 25, tickMs: 200, hp: 200, radius: 2.5, speed: armySpeedOf('infantry', 2), followMs: 500 }); // (étape 741 : followMs — un géant obscur poursuit les tourelles)
 /**
  * Étape 738 : le BOSS FINAL (niveau 50) — un géant obscur `size` fois plus grand (`radius` : le tir le touche), `hp` PV, à la vitesse
  * d'un géant obscur ; il POURSUIT la tourelle la plus proche (sa route recalculée toutes les `followMs` ms). Des tourelles dans sa
@@ -292,7 +292,7 @@ export const GIANT = Object.freeze({ range: 22.5, dps: 25, tickMs: 200, hp: 200,
  */
 export const BOSS = Object.freeze({
   hp: 1000, size: 4, radius: GIANT.radius * 4, range: 30, dps: 35, speed: GIANT.speed * DARK.speed, followMs: 500, gears: 500,
-  bolt: Object.freeze({ everyMs: 20000, radius: 7.5, warnMs: 2000, ms: 7000, dps: 50, tickMs: 200 }),
+  bolt: Object.freeze({ everyMs: 20000, radius: 12.5, warnMs: 2000, ms: 7000, dps: 50, tickMs: 200 }), // (étape 741 : 25 m de diamètre — 15 avant)
 });
 export const PILLAGER = Object.freeze({ speed: 4 * armySpeedOf('infantry', 2) }); // (étape 705 : deux fois la vitesse des guerriers — et plus de poursuite ; étape 707 : quatre fois)
 export const WARRIOR = Object.freeze({ hp: 1, damage: 25, cadence: 2, speed: armySpeedOf('infantry', 2), edge: 1, minRun: 8 }); // (étape 683 : edge — la marge au bord ; minRun — le plus court trajet voulu) // (étape 679 : damage — 25 par coup, pour l'armée entière, comme une mine)
@@ -687,7 +687,7 @@ export function step(game, now) {
     if (w.kind === 'turret') { foeStep(game, map, w, p, t, best, events, now); continue; } // (étape 674 : une tourelle ennemie)
     if (!t) { if (w.path?.length) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: false }); game.dirty = true; } continue; }
     if (w.boss) { bossStep(game, map, w, p, t, events, now); continue; } // (étape 738)
-    if (w.kind === 'troll') { giantStep(game, map, w, p, events, now); continue; } // (étape 723)
+    if (w.kind === 'troll') { giantStep(game, map, w, p, events, now, t); continue; } // (étape 723 ; étape 741 : t — un géant obscur la poursuit)
     if (w.kind === 'archer' && best <= GUNNER.range) { // (étape 685 : une tourelle dans la zone d'un canonnier — il s'arrête et tire)
       if (w.path?.length || !w.engaged || w.target !== t.id) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: true, target: t.id }); game.dirty = true; }
       if (now - (w.hitAt ?? -Infinity) >= GUNNER.cadence * 1000) {
@@ -829,7 +829,7 @@ function line(game, map, w, p, dir, now) {
  * Étape 723 : le pas d'un géant `w` (en p) — des tourelles de joueurs dans sa zone (GIANT.range) : il s'arrête, et son séisme les
  * frappe toutes (GIANT.dps, par coups de GIANT.tickMs : 'quake_hit') ; personne : il reprend sa route tout droit (line).
  */
-function giantStep(game, map, w, p, events, now) {
+function giantStep(game, map, w, p, events, now, t = null) {
   const inZone = game.armies.filter((a) => alive(a) && Math.hypot(a.x - p.x, a.z - p.z) <= GIANT.range);
   if (inZone.length) {
     if (!w.engaged || w.path?.length) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: true, target: inZone[0].id }); w.hitAt = now; game.dirty = true; }
@@ -842,6 +842,12 @@ function giantStep(game, map, w, p, events, now) {
         events.push(ev); hurt(game, t, dmg, events, now); ev.hp = t.hp; // (étape 730)
       }
     }
+    return;
+  }
+  if (w.dark && t) { // (étape 741 : un géant obscur POURSUIT la tourelle la plus proche, comme le boss)
+    if (w.engaged) { w.engaged = false; w.target = null; game.dirty = true; }
+    delete w.stunned;
+    if (!w.path?.length || p.arrived || now - (w.followAt ?? -Infinity) >= GIANT.followMs) follow(game, map, w, p, t, now);
     return;
   }
   if (w.engaged || !w.path?.length || p.arrived) {
