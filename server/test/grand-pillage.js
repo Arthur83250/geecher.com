@@ -402,6 +402,23 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.deepEqual([ev.length, ev[0]?.dmg, w.engaged, w.target], [1, 25, true, t.id], 'au contact : il frappe');
   });
 
+  await step('étape 709 : à l\'apparition, les armées ne se chevauchent pas, mais peuvent être dans la zone d\'un canonnier', async () => {
+    const gap = 2 * pill.armyRadius(10) + 1;
+    assert.ok(gap < pill.GUNNER.range);
+    let inZone = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const g = pill.newGame([{ id: 'a', color: 0 }], 0, seed);
+      pill.gotoLevel(g, 3, 0);
+      assert.equal(g.warriors.length, 30);
+      for (const a of g.warriors) for (const b of g.warriors) if (a !== b) {
+        const d = Math.hypot(a.x - b.x, a.z - b.z);
+        assert.ok(d >= gap - 0.02, `écart ${d.toFixed(2)} m`);
+        if (a.kind === 'archer' && d <= pill.GUNNER.range) inZone++;
+      }
+    }
+    assert.ok(inZone > 0, 'des ennemis dans la zone d\'un canonnier');
+  });
+
   await step('étape 700 : les ennemis n\'apparaissent que dans le disque central — l\'anneau des 5 zones de départ en est exclu', async () => {
     for (const seed of [64, 65, 66]) {
       const g = pill.newGame([{ id: 'a', color: 0 }], 0, seed), m = pill.pillageMap(g.seed, 75), R = pill.spawnRadius(m);

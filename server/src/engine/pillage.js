@@ -338,6 +338,9 @@ export function startLevel(game, n, now, def = LEVELS[Math.max(0, Math.min(LEVEL
     t.boost = t.boostMax = st.boost; // (étape 662 : la réserve de boost pleine)
     if (z) Object.assign(t, { x: z.x, z: z.z, aim: round2(Math.atan2(-z.x, -z.z)), movedAt: now, drivenAt: now, shotAt: undefined });
   }
+  // (étape 709 : l'écart entre deux armées à l'apparition — qu'elles ne se chevauchent pas, 1 m entre elles ; plus 10 m : on peut
+  // apparaître dans la zone d'un canonnier, et il reste de la place)
+  const GAP = 2 * armyRadius(def.men ?? 10) + 1;
   const R = spawnRadius(map), all = []; // (étape 700 : dans le disque intérieur — jamais dans l'anneau des zones de départ)
   const spot = (gap) => { // (étape 683 : sur une petite île, de moins en moins exigeant si la place manque)
     for (const [g, margin] of [[gap, 6], [gap * 0.6, 3], [3, 1]]) {
@@ -359,28 +362,28 @@ export function startLevel(game, n, now, def = LEVELS[Math.max(0, Math.min(LEVEL
     game.mines.push(m); all.push(m);
   }
   for (let k = 0; k < (def.warriors ?? 0); k++) { // (étape 663)
-    const p = spot(10);
+    const p = spot(GAP);
     if (!p) break;
     const men = def.men ?? 10, hp = men * WARRIOR.hp;
     const w = { id: game.nextMineId++, kind: 'infantry', owner: 'enemy', men, hp, maxHp: hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: WARRIOR.speed };
     game.warriors.push(w); all.push(w);
   }
   for (let k = 0; k < (def.pillagers ?? 0); k++) { // (étape 684 : les pilleurs)
-    const p = spot(10);
+    const p = spot(GAP);
     if (!p) break;
     const men = def.men ?? 10, hp = men * WARRIOR.hp;
     const w = { id: game.nextMineId++, kind: 'saboteur', owner: 'enemy', men, hp, maxHp: hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: PILLAGER.speed };
     game.warriors.push(w); all.push(w);
   }
   for (let k = 0; k < (def.gunners ?? 0); k++) { // (étape 685 : les canonniers)
-    const p = spot(10);
+    const p = spot(GAP);
     if (!p) break;
     const men = def.men ?? 10, hp = men * WARRIOR.hp;
     const w = { id: game.nextMineId++, kind: 'archer', owner: 'enemy', men, hp, maxHp: hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: WARRIOR.speed };
     game.warriors.push(w); all.push(w);
   }
   for (let k = 0; k < (def.turrets ?? 0); k++) { // (étape 674 : les tourelles mobiles ennemies)
-    const p = spot(10);
+    const p = spot(GAP);
     if (!p) break;
     const f = { id: game.nextMineId++, kind: 'turret', owner: 'enemy', hp: FOE_TURRET.hp, maxHp: FOE_TURRET.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: BASE.speed };
     const q = waypoint(game, map, f.x, f.z); // (étape 675 : au hasard)
@@ -567,7 +570,7 @@ function line(game, map, w, p, dir, now) {
   for (let k = 0; k < 24; k++) {
     const a = k === 0 && dir !== null ? dir : rand(game) * Math.PI * 2, ux = Math.sin(a), uz = Math.cos(a);
     let d = 0;
-    while (d < 400 && walkableAt(map, p.x + ux * (d + 0.5 + edge), p.z + uz * (d + 0.5 + edge))) d += 0.5;
+    while (d < 400 && walkableAt(map, p.x + ux * (d + 0.1 + edge), p.z + uz * (d + 0.1 + edge))) d += 0.1; // (étape 709 : tous les 10 cm — tous les 50 cm, la route pouvait couper un coin de rive)
     if (!best || d > best.d) best = { a, d, ux, uz };
     if (d >= WARRIOR.minRun || (k === 0 && dir !== null && d > 0.5)) break; // (sa direction reprise : tant qu'il reste de la route)
   }
