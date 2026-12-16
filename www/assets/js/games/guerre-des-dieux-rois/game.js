@@ -2875,7 +2875,7 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
     boltLight.intensity = ground ? 60 : 25;
     if (!ground || deflect) return;
     if (electric) { electro.zap(x, z, 1.4 + width, 1.6 + width, 1100); return; } // (étape 320 : le tonnerre du chaos qui tombe au sol)
-    effects.explode(x, z, 0.55 + Math.random() * 0.35);
+    effects.boltSparks(x, z, color); // (étape 745 : quelques étincelles de la couleur de l'éclair, tout près — plus l'explosion de feu)
     effects.emitQuake(`bz${Math.random()}`, x, z, 3, 0.05, 300);
   }
   let shake = 0; // amplitude du tremblement de l'écran (m), qui retombe

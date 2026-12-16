@@ -13,6 +13,7 @@ const _e = new THREE.Euler();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _c = new THREE.Color();
+const _white = new THREE.Color('#ffffff'); // (étape 745 : les tons clairs des étincelles d'un éclair)
 const GREYS = ['#9a9a9a', '#bdbdbd', '#7c7c7c', '#d6d6d6'];
 const FIRE = ['#ff9a1f', '#ffcf3a', '#ff5a1a', '#6f6f6f', '#4a4a4a'];
 const RAD = ['#8cff32', '#b6ff5e', '#5be01f', '#d9ff8a'];        // irradiation
@@ -368,6 +369,20 @@ export function createEffects({ scene, groundY = 0 }) {
         spawn(x + Math.cos(a) * d, groundY + 0.4 + Math.random() * 0.8, z + Math.sin(a) * d, Math.cos(a) * 0.5, 1.2 + Math.random() * 1.4, Math.sin(a) * 0.5,
           1.8 + Math.random() * 1.0, 0.35 + Math.random() * 0.3, ['#4a4a4a', '#5e5e5e', '#3a3a3a', '#6e6e6e'][(Math.random() * 4) | 0], -0.15, 0.6);
       } });
+    },
+
+    /**
+     * Étape 745 : l'impact d'un éclair en (x, z) — quelques étincelles (`n`), de la couleur de l'éclair (`color`, et des tons plus
+     * clairs), qui jaillissent peu (elles retombent tout près) ; à la place de l'explosion de feu, trop chargée pour une pluie d'éclairs.
+     */
+    boltSparks(x, z, color = '#b6ff5a', n = 10) {
+      const base = new THREE.Color(color), tones = [base.getHexString(), base.clone().lerp(_white, 0.45).getHexString(), base.clone().lerp(_white, 0.75).getHexString()].map((h) => `#${h}`);
+      for (let k = 0; k < n; k++) {
+        const a = Math.random() * Math.PI * 2, out = 0.6 + Math.random() * 1.8;
+        spawn(x + Math.cos(a) * Math.random() * 0.4, groundY + 0.3 + Math.random() * 0.4, z + Math.sin(a) * Math.random() * 0.4,
+          Math.cos(a) * out, 2 + Math.random() * 3, Math.sin(a) * out,
+          0.35 + Math.random() * 0.35, 0.1 + Math.random() * 0.14, tones[(Math.random() * tones.length) | 0]);
+      }
     },
 
     /** Explosion d'un bâtiment (ou d'une armée) détruit en (x, z). */

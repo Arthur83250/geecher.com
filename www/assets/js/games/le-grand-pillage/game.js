@@ -973,7 +973,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     b.mesh.visible = true;
     b.life = 0.16 + Math.random() * 0.1;
     if (root === scene) { boltLight.position.set(x, GROUND_Y + 12, z); boltLight.intensity = 60; }
-    fx.explode(x, z, 0.55 + Math.random() * 0.35);
+    fx.boltSparks?.(x, z, '#b6ff5a'); // (étape 745 : quelques étincelles vertes, tout près — plus l'explosion de feu)
   }
   /** Une zone de foudre (dans `root`) : l'alerte (étape 742 : seulement le cercle en pointillé) et la zone qui frappe (bord, disque). */
   function boltMark(root) {
