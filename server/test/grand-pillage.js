@@ -1279,6 +1279,30 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(plain.followAt === undefined && dark.followAt !== undefined, 'le géant classique ne poursuit personne (tout droit, au hasard)');
   });
 
+  await step('étape 743 : les couleurs des joueurs — bleu, jaune, vert, orange, cyan (ni violet comme les ennemis, ni rouge comme les alertes)', async () => {
+    const { RoomManager } = require('../src/engine/rooms.js');
+    const fakeWs = () => { const ws = { readyState: 1, sent: [], send(x) { ws.sent.push(JSON.parse(x)); } }; return ws; };
+    const manager = new RoomManager({ batchEconomy: false });
+    const wa = fakeWs(), wb = fakeWs();
+    manager.createRoom(wa, 'Alice', 'le-grand-pillage');
+    const room = [...manager.rooms.values()][0];
+    manager.joinRoom(wb, room.code, 'Bob', undefined, 'le-grand-pillage');
+    const [pa, pb] = room.sortedPlayers();
+    assert.deepEqual([pa.color, pb.color], [1, 2], 'les premières couleurs de la liste');
+    assert.deepEqual(manager.welcome(room, pa).colors, [1, 2, 3, 5, 7], 'le salon sait lesquelles proposer');
+    for (const c of [0, 4, 6, 9]) assert.equal(manager.setColor(room, pa, { color: c }).ok, false, `pas la couleur ${c}`);
+    assert.equal(manager.setColor(room, pa, { color: 2 }).ok, false, 'déjà prise');
+    assert.ok(manager.setColor(room, pa, { color: 7 }).ok);
+    assert.equal(pa.color, 7);
+    manager.shutdown?.();
+    // (la Guerre des Dieux-Rois : toutes les couleurs, comme avant)
+    const m2 = new RoomManager({ batchEconomy: false }), w2 = fakeWs();
+    m2.createRoom(w2, 'Alice', 'guerre-des-dieux-rois');
+    const r2 = [...m2.rooms.values()][0], p2 = r2.sortedPlayers()[0];
+    assert.ok(m2.setColor(r2, p2, { color: 9 }).ok && !m2.welcome(r2, p2).colors);
+    m2.shutdown?.();
+  });
+
   await step('étape 734 : un compte à rebours avant l\'écran de chargement (en multijoueur comme en solo) ; l\'hôte peut l\'annuler', async () => {
     const { RoomManager } = require('../src/engine/rooms.js');
     const fakeWs = () => { const ws = { readyState: 1, sent: [], send(x) { ws.sent.push(JSON.parse(x)); } }; return ws; };

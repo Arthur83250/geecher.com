@@ -81,6 +81,7 @@ const state = {
   hostId: null,
   phase: 'lobby',
   maxPlayers: 4,
+  colors: null, // (étape 743 : les couleurs que l'on peut choisir dans ce jeu — indices de PLAYER_COLORS ; null : toutes)
   players: [],
   spawns: {}, // identifiant du joueur -> numéro de point de départ (1 à 4)
   exploited: {}, // indice de ressource -> joueur qui l'exploite
@@ -498,7 +499,7 @@ function colorControl(p, isHost) {
     menu.dataset.for = p.id;
     menu.setAttribute('role', 'listbox');
     const taken = new Set(state.players.filter((q) => q.id !== p.id).map((q) => q.color ?? q.slot));
-    for (let i = 0; i < PLAYER_COLORS.length; i++) { // (étape 385 : 12 couleurs)
+    for (const i of state.colors ?? PLAYER_COLORS.map((_, k) => k)) { // (étape 385 : 12 couleurs ; étape 743 : celles du jeu)
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'slot-color';
@@ -679,6 +680,7 @@ function handleMessage(msg) {
       state.players = msg.players;
       state.phase = msg.phase;
       state.maxPlayers = msg.maxPlayers;
+      state.colors = Array.isArray(msg.colors) ? msg.colors : null;
       if (msg.phase === 'playing' && msg.game) {
         hideLobbyCountdown();
         startCountdown(msg.game);

@@ -95,9 +95,16 @@ class Room {
   freeColor(prefer = null) {
     if (!this.def.slots) return null;
     const used = new Set([...this.players.values()].map((p) => p.color));
-    if (Number.isInteger(prefer) && !used.has(prefer)) return prefer;
-    for (let i = 0; i < this.def.maxPlayers; i++) if (!used.has(i)) return i;
+    const list = this.colorChoices(); // (étape 743 : celles du jeu)
+    if (this.def.colors && Number.isInteger(prefer)) prefer = list[prefer] ?? null; // (la place `prefer` : la couleur de même rang dans la liste)
+    if (Number.isInteger(prefer) && list.includes(prefer) && !used.has(prefer)) return prefer;
+    for (const i of list) if (!used.has(i)) return i;
     return null;
+  }
+
+  /** Étape 743 : les couleurs que l'on peut choisir dans ce jeu (indices de la palette) — par défaut, les `maxPlayers` premières. */
+  colorChoices() {
+    return this.def.colors ?? Array.from({ length: this.def.maxPlayers }, (_, i) => i);
   }
 
   /** Étape 180 : une équipe que personne n'a encore (tirée au hasard), ou au hasard parmi toutes si elles sont toutes prises. */
@@ -569,6 +576,7 @@ class RoomManager {
     const target = room.players.get(targetId);
     if (!target) return fail('bad_message');
     if (target.id !== player.id && !(target.bot && room.hostId === player.id)) return fail('not_allowed_color');
+    if (room.def.colors && !room.def.colors.includes(color)) return fail('bad_color'); // (étape 743 : pas une couleur de ce jeu)
     if (target.color === color) return { ok: true };
     if ([...room.players.values()].some((p) => p !== target && p.color === color)) return fail('color_taken');
     target.color = color;
@@ -4483,6 +4491,7 @@ class RoomManager {
       phase: room.phase,
       maxPlayers: room.def.maxPlayers,
       gameId: room.gameId,
+      ...(room.def.colors && { colors: room.def.colors }), // (étape 743 : les couleurs que l'on peut choisir)
       ...(room.countdown && { countdown: { endsAt: room.countdown.endsAt, serverTime: Date.now() } }), // (étape 182 : compte à rebours en cours)
     };
     if (room.phase === 'playing' && room.game) {

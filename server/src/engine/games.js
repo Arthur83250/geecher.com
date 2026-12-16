@@ -20,6 +20,9 @@ const GAMES = {
     slots: true,
     bots: false, // (étape 655 : pas d'IA dans le salon — le jeu aura ses propres niveaux, avec leurs adversaires)
     pillage: true, // les règles : pillage.js
+    // (étape 743 : les couleurs des joueurs — seulement des couleurs vives loin du violet (les ennemis) et du rouge (les alertes) :
+    // bleu, jaune, vert, orange, cyan — indices de PLAYER_COLORS, www/assets/js/games/shared/palette.js)
+    colors: [1, 2, 3, 5, 7],
   },
 };
 
