@@ -322,7 +322,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.deepEqual(g.warriors.map((w) => w.kind).sort(), [...Array(10).fill('infantry'), ...Array(10).fill('saboteur')], 'étape 704 : 10 armées de guerriers, 10 de pilleurs');
     for (const w of g.warriors) {
       assert.deepEqual([w.men, w.hp, w.dark], [10, 10, undefined]); // (étape 664 : 1 PV par soldat ; armées classiques)
-      assert.ok(Math.abs(w.speed - (w.kind === 'saboteur' ? 2 : 1) * 1.7 * 1.8) < 1e-9, 'la vitesse des guerriers de la Guerre, améliorée (étape 705 : le double pour les pilleurs)');
+      assert.ok(Math.abs(w.speed - (w.kind === 'saboteur' ? 4 : 1) * 1.7 * 1.8) < 1e-9, 'la vitesse des guerriers de la Guerre, améliorée (étape 705 : le double pour les pilleurs)');
       assert.ok(!pill.inStartZone(g, w.x, w.z, 2));
     }
     assert.equal(g.armies.length, 2, 'la tourelle détruite revient');
@@ -381,7 +381,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   });
 
   await step('étape 705 : les pilleurs vont tout droit comme les guerriers, deux fois plus vite, et frappent au contact (25 toutes les 2 s)', async () => {
-    assert.equal(pill.PILLAGER.speed, 2 * pill.WARRIOR.speed);
+    assert.equal(pill.PILLAGER.speed, 4 * pill.WARRIOR.speed); // (étape 707 : × 4)
     const g = pill.newGame([{ id: 'a', color: 0 }], 0, 63);
     pill.gotoLevel(g, 2, 0);
     g.warriors = g.warriors.filter((w) => w.kind === 'saboteur');

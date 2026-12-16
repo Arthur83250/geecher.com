@@ -161,7 +161,7 @@ export const DROP_CHANCE = Object.freeze({ heal: 0.1, boost: 0.5 });
  * (`damage` toutes les `cadence` s, toujours touchée), puis reprennent leur direction quand elle en sort.
  */
 export const GUNNER = Object.freeze({ range: 10, damage: 25, cadence: 2 });
-export const PILLAGER = Object.freeze({ speed: 2 * armySpeedOf('infantry', 2) }); // (étape 705 : deux fois la vitesse des guerriers — et plus de poursuite)
+export const PILLAGER = Object.freeze({ speed: 4 * armySpeedOf('infantry', 2) }); // (étape 705 : deux fois la vitesse des guerriers — et plus de poursuite ; étape 707 : quatre fois)
 export const WARRIOR = Object.freeze({ hp: 1, damage: 25, cadence: 2, speed: armySpeedOf('infantry', 2), edge: 1, minRun: 8 }); // (étape 683 : edge — la marge au bord ; minRun — le plus court trajet voulu) // (étape 679 : damage — 25 par coup, pour l'armée entière, comme une mine)
 /** Le rayon (m) d'une armée de `men` soldats (sa formation : le soldat le plus éloigné du centre, et sa carrure — army.js). */
 export function armyRadius(men) { // (étape 670 : la formation carrée — n × n bonshommes)
