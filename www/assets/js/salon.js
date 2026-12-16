@@ -398,6 +398,7 @@ async function enterGame(game) {
       onDrive: (x, z, aim, boost = false) => net.send('drive', { x, z, aim, ...(boost && { boost: true }) }), // (étape 653 : Le Grand Pillage — ma tourelle ; étape 662 : en boost)
       onNextLevel: () => net.send('next_level'), // (étape 671 : Tourelle shoot — l'hôte lance le niveau suivant)
       onUpgradeStat: (stat) => net.send('upgrade_stat', { stat }), // (étape 669 : Tourelle shoot — une capacité passive, contre des roues crantées)
+      onUsePower: (power) => net.send('use_power', { power }), // (étape 730 : Tourelle shoot — un bouclier, un éclair)
       onFire: (aim, dist) => net.send('fire', { aim, dist }), // (étape 656 : droit devant les canons, sur le cercle de visée)
       onMoveArmy: (id, x, z, opts = {}) => net.send('move_army', { id, x, z, ...(opts.group && { group: true }) }), // (étape 161 : en groupe, les chemins convergent)
       onMoveBarracks: (id, x, z) => net.send('move_barracks', { id, x, z }), // (étape 162 : la caserne marche)
@@ -875,6 +876,8 @@ function handleMessage(msg) {
     case 'level_start': // … le suivant commence
     case 'game_retry':  // … étape 664 : « Réessayer » — la partie reprend au niveau 1
     case 'stat_up':     // … étape 669 : une capacité passive augmentée
+    case 'power_used':  // … étape 730 : un bouclier, un éclair lancé
+    case 'shield_hit':  // … étape 730 : un bouclier touché (brisé)
       gameHandle?.onEvent?.(msg);
       return;
 

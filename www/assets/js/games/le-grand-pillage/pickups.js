@@ -12,7 +12,12 @@ export const BOOST_COLOR = '#818cf8';
 export const BOOST_ICON = 'M12 2C13 6 18 8 18 13C18 16.3 15.3 19 12 19C8.7 19 6 16.3 6 13C6 10 8 8 9 6C9 8 10 9 11 9C11 6 11 4 12 2Z';
 /** Étape 672 : la croix de santé (toute la vie de la tourelle). */
 export const HEAL_COLOR = '#f43f5e';
-const COLORS = { boost: BOOST_COLOR, heal: HEAL_COLOR };
+/** Étape 730 : le mitraillage (trois balles), le bouclier, l'éclair — leurs couleurs et leurs tracés (SVG, 24 × 24). */
+export const GATLING_COLOR = '#fb923c', SHIELD_COLOR = '#22d3ee', LIGHTNING_COLOR = '#facc15';
+export const GATLING_ICON = 'M4 21V11Q4 6 6 3Q8 6 8 11V21Z M10 21V11Q10 6 12 3Q14 6 14 11V21Z M16 21V11Q16 6 18 3Q20 6 20 11V21Z';
+export const SHIELD_ICON = 'M12 2L20 5V11C20 16 16.5 19.8 12 22C7.5 19.8 4 16 4 11V5Z';
+export const LIGHTNING_ICON = 'M13 2L4 14H11L10 22L20 9H13Z';
+const COLORS = { boost: BOOST_COLOR, heal: HEAL_COLOR, gatling: GATLING_COLOR, shield: SHIELD_COLOR, lightning: LIGHTNING_COLOR };
 
 const HOVER_Y = 3.2;   // m : la hauteur de l'icône au-dessus du sol
 const SIZE = 3.4;      // m : la hauteur de l'icône
@@ -50,6 +55,26 @@ function crossShape() {
     s.lineTo(mx, my);
   }
   return s;
+}
+
+/** Étape 730 : un tracé SVG (M L H V Q C Z, en absolu) en formes plates — y vers le haut, de hauteur ~SIZE (centrées ensuite). */
+function svgShapes(d, height = SIZE) {
+  const k = height / 20, P = (x, y) => [(x - 12) * k, (12 - y) * k];
+  const shapes = [], tok = d.match(/[MLHVQCZ]|-?\d*\.?\d+/g);
+  let s = null, x = 0, y = 0, i = 0, cmd = '';
+  const num = () => Number(tok[i++]);
+  while (i < tok.length) {
+    if (/[MLHVQCZ]/.test(tok[i])) cmd = tok[i++];
+    if (cmd === 'M') { x = num(); y = num(); s = new THREE.Shape(); shapes.push(s); s.moveTo(...P(x, y)); cmd = 'L'; }
+    else if (cmd === 'L') { x = num(); y = num(); s.lineTo(...P(x, y)); }
+    else if (cmd === 'H') { x = num(); s.lineTo(...P(x, y)); }
+    else if (cmd === 'V') { y = num(); s.lineTo(...P(x, y)); }
+    else if (cmd === 'Q') { const a = [num(), num()]; x = num(); y = num(); s.quadraticCurveTo(...P(...a), ...P(x, y)); }
+    else if (cmd === 'C') { const a = [num(), num()], b = [num(), num()]; x = num(); y = num(); s.bezierCurveTo(...P(...a), ...P(...b), ...P(x, y)); }
+    else if (cmd === 'Z') { s.closePath(); cmd = ''; }
+    else i++;
+  }
+  return shapes;
 }
 
 /** Une petite texture de halo (un dégradé radial blanc), partagée. */
@@ -107,7 +132,7 @@ export function createPickups({ scene, groundY = 0 }) {
     geo.center();
     return { geo, edges: new THREE.EdgesGeometry(geo, 35) };
   };
-  const shapes = { boost: extrude(flameShape()), heal: extrude(crossShape()) }; // (étape 672 : la forme de chaque bonus)
+  const shapes = { boost: extrude(flameShape()), heal: extrude(crossShape()), gatling: extrude(svgShapes(GATLING_ICON)), shield: extrude(svgShapes(SHIELD_ICON, SIZE * 0.85)), lightning: extrude(svgShapes(LIGHTNING_ICON)) }; // (étape 672 : la forme de chaque bonus ; étape 730 : les capacités actives)
   const ringGeo = new THREE.RingGeometry(1.5, 1.75, 48).rotateX(-Math.PI / 2);
   const glow = glowTexture();
   const items = new Map(); // id -> { node, holo, lineMat, haloMat, ringMat, ptsMat, pts, speeds, age, taking }

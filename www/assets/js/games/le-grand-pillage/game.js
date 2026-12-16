@@ -30,15 +30,17 @@
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY } from '../../engine/pillage.js';
+import { GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
 import { noFog } from '../../biomes/abondance/fog-of-war.js';
 import { createArmies } from '../../biomes/abondance/army.js';
 import { createEffects } from '../../biomes/abondance/effects.js';
-import { loadKeys, createKeySettings } from './keys.js';
-import { createPickups, BOOST_COLOR, BOOST_ICON } from './pickups.js';
+import { loadKeys, createKeySettings, keyName } from './keys.js';
+import { createPickups, BOOST_COLOR, BOOST_ICON, GATLING_COLOR, GATLING_ICON, SHIELD_COLOR, SHIELD_ICON, LIGHTNING_COLOR, LIGHTNING_ICON } from './pickups.js';
+import { createShieldBubbles } from '../../biomes/abondance/shield-bubble.js'; // (étape 730 : le bouclier de Livion)
+import { createShieldAura } from '../../biomes/abondance/shield-aura.js'; // (étape 730 : l'aura anti-foudre — les ennemis paralysés)
 import { createBoostTrail } from './boost-trail.js';
 import { rockPatches, createScenery } from './scenery.js'; // (étape 699 : le décor de l'île) // (étape 694 : la traînée de feu du boost)
 import { SEL_RING_SPIN, SEL_RING_WIDTH } from '../../biomes/abondance/sel-ring.js';
@@ -88,6 +90,11 @@ const SFX_MINE_BOOM = new URL('../../../audio/abondance/effets/mine-explosion.mp
 const SFX_MINE_DOWN = new URL('../../../audio/abondance/effets/mine-destruction.mp3', import.meta.url).href;
 const SFX_TURRET_DOWN = new URL('../../../audio/abondance/effets/tourelle-destruction.mp3', import.meta.url).href;
 const SFX_PICKUP = new URL('../../../audio/abondance/effets/livion-bouclier-on.mp3', import.meta.url).href; // (étape 662 : un bonus ramassé)
+// Étape 730 : le bouclier (les sons du bouclier de Livion), l'éclair (celui de la protection anti-foudre)
+const SFX_SHIELD_ON = new URL('../../../audio/abondance/effets/livion-bouclier-on.mp3', import.meta.url).href;
+const SFX_SHIELD_BREAK = new URL('../../../audio/abondance/effets/livion-bouclier-break.mp3', import.meta.url).href;
+const SFX_ANTIBOLT = new URL('../../../audio/abondance/effets/anti-foudre.mp3', import.meta.url).href;
+const SHIELD_R = 5, SHIELD_H = 9; // m : le dôme autour de la tourelle
 const SFX_STAT_UP = new URL('../../../audio/abondance/ui/notification.mp3', import.meta.url).href; // (étape 669 : une capacité augmentée)
 const SFX_GEARS = new URL('../../../audio/abondance/ui/achat.mp3', import.meta.url).href;         // (… des roues crantées gagnées)
 const SFX_WARRIOR_DOWN = new URL('../../../audio/abondance/effets/armee-mort.mp3', import.meta.url).href;      // (… une armée de guerriers détruite)
@@ -133,6 +140,10 @@ const STAT_UI = [
   { key: 'reload', label: 'Recharge', c1: '#6d28d9', c2: '#c084fc', icon: svg('<path d="M7 3h10M7 21h10"/><path d="M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/>'), real: (v) => `${fr(v, 2)} s entre deux tirs` },
   { key: 'speed', label: 'Vitesse', c1: '#0e7490', c2: '#22d3ee', icon: svg('<path d="M4 6l6 6-6 6M12 6l6 6-6 6"/>'), real: (v) => `${fr(v, 2)} m/s` },
   { key: 'boost', gauge: true, active: true, label: 'Boost', c1: '#4338ca', c2: BOOST_COLOR, icon: svg(`<path d="${BOOST_ICON}"/><path d="M8 22h8"/>`), real: (v) => `réserve de ${fr(v, 1)} s — vitesse × 2 (Espace)` },
+  // (étape 730 : les capacités actives ramassées — le mitraillage (une jauge), le bouclier et l'éclair (des charges, une touche))
+  { key: 'gatling', gauge: true, active: true, power: true, label: 'Mitraillage', c1: '#9a3412', c2: GATLING_COLOR, icon: svg(`<path d="${GATLING_ICON}"/>`) },
+  { key: 'shield', active: true, power: true, label: 'Bouclier', c1: '#155e75', c2: SHIELD_COLOR, icon: svg(`<path d="${SHIELD_ICON}"/>`) },
+  { key: 'lightning', active: true, power: true, label: 'Éclair', c1: '#854d0e', c2: LIGHTNING_COLOR, icon: svg(`<path d="${LIGHTNING_ICON}"/>`) },
   { key: 'hp', raw: true, label: 'Points de vie', c1: '#b91c1c', c2: '#f87171', icon: svg('<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/>'), real: (v) => `${fr(v, 0)} PV` },
 ];
 
@@ -140,7 +151,7 @@ function defaultRendererFactory(canvas) {
   return new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'default' });
 }
 
-export async function createGame({ container, game = {}, onDrive, onFire, onUpgradeStat, onNextLevel, onCloseGame, onRetry, onCheat, onPause, onResume, onClientLog, rendererFactory = defaultRendererFactory } = {}) {
+export async function createGame({ container, game = {}, onDrive, onFire, onUpgradeStat, onUsePower, onNextLevel, onCloseGame, onRetry, onCheat, onPause, onResume, onClientLog, rendererFactory = defaultRendererFactory } = {}) {
   // ----- La carte -----
   // (étape 683 : l'île grandit au fil des niveaux — la carte du niveau en cours, refaite quand son rayon change : setMapFor)
   let mapRadius = levelRadius(game.level ?? 1);
@@ -191,12 +202,18 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   preloadMusic(MUSIC);
   duckMusic(1, 0);
   playMusic(MUSIC); // (étape 689 : dès l'entrée dans la partie)
-  preloadSfx([SFX_BOOST, ...SFX_MOTORS, ...SFX_POPS, SFX_PICKUP, ...SFX_SHOTS, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN, ...Object.values(SFX_FIGHT)]); // (étape 723 : les sons des attaques, le séisme compris)
+  // (étape 730 : les boucliers — posés au niveau du sol ; les ennemis paralysés par l'éclair — l'aura anti-foudre, plus dense)
+  const shieldRoot = new THREE.Group();
+  shieldRoot.position.y = GROUND_Y;
+  scene.add(shieldRoot);
+  const shieldFx = createShieldBubbles({ scene: shieldRoot });
+  preloadSfx([SFX_SHIELD_ON, SFX_SHIELD_BREAK, SFX_ANTIBOLT, SFX_BOOST, ...SFX_MOTORS, ...SFX_POPS, SFX_PICKUP, ...SFX_SHOTS, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN, ...Object.values(SFX_FIGHT)]); // (étape 723 : les sons des attaques, le séisme compris)
 
   // ----- Caméra : toute l'île à l'écran (zoom 1) ; la molette zoome un peu, la caméra suit alors ma tourelle -----
   let box = terrain.landBounds();
   let cx = (box.minX + box.maxX) / 2, cz = (box.minZ + box.maxZ) / 2;
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, CAM_DISTANCE * 4);
+  const stunAura = createShieldAura({ scene, camera, groundY: GROUND_Y, bolts: 9, period: 0.9, show: 0.3, size: 3 }); // (étape 730 : l'aura anti-foudre, plus dense)
   const fit = { half: 1, top: 1, bottom: 1 }; // le cadre de l'île entière (zoom 1), en m à l'écran autour de son centre
   let zoom = 1, zoomGoal = 1;
   const focus = new THREE.Vector2(cx, cz); // le point du sol au centre de l'écran
@@ -357,7 +374,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       box.append(plus);
     }
     stats.append(box);
-    return { u, box, value, fill, plus };
+    return { u, box, label, value, fill, plus };
   });
   const boostFill = statBoxes.find((b) => b.u.gauge)?.fill ?? null; // (étape 662 : la jauge de la réserve de boost)
   if (boostFill) boostFill.style.transition = 'width .1s linear';
@@ -368,6 +385,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     if (key === statsKey) return;
     statsKey = key;
     for (const { u, box, value, fill } of statBoxes) {
+      if (u.power) continue; // (étape 730 : les capacités ramassées — updatePowers)
       const lv = Math.max(1, Math.min(STAT_MAX_LEVEL, levels[u.key] ?? 1));
       shownLevels[u.key] = lv;
       value.textContent = u.gauge ? '' : u.raw ? fr(statValue(u.key, lv), 0) : String(lv); // (étape 661 : les PV et les dégâts, tels quels ; 663 : le boost, sa jauge seule)
@@ -377,6 +395,42 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     }
   }
   const shownLevels = {};
+  /**
+   * Étape 730 : les cases des capacités ramassées — le mitraillage : sa jauge ; le bouclier, l'éclair : leurs charges (×N), leur
+   * touche, et leur jauge (le bouclier : ce qu'il peut encore absorber ; l'éclair : la paralysie qui reste). Grisées sans rien.
+   */
+  let gatling = 0, stunEnd = 0;
+  const powers = { shield: 0, lightning: 0 };
+  function updatePowers() {
+    const t = myTurret();
+    for (const b of statBoxes) {
+      const { u } = b;
+      if (!u.power) continue;
+      let k = 0, val = '', label = u.label, tip = '', on = false;
+      if (u.key === 'gatling') {
+        k = gatling / GATLING.seconds; on = gatling > 0;
+        tip = `Mitraillage : clic gauche maintenu — un tir toutes les ${fr(GATLING.intervalMs / 1000, 1)} s, sans attendre la recharge, tant que la jauge n'est pas vide (${GATLING.seconds} s de tir). Un bonus rare (1 ennemi sur 50).`;
+      } else {
+        const n = powers[u.key] ?? 0, key = keyName(keys[u.key]);
+        val = n ? `×${n}` : ''; label = `${u.label} (${key})`;
+        if (u.key === 'shield') {
+          const left = t?.shield ?? 0;
+          k = left / SHIELD.hp; on = n > 0 || left > 0;
+          tip = `Bouclier (touche ${key}) : un dôme autour de la tourelle, qui absorbe ${SHIELD.hp} dégâts avant de se briser. ${n} charge${n > 1 ? 's' : ''}. Un bonus (1 ennemi sur 25).`;
+        } else {
+          k = Math.max(0, stunEnd - clock()) / LIGHTNING.ms; on = n > 0 || k > 0;
+          tip = `Éclair (touche ${key}) : tous les ennemis apparus sont paralysés ${LIGHTNING.ms / 1000} s. ${n} charge${n > 1 ? 's' : ''}. Un bonus très rare (1 ennemi sur 100).`;
+        }
+      }
+      const w = `${Math.max(0, Math.min(1, k)) * 100}%`;
+      if (b.fill.style.width !== w) b.fill.style.width = w;
+      if (b.value.textContent !== val) b.value.textContent = val;
+      if (b.label.textContent !== label) b.label.textContent = label;
+      if (b.box.title !== tip) b.box.title = tip;
+      const op = on ? '1' : '.5';
+      if (b.box.style.opacity !== op) b.box.style.opacity = op;
+    }
+  }
   /** Étape 669 : mes roues crantées — le compteur, et les boutons « +1 » (assez de roues, pas au plafond, partie en cours). */
   function showGears(n) {
     gears = Math.max(0, n | 0);
@@ -683,6 +737,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       const next = turretStats(levels);
       st = next;
       if (t.boostMax !== undefined && (t.boostMax !== fuelMax || (t.boost ?? 0) > fuel + 0.5)) { fuelMax = t.boostMax; fuel = t.boost ?? fuelMax; } // (un niveau commence, ou la réserve remplie)
+      if (t.gatling !== undefined) gatling = t.gatling; // (étape 730 : ce que le serveur a)
+      if (t.powers) Object.assign(powers, t.powers);
       aimDist = shotDistance(aimDist, st.range);
     }
   }
@@ -815,11 +871,19 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const onKeyDown = (e) => {
     if (!Object.values(keys).includes(e.code) || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === keys.boost && !e.repeat) tapUntil = performance.now() + BOOST_TAP_S * 1000; // (un appui bref : un petit boost)
+    if (!e.repeat && (e.code === keys.shield || e.code === keys.lightning)) usePower(e.code === keys.shield ? 'shield' : 'lightning'); // (étape 730)
     held.add(e.code);
     e.preventDefault();
   };
   const onKeyUp = (e) => { held.delete(e.code); if (Object.values(keys).includes(e.code) && !typing(e)) e.preventDefault(); }; // (Espace n'appuie pas sur un bouton)
-  const onBlur = () => held.clear();
+  const onBlur = () => { held.clear(); mouseHeld = false; };
+  /** Étape 730 : lancer un bouclier, un éclair (une charge ; le serveur l'annonce à tous : power_used). */
+  function usePower(kind) {
+    const t = cleared === null ? myTurret() : null;
+    if (!t || ended || locked() || pausedAt !== null || dying.has(t.id) || !(powers[kind] > 0)) return;
+    if (kind === 'shield' && t.shield > 0) return; // (un seul à la fois)
+    onUsePower?.(kind);
+  }
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onBlur);
@@ -847,17 +911,31 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     if (!document.hidden) effects.fireball(tx, tz, 2.4, 0.3);
     playSfx(SFX_SHOTS[Math.floor(Math.random() * SFX_SHOTS.length)], { volume: volume ?? (id === myTurret()?.id ? 0.7 : 0.45) });
   }
+  let mouseHeld = false; // (étape 730 : le clic gauche maintenu — le mitraillage)
+  /** Un tir, si possible : la recharge finie — étape 730 : ou, avec du mitraillage, GATLING.intervalMs après le précédent. */
+  function tryFire() {
+    const t = myTurret(), s = t && shown.get(t.id);
+    if (!s || cleared !== null || ended || locked() || pausedAt !== null || dying.has(t.id)) return; // (étape 697 : elle surchauffe) // (le décompte, la pause)
+    const since = performance.now() - lastShot;
+    let gat = false;
+    if (since < st.reloadMs) { // (encore en recharge)
+      if (!(gatling > 0) || since < GATLING.intervalMs) return;
+      gat = true;
+    }
+    lastShot = performance.now();
+    if (gat) gatling = Math.max(0, gatling - GATLING.intervalMs / 1000);
+    const [tx, tz] = shotImpact(map, s.x, s.z, s.a, aimDist, st.range); // (droit devant les canons, sur le cercle de visée)
+    showShot(t.id, tx, tz, false, gat ? 0.4 : null); // (tout de suite, ici ; les autres le voient par le serveur)
+    onFire?.(r2(s.a), r2(aimDist));
+  }
   const onDown = (e) => {
     canvas.focus({ preventScroll: true });
     onMove(e);
     if (e.button !== 0) return;
-    const t = myTurret(), s = t && shown.get(t.id);
-    if (!s || cleared !== null || ended || locked() || pausedAt !== null || dying.has(t.id) || performance.now() - lastShot < st.reloadMs) return; // (étape 697 : elle surchauffe) // (le décompte, la pause, ou encore en recharge)
-    lastShot = performance.now();
-    const [tx, tz] = shotImpact(map, s.x, s.z, s.a, aimDist, st.range); // (droit devant les canons, sur le cercle de visée)
-    showShot(t.id, tx, tz); // (tout de suite, ici ; les autres le voient par le serveur)
-    onFire?.(r2(s.a), r2(aimDist));
+    mouseHeld = true;
+    tryFire();
   };
+  const onUp = (e) => { if (e.button === 0) mouseHeld = false; };
   const onLeave = () => { mouse.in = false; };
   const onWheel = (e) => {
     e.preventDefault();
@@ -865,6 +943,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   };
   const noMenu = (e) => e.preventDefault();
   canvas.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointerup', onUp); // (étape 730 : relâché n'importe où)
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerleave', onLeave);
   canvas.addEventListener('wheel', onWheel, { passive: false });
@@ -1027,6 +1106,21 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     for (const [k, h] of fightSfx) if (!wantFights.has(k)) { h.stop(0.8); fightSfx.delete(k); }
     for (const [k, f] of wantFights) if (!fightSfx.has(k)) fightSfx.set(k, playSfxHandle(f.url, { loop: true, volume: 0.5, fadeIn: 0.6 }));
     if (boostFill) boostFill.style.width = `${fuelMax ? (fuel / fuelMax) * 100 : 0}%`;
+    // (étape 730 : le mitraillage — le clic gauche maintenu ; les boucliers ; les ennemis paralysés ; les cases)
+    if (mouseHeld && gatling > 0) tryFire();
+    const shieldList = [];
+    if (cleared === null && !ended) for (const a of armyList) if (a.shield > 0 && !dying.has(a.id)) { const o = shown.get(a.id); if (o) shieldList.push({ key: `s${a.id}`, x: o.x, z: o.z, r: SHIELD_R, h: SHIELD_H, color: colorOf(a.owner) }); }
+    shieldFx.sync(shieldList, s, dt);
+    shieldFx.update(dt);
+    const stunList = [], nowS = clock();
+    if (cleared === null && !ended) for (const w of mineList) {
+      if (!((w.stunUntil ?? 0) > nowS) || (w.spawnAt ?? 0) > nowS) continue;
+      const p = armyPosAt(w, nowS);
+      const [r, h] = w.kind === 'mine' ? [2.2, 2.4] : w.kind === 'troll' ? [3.4, 11] : w.kind === 'turret' ? [2.6, 6] : [(w.men ?? 10) > 10 ? 4.2 : 3.2, 3.4];
+      stunList.push({ key: w.id, x: p.x, z: p.z, r, h });
+    }
+    stunAura.sync(stunList, s);
+    updatePowers();
     pickups.update(dt);
     effects.update(dt);
     armies.update(dt, clock(), container.clientWidth, container.clientHeight);
@@ -1088,6 +1182,26 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         if (foeDown) playSfx(SFX_TURRET_DOWN, { volume: 0.7 }); // (étape 674 : une tourelle ennemie détruite)
       }
       if (msg?.type === 'turret_shot') for (const d of msg.drops ?? []) pickups.add(d);
+      if (msg?.type === 'turret_shot' && msg.owner === myId && msg.gatling !== undefined) { gatling = Math.min(gatling, msg.gatling); const t = myTurret(); if (t) t.gatling = msg.gatling; } // (étape 730 : la jauge du serveur)
+      if (msg?.type === 'power_used') { // (étape 730 : un bouclier, un éclair lancé)
+        syncClock(msg.serverTime);
+        const t = armyList.find((a) => a.id === msg.id);
+        if (t) { t.powers = msg.powers; if (msg.power === 'shield') t.shield = msg.shield; }
+        if (msg.owner === myId) Object.assign(powers, msg.powers);
+        if (msg.power === 'shield') playSfx(SFX_SHIELD_ON, { volume: t?.owner === myId ? 0.85 : 0.5 });
+        else {
+          const ids = new Set(msg.ids ?? []);
+          for (const m of mineList) if (ids.has(m.id)) { const p = armyPosAt(m, clock()); Object.assign(m, { x: p.x, z: p.z, path: [], at: clock(), stunUntil: msg.until, engaged: false }); }
+          stunEnd = msg.until;
+          pushArmies();
+          playSfx(SFX_ANTIBOLT, { volume: 0.9 });
+        }
+      }
+      if (msg?.type === 'shield_hit') { // (étape 730 : un bouclier touché — brisé à 0)
+        const t = armyList.find((a) => a.id === msg.id);
+        if (t) t.shield = msg.shield;
+        if (msg.broke) { shieldFx.shatter(`s${msg.id}`); playSfx(SFX_SHIELD_BREAK, { volume: msg.owner === myId ? 0.9 : 0.55 }); }
+      }
       if (msg?.type === 'turret_shot' && msg.gain && msg.owner === myId) { showGears(msg.gears ?? gears + msg.gain); playSfx(SFX_GEARS, { volume: 0.6 }); } // (étape 669 : des roues crantées gagnées)
       if (msg?.type === 'stat_up') { // (étape 669 : une capacité passive augmentée)
         const t = armyList.find((a) => a.id === msg.id);
@@ -1097,7 +1211,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       if (msg?.type === 'pickup') { // un bonus ramassé
         pickups.collect(msg.id);
         if (msg.kind === 'heal') { const t = armyList.find((a) => a.id === msg.by); if (t && msg.hp !== undefined) t.hp = msg.hp; } // (étape 672 : la croix de santé — tous les PV)
-        if (msg.owner === myId) { if (msg.kind !== 'heal') fuel = msg.boost ?? fuelMax; playSfx(SFX_PICKUP, { volume: 0.75 }); }
+        if (msg.owner === myId) { if (msg.kind === 'boost') fuel = msg.boost ?? fuelMax; playSfx(SFX_PICKUP, { volume: 0.75 }); }
+        { const t = armyList.find((a) => a.id === msg.by); if (t) { if (msg.gatling !== undefined) t.gatling = msg.gatling; if (msg.powers) t.powers = msg.powers; } } // (étape 730 : le mitraillage, les charges)
+        if (msg.owner === myId) { if (msg.gatling !== undefined) gatling = msg.gatling; if (msg.powers) Object.assign(powers, msg.powers); }
       }
       if (msg?.type === 'mine_boom') { // une mine explose contre une tourelle
         syncClock(msg.serverTime);
@@ -1207,6 +1323,11 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         warm.update(0.016, 200, 800, 600);
         const pk = createPickups({ scene: root, groundY });
         pk.add({ id: 1, kind: 'boost', x: X, z: Z + 50 }); pk.add({ id: 2, kind: 'heal', x: X + 10, z: Z + 50 });
+        pk.add({ id: 3, kind: 'gatling', x: X + 20, z: Z + 50 }); pk.add({ id: 4, kind: 'shield', x: X + 30, z: Z + 50 }); pk.add({ id: 5, kind: 'lightning', x: X + 40, z: Z + 50 }); // (étape 730)
+        const sb = createShieldBubbles({ scene: root }); // (étape 730 : le bouclier, et ses éclats)
+        sb.sync([{ key: 'w', x: X - 30, z: Z, r: SHIELD_R, h: SHIELD_H, color: '#38bdf8' }], 0, 0.6); sb.shatter('w'); sb.update(0.016);
+        const sa = createShieldAura({ scene: root, camera: cam, groundY, bolts: 9, period: 0.9, show: 0.3, size: 3 }); // (… l'aura des ennemis paralysés)
+        for (let k = 0; k < 6; k++) sa.sync([{ key: 1, x: X + 20, z: Z + 30, r: 3.2, h: 3.4 }], k * 0.1);
         pk.update(0.016); pk.collect(2); pk.update(0.016);
         fx?.muzzleFlash(X, 3, Z + 70, 1, 0, 0.55); fx?.fireball(X + 20, Z + 70, 2.4, 0.3); fx?.fireball(X + 40, Z + 70, 3.2, 0.45);
         // (étape 711 : ce qui n'arrivait qu'en partie — l'explosion d'une mine, la salve et le tir des canonniers, le tir de la
@@ -1270,12 +1391,13 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
       canvas.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointerup', onUp);
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerleave', onLeave);
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', noMenu);
       if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); }
-      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); markGeo.dispose(); ruler.geometry.dispose(); rulerMat.dispose(); armies.dispose(); effects.dispose(); for (const tr of boostTrails.values()) tr.dispose(); pickups.dispose(); } catch (err) { console.error(err); }
+      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); markGeo.dispose(); ruler.geometry.dispose(); rulerMat.dispose(); armies.dispose(); effects.dispose(); for (const tr of boostTrails.values()) tr.dispose(); pickups.dispose(); shieldFx.dispose(); stunAura.dispose(); } catch (err) { console.error(err); }
       island.dispose(); scenery.dispose(); ocean?.dispose(); falls?.dispose();
       markMat.dispose(); zoneGeo.dispose();
       spawnFillGeo.dispose(); spawnRingGeo.dispose(); spawnFillMat.dispose(); spawnRingMat.dispose(); spawnFill.dispose(); spawnRing.dispose(); // (étape 714)

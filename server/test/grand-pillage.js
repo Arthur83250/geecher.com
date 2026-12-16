@@ -325,8 +325,8 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   });
 
   await step('étape 672 : chaque ennemi lâche une croix de santé à 10 %, sinon un boost à 50 % ; la croix rend tous les PV', async () => {
-    assert.deepEqual({ ...pill.DROP_CHANCE }, { heal: 0.1, boost: 0.5 });
-    const n = { heal: 0, boost: 0, none: 0 };
+    assert.deepEqual({ ...pill.DROP_CHANCE }, { lightning: 0.01, gatling: 0.02, shield: 0.04, heal: 0.1, boost: 0.5 }); // (étape 730)
+    const n = { lightning: 0, gatling: 0, shield: 0, heal: 0, boost: 0, none: 0 };
     let total = 0;
     for (let seed = 1; seed <= 200; seed++) {
       const g = pill.newGame([{ id: 'a', color: 0 }], 0, seed);
@@ -335,7 +335,8 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(total, 200 * pill.LEVELS[0].warriors);
     assert.ok(Math.abs(n.heal / total - 0.1) < 0.03, `croix : ${n.heal}`);
     assert.ok(Math.abs(n.boost / total - 0.5) < 0.05, `boost : ${n.boost}`);
-    assert.ok(Math.abs(n.none / total - 0.4) < 0.05, `rien : ${n.none}`);
+    assert.ok(Math.abs(n.none / total - 0.33) < 0.05, `rien : ${n.none}`); // (étape 730 : les trois capacités actives en plus)
+    assert.ok(n.lightning > 0 && n.lightning < n.gatling && n.gatling < n.shield && n.shield < n.heal, `éclair ${n.lightning}, mitraillage ${n.gatling}, bouclier ${n.shield}`);
     // (la croix ramassée : tous les PV)
     const g = pill.newGame([{ id: 'a', color: 0 }], 0, 32);
     const t = g.armies[0], now = g.levelAt + 1000;
@@ -747,6 +748,69 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     Object.assign(w, { x: Math.round((t.x + Math.sin(aim) * 8) * 100) / 100, z: Math.round((t.z + Math.cos(aim) * 8) * 100) / 100, path: [], at, hp: 1, men: 1 });
     const res = pill.fire(g, 'a', { aim, dist: 8 }, at);
     assert.deepEqual([res.shot.hits[0].id, res.shot.hits[0].hp, res.shot.gain, g.gears.a], [w.id, 0, 8, 8]);
+  });
+
+  await step('étape 730 : les capacités actives ramassées — le mitraillage (clic maintenu, sans recharge), le bouclier (50 dégâts absorbés), l\'éclair (5 s de paralysie)', async () => {
+    const g = pill.newGame([{ id: 'a', color: 0 }], 0, 90);
+    pill.gotoLevel(g, 1, 0, { n: 1, warriors: 3, pillagers: 1, mines: 1, men: 10 }); spawned(g);
+    const t = g.armies[0], now = g.levelAt + 1000;
+    for (const e of [...g.mines, ...g.warriors]) delete e.drop;
+    t.hp = t.maxHp = 1000;
+    // (ramassés : la jauge pleine ; une charge de plus, au plus POWER_MAX)
+    g.pickups.push({ id: 91, kind: 'gatling', x: t.x, z: t.z }, { id: 92, kind: 'shield', x: t.x, z: t.z }, { id: 93, kind: 'lightning', x: t.x, z: t.z });
+    const got = pill.step(g, g.levelAt).filter((e) => e.type === 'pickup');
+    assert.deepEqual(got.map((e) => e.kind).sort(), ['gatling', 'lightning', 'shield']);
+    assert.deepEqual([t.gatling, t.powers], [pill.GATLING.seconds, { shield: 1, lightning: 1 }]);
+    assert.deepEqual(pill.armiesMessage(g, now).armies[0].powers, { shield: 1, lightning: 1 });
+    // (le mitraillage : un tir normal, puis un toutes les 100 ms pendant la recharge — la jauge se vide d'autant)
+    for (const w of g.warriors) Object.assign(w, { x: 500, z: 500, path: [] }); for (const m of g.mines) Object.assign(m, { x: 500, z: 500, path: [] });
+    assert.ok(pill.fire(g, 'a', { aim: 0, dist: 8 }, now).ok);
+    assert.equal(t.gatling, pill.GATLING.seconds, 'recharge finie : rien de pris');
+    assert.equal(pill.fire(g, 'a', { aim: 0, dist: 8 }, now + 50).code, 'reloading', 'trop tôt');
+    const r = pill.fire(g, 'a', { aim: 0, dist: 8 }, now + 100);
+    assert.ok(r.ok);
+    assert.deepEqual([t.gatling, r.shot.gatling], [pill.GATLING.seconds - 0.1, pill.GATLING.seconds - 0.1]);
+    let at = now + 100, shots = 1;
+    while (t.gatling > 0) { at += 100; assert.ok(pill.fire(g, 'a', { aim: 0, dist: 8 }, at).ok); shots++; }
+    assert.equal(shots, pill.GATLING.seconds * 10, '5 s de tir : 50 tirs');
+    assert.equal(pill.fire(g, 'a', { aim: 0, dist: 8 }, at + 100).code, 'reloading', 'la jauge vide : la recharge revient');
+    // (le bouclier : il absorbe 50 dégâts — les PV ne bougent pas — puis se brise ; le reste passe)
+    const T = 1e6;
+    assert.equal(pill.usePower(g, 'a', { power: 'nope' }, T).code, 'bad_message');
+    const sh = pill.usePower(g, 'a', { power: 'shield' }, T);
+    assert.ok(sh.ok && sh.event.type === 'power_used' && sh.event.shield === pill.SHIELD.hp);
+    assert.deepEqual([t.shield, t.powers.shield], [50, 0]);
+    assert.equal(pill.usePower(g, 'a', { power: 'shield' }, T).code, 'no_power');
+    const w = g.warriors.find((q) => q.kind === 'infantry');
+    g.warriors = [w]; g.mines = [];
+    Object.assign(w, { x: t.x + 1, z: t.z, path: [], at: T, hitAt: undefined, engaged: false });
+    let ev = pill.step(g, T);
+    const hit = ev.find((e) => e.type === 'warrior_hit');
+    assert.deepEqual([hit.hp, t.hp, t.shield], [1000, 1000, 25], 'absorbé');
+    assert.ok(ev.some((e) => e.type === 'shield_hit' && e.shield === 25 && !e.broke));
+    Object.assign(w, { hitAt: T - 10000 });
+    ev = pill.step(g, T + 10);
+    assert.ok(ev.some((e) => e.type === 'shield_hit' && e.broke), 'brisé');
+    assert.deepEqual([t.hp, t.shield], [1000, undefined]);
+    Object.assign(w, { hitAt: T - 10000 });
+    ev = pill.step(g, T + 20);
+    assert.equal(ev.find((e) => e.type === 'warrior_hit').hp, 975, 'plus de bouclier : les PV');
+    // (l'éclair : les ennemis apparus figés 5 s — ni coup ni marche ; ceux pas encore apparus, épargnés)
+    const late = { ...w, id: 9999, spawnAt: T + 1e5, at: T + 1e5, x: 300, z: 300 };
+    g.warriors.push(late);
+    const li = pill.usePower(g, 'a', { power: 'lightning' }, T + 30);
+    assert.ok(li.ok);
+    assert.deepEqual([li.event.ids, li.event.until], [[w.id], T + 30 + pill.LIGHTNING.ms]);
+    assert.equal(late.stunUntil, undefined);
+    Object.assign(w, { hitAt: T - 10000 });
+    assert.equal(pill.step(g, T + 1000).filter((e) => e.type === 'warrior_hit').length, 0, 'paralysé : pas de coup');
+    assert.deepEqual(pill.armiesMessage(g, T + 1000).warriors.find((q) => q.id === w.id).stunUntil, T + 30 + pill.LIGHTNING.ms);
+    assert.equal(pill.step(g, T + 30 + pill.LIGHTNING.ms + 10).filter((e) => e.type === 'warrior_hit').length, 1, '5 s plus tard : il frappe de nouveau');
+    // (« Réessayer » : plus rien)
+    t.gatling = 3; t.powers = { shield: 2, lightning: 0 }; t.shield = 10;
+    g.over = { reason: 'defeat' };
+    pill.retry(g, T + 1e6);
+    assert.deepEqual([t.gatling, t.powers, t.shield], [undefined, undefined, undefined]);
   });
 
   await step('étape 723 : les armées à 50 PV — autant de dégâts ; étape 724 : 20 soldats de 2,5 PV (3 × 3 en carré) ; 5 fois plus de roues', async () => {

@@ -40,6 +40,7 @@ const CLIENT_TYPES = new Set([
   'close_game',
   'next_level', // (étape 671 : Tourelle shoot — l'hôte lance le niveau suivant)
   'upgrade_stat', // (étape 669 : Tourelle shoot — augmenter une capacité passive)
+  'use_power', // (étape 730 : Tourelle shoot — lancer un bouclier, un éclair)
   'retry_game', // (étape 664 : Le Grand Pillage — rejouer depuis le niveau 1, après la fin de partie)
   'upgrade',
   'repair',

@@ -1534,7 +1534,15 @@ class RoomManager {
       if (game.god && pillage.maxStats(game, player.id)) { room.broadcast(pillage.armiesMessage(game, now)); game.sentAt = now; game.dirty = false; } // (étape 716 : et ma tourelle au maximum)
       return reply(true, game.god ? 'Mode dieu : les tourelles ne perdent plus de PV ; la tienne, au maximum.' : 'Mode dieu désactivé.');
     }
-    if (words.length !== 2 || words[0] !== 'niveau') return reply(false, 'Commande inconnue (niveau N, god).');
+    if (words.length === 1 && words[0] === 'bonus') { // (étape 730 : les capacités actives ramassées — le mitraillage plein, 3 boucliers, 3 éclairs)
+      const t = game.armies.find((a) => a.owner === player.id);
+      if (!t) return reply(false, 'Pas de tourelle.');
+      t.gatling = pillage.GATLING.seconds; t.powers = { shield: 3, lightning: 3 };
+      this.log('cheat', room.code, player.id, 'bonus');
+      room.broadcast(pillage.armiesMessage(game, now)); game.sentAt = now; game.dirty = false;
+      return reply(true, 'Mitraillage plein, 3 boucliers, 3 éclairs.');
+    }
+    if (words.length !== 2 || words[0] !== 'niveau') return reply(false, 'Commande inconnue (niveau N, god, bonus).');
     const n = Number(words[1]), max = pillage.LEVELS.length;
     if (!/^\d{1,3}$/.test(words[1]) || n < 1 || n > max) return reply(false, `Usage : niveau N (N de 1 à ${max}).`);
     this.log('cheat', room.code, player.id, 'niveau', n);
@@ -1552,6 +1560,17 @@ class RoomManager {
     if (!res.ok) return res;
     room.broadcast(res.event);
     room.broadcast(pillage.armiesMessage(room.game, now)); room.game.sentAt = now; room.game.dirty = false;
+    return res;
+  }
+
+  /** Étape 730 : Tourelle shoot — lancer une capacité active ramassée (msg = { power }) : un bouclier, un éclair. */
+  pillagePower(room, player, msg, now = Date.now()) {
+    if (room.phase !== 'playing' || !room.game?.pillage || (room.game.loading && !room.game.loading.go)) return fail('bad_phase');
+    if (room.game.pause) return { ok: false, code: 'paused', silent: true };
+    const res = pillage.usePower(room.game, player.id, msg, now);
+    if (!res.ok) return res;
+    room.broadcast(res.event);
+    if (msg.power === 'lightning') { room.broadcast(pillage.armiesMessage(room.game, now)); room.game.sentAt = now; room.game.dirty = false; } // (les ennemis figés là où ils sont)
     return res;
   }
 

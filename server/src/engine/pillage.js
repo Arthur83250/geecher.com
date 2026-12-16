@@ -193,7 +193,21 @@ export const RESPAWN_HP = 10;
  * Étape 672 : ce que lâche un ennemi détruit — un seul tirage par ennemi (au début du niveau) : une croix de santé (`heal`, la
  * tourelle qui la ramasse retrouve tous ses PV) à 10 %, sinon un bonus de boost à 50 %, sinon rien.
  */
-export const DROP_CHANCE = Object.freeze({ heal: 0.1, boost: 0.5 });
+// Étape 730 : trois bonus de plus, des capacités ACTIVES — l'éclair (1 fois sur 100), le mitraillage (1 sur 50), le bouclier (1 sur
+// 25) ; toujours un seul tirage par ennemi, donc un seul bonus au plus (dans cet ordre : les plus rares d'abord).
+export const DROP_CHANCE = Object.freeze({ lightning: 0.01, gatling: 0.02, shield: 0.04, heal: 0.1, boost: 0.5 });
+/**
+ * Étape 730 : les capacités actives ramassées. Le MITRAILLAGE — une jauge (comme le boost, `seconds` pleine) : clic gauche
+ * maintenu, la tourelle tire toutes les `intervalMs` ms sans attendre sa recharge ; chaque tir avant la fin de la recharge vide
+ * la jauge d'autant. Le BOUCLIER — un dôme autour de la tourelle, qui absorbe `hp` dégâts avant de se briser. L'ÉCLAIR — tous
+ * les ennemis déjà apparus paralysés `ms` ms (ni marche, ni attaque, ni explosion). Bouclier et éclair : des charges (au plus
+ * POWER_MAX chacun), lancées par leur touche (usePower).
+ */
+export const GATLING = Object.freeze({ seconds: 5, intervalMs: 100 });
+export const SHIELD = Object.freeze({ hp: 50 });
+export const LIGHTNING = Object.freeze({ ms: 5000 });
+export const POWERS = Object.freeze(['shield', 'lightning']);
+export const POWER_MAX = 9;
 /**
  * Étape 663 : les guerriers — PV par soldat (étape 664 : 1 — une armée de 10 soldats a 10 PV), dégâts d'un coup de l'armée (étape 679 : 25 ; toutes les `cadence` s, au contact), vitesse (celle
  * de la Guerre, avec l'amélioration de vitesse : 1,7 × 1,8 m/s) ; étape 683 : ils vont tout droit d'un bord de l'île à l'autre (line).
@@ -444,10 +458,10 @@ export function startLevel(game, n, now, def = LEVELS[Math.max(0, Math.min(LEVEL
     const f = { id: game.nextMineId++, kind: 'turret', owner: 'enemy', hp: FOE_TURRET.hp, maxHp: FOE_TURRET.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: FOE_TURRET.speed }; // (étape 717 : elle part à la poursuite à son apparition)
     game.warriors.push(f); all.push(f);
   }
-  for (const e of all) { // (étape 672 : chaque ennemi, sa chance de lâcher un bonus — DROP_CHANCE)
+  for (const e of all) { // (étape 672 : chaque ennemi, sa chance de lâcher un bonus — DROP_CHANCE ; étape 730 : un seul tirage, un seul bonus)
     const r = rand(game);
-    if (r < DROP_CHANCE.heal) e.drop = 'heal';
-    else if (r < DROP_CHANCE.heal + DROP_CHANCE.boost) e.drop = 'boost';
+    let acc = 0;
+    for (const [kind, chance] of Object.entries(DROP_CHANCE)) { acc += chance; if (r < acc) { e.drop = kind; break; } }
   }
   const order = [...all]; // (étape 661 : l'heure où chacun apparaît, un par un jusqu'à la fin du décompte — dans un ordre mélangé)
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rand(game) * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
@@ -459,6 +473,14 @@ export function startLevel(game, n, now, def = LEVELS[Math.max(0, Math.min(LEVEL
 /** Étape 663 : la tourelle `t` perd `dmg` PV — détruite à 0 (gardée pour le niveau suivant), peut-être la fin de partie. */
 function hurt(game, t, dmg, events, now) {
   if (t.dyingAt != null) return; // (étape 697 : elle surchauffe déjà)
+  if (t.shield > 0) { // (étape 730 : le bouclier absorbe d'abord — brisé à 0)
+    const took = Math.min(t.shield, dmg);
+    t.shield = round2(t.shield - took); dmg -= took;
+    events.push({ type: 'shield_hit', id: t.id, owner: t.owner, shield: t.shield, broke: t.shield <= 0, serverTime: now });
+    if (t.shield <= 0) delete t.shield;
+    game.dirty = true;
+    if (dmg <= 0) return;
+  }
   if (game.god) return; // (étape 712 : la commande « god » — les tourelles des joueurs ne perdent plus de PV)
   t.hp = Math.max(0, t.hp - dmg);
   if (t.hp > 0) return;
@@ -500,7 +522,9 @@ function collect(game, t, now) {
     game.pickups = game.pickups.filter((q) => q !== d);
     if (d.kind === 'boost') t.boost = t.boostMax;
     if (d.kind === 'heal') t.hp = t.maxHp; // (étape 672 : la croix de santé)
-    events.push({ type: 'pickup', id: d.id, kind: d.kind, by: t.id, owner: t.owner, boost: round2(t.boost), hp: t.hp, serverTime: now });
+    if (d.kind === 'gatling') t.gatling = GATLING.seconds; // (étape 730 : la jauge du mitraillage, pleine)
+    if (POWERS.includes(d.kind)) t.powers = { ...t.powers, [d.kind]: Math.min(POWER_MAX, (t.powers?.[d.kind] ?? 0) + 1) }; // (… une charge de bouclier, d'éclair)
+    events.push({ type: 'pickup', id: d.id, kind: d.kind, by: t.id, owner: t.owner, boost: round2(t.boost), hp: t.hp, gatling: round2(t.gatling ?? 0), powers: { ...t.powers }, serverTime: now });
     game.dirty = true;
   }
   return events;
@@ -548,6 +572,7 @@ export function step(game, now) {
   for (const m of [...game.mines]) {
     if (game.over) break;
     if ((m.spawnAt ?? 0) > now) continue; // (étape 712 : pas encore apparue)
+    if ((m.stunUntil ?? 0) > now) continue; // (étape 730 : paralysée par l'éclair)
     let p = minePos(m, now);
     // (étape 710 : la tourelle la plus proche — dans sa zone : elle explose ; sinon elle la poursuit)
     let t = null, best = Infinity;
@@ -556,8 +581,10 @@ export function step(game, now) {
       game.mines = game.mines.filter((o) => o !== m);
       const drop = dropOf(game, m, p.x, p.z);
       const hit = game.armies.filter((a) => alive(a) && Math.hypot(a.x - p.x, a.z - p.z) <= MINE.range);
-      events.push({ type: 'mine_boom', id: m.id, x: round2(p.x), z: round2(p.z), r: MINE.range, target: t.id, hp: Math.max(0, t.hp - MINE.damage), hits: hit.map((a) => ({ id: a.id, hp: Math.max(0, a.hp - MINE.damage) })), ...(drop && { drop }), serverTime: now });
+      const boom = { type: 'mine_boom', id: m.id, x: round2(p.x), z: round2(p.z), r: MINE.range, target: t.id, serverTime: now };
+      events.push(boom);
       for (const a of hit) hurt(game, a, MINE.damage, events, now);
+      Object.assign(boom, { hp: t.hp, hits: hit.map((a) => ({ id: a.id, hp: a.hp })), ...(drop && { drop }) }); // (étape 730 : les PV après les coups — le bouclier, le mode dieu)
       game.dirty = true;
       continue;
     }
@@ -578,6 +605,7 @@ export function step(game, now) {
   for (const w of game.warriors ?? []) { // (étape 663 : les guerriers frappent la tourelle qu'ils touchent ; étape 683 : ils vont tout droit, d'un bord de l'île à l'autre)
     if (game.over) break;
     if ((w.spawnAt ?? 0) > now) continue; // (étape 712 : pas encore apparu)
+    if ((w.stunUntil ?? 0) > now) continue; // (étape 730 : paralysé par l'éclair)
     const p = armyPosAt(w, now);
     let t = null, best = Infinity;
     for (const a of game.armies) { if (!alive(a)) continue; const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < best) { best = d; t = a; } } // (étape 697 : pas une tourelle qui surchauffe)
@@ -589,8 +617,8 @@ export function step(game, now) {
       if (now - (w.hitAt ?? -Infinity) >= GUNNER.cadence * 1000) {
         w.hitAt = now;
         const dmg = GUNNER.damage;
-        events.push({ type: 'gunner_shot', id: w.id, target: t.id, x: round2(p.x), z: round2(p.z), tx: t.x, tz: t.z, dmg, hp: Math.max(0, t.hp - dmg), serverTime: now });
-        hurt(game, t, dmg, events, now);
+        const ev = { type: 'gunner_shot', id: w.id, target: t.id, x: round2(p.x), z: round2(p.z), tx: t.x, tz: t.z, dmg, serverTime: now };
+        events.push(ev); hurt(game, t, dmg, events, now); ev.hp = t.hp; // (étape 730 : ses PV après le coup)
       }
       continue;
     }
@@ -604,15 +632,15 @@ export function step(game, now) {
       if (now - (w.hitAt ?? -Infinity) >= WARRIOR.cadence * 1000) {
         w.hitAt = now;
         const dmg = WARRIOR.damage; // (étape 679 : 25, quel que soit le nombre de soldats)
-        events.push({ type: 'warrior_hit', id: w.id, target: t.id, dmg, hp: Math.max(0, t.hp - dmg), serverTime: now });
-        hurt(game, t, dmg, events, now);
+        const ev = { type: 'warrior_hit', id: w.id, target: t.id, dmg, serverTime: now };
+        events.push(ev); hurt(game, t, dmg, events, now); ev.hp = t.hp; // (étape 730)
       }
       continue;
     }
     // (étape 683 : plus de poursuite — tout droit jusqu'au bord, puis une nouvelle direction au hasard ; après un combat, il reprend
     // sa direction)
     if (w.engaged || !w.path?.length || p.arrived) {
-      const keep = w.engaged && Number.isFinite(w.dir); // (arrêtée pour combattre : elle reprend sa direction)
+      const keep = (w.engaged || w.stunned) && Number.isFinite(w.dir); // (arrêtée pour combattre — étape 730 : ou paralysée — : elle reprend sa direction)
       line(game, map, w, p, keep ? w.dir : null, now);
     }
   }
@@ -666,6 +694,7 @@ function line(game, map, w, p, dir, now) {
   }
   const path = best && best.d > 0.5 ? [[round2(p.x + best.ux * best.d), round2(p.z + best.uz * best.d)]] : [];
   Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path, dir: best ? round2(best.a) : w.dir, engaged: false });
+  delete w.stunned; // (étape 730)
   game.dirty = true;
 }
 
@@ -682,14 +711,14 @@ function giantStep(game, map, w, p, events, now) {
       w.hitAt += ticks * GIANT.tickMs;
       const dmg = Math.round(GIANT.dps * GIANT.tickMs / 1000) * ticks;
       for (const t of inZone) {
-        events.push({ type: 'quake_hit', id: w.id, target: t.id, dmg, hp: game.god ? t.hp : Math.max(0, t.hp - dmg), serverTime: now });
-        hurt(game, t, dmg, events, now);
+        const ev = { type: 'quake_hit', id: w.id, target: t.id, dmg, serverTime: now };
+        events.push(ev); hurt(game, t, dmg, events, now); ev.hp = t.hp; // (étape 730)
       }
     }
     return;
   }
   if (w.engaged || !w.path?.length || p.arrived) {
-    const keep = w.engaged && Number.isFinite(w.dir);
+    const keep = (w.engaged || w.stunned) && Number.isFinite(w.dir); // (étape 730 : paralysé — il reprend sa direction)
     line(game, map, w, p, keep ? w.dir : null, now);
   }
 }
@@ -712,8 +741,8 @@ function foeStep(game, map, f, p, t, best, events, now) {
   if (!inRange || now - (f.shotAt ?? -Infinity) < FOE_TURRET.reloadMs) return;
   f.shotAt = now;
   const dmg = FOE_TURRET.damage;
-  events.push({ type: 'foe_shot', id: f.id, target: t.id, x: round2(p.x), z: round2(p.z), tx: t.x, tz: t.z, aim: round2(Math.atan2(t.x - p.x, t.z - p.z)), dmg, hp: Math.max(0, t.hp - dmg), serverTime: now });
-  hurt(game, t, dmg, events, now);
+  const ev = { type: 'foe_shot', id: f.id, target: t.id, x: round2(p.x), z: round2(p.z), tx: t.x, tz: t.z, aim: round2(Math.atan2(t.x - p.x, t.z - p.z)), dmg, serverTime: now };
+  events.push(ev); hurt(game, t, dmg, events, now); ev.hp = t.hp; // (étape 730)
 }
 
 /**
@@ -776,7 +805,12 @@ export function fire(game, playerId, msg, now) {
   if (!t || game.over || game.cleared || t.dyingAt != null) return fail('bad_phase', { silent: true }); // (étape 697 : elle surchauffe) // (étape 680)
   if (now < (game.levelAt ?? 0)) return fail('countdown', { silent: true });
   const st = turretStats(t.stats);
-  if (now - (t.shotAt ?? -Infinity) < st.reloadMs * 0.9) return fail('reloading', { silent: true }); // (un peu de marge pour le réseau)
+  const since = now - (t.shotAt ?? -Infinity);
+  if (since < st.reloadMs * 0.9) { // (un peu de marge pour le réseau)
+    // (étape 730 : le mitraillage — sans attendre la recharge, un tir toutes les GATLING.intervalMs ms ; la jauge se vide d'autant)
+    if (!(t.gatling > 0) || since < GATLING.intervalMs * 0.8) return fail('reloading', { silent: true });
+    t.gatling = round2(Math.max(0, t.gatling - GATLING.intervalMs / 1000));
+  }
   t.shotAt = now;
   t.aim = round2(aim);
   const [tx, tz] = shotImpact(mapOf(game), t.x, t.z, aim, typeof msg.dist === 'number' ? msg.dist : st.range, st.range);
@@ -813,7 +847,43 @@ export function fire(game, playerId, msg, now) {
   const gain = best && best.e.hp <= 0 ? gearsOf(best.e) : 0; // (étape 669 : les roues crantées gagnées ; étape 719 : selon l'ennemi)
   if (gain) (game.gears ??= {})[playerId] = (game.gears[playerId] ?? 0) + gain;
   game.dirty = true;
-  return { ok: true, shot: { type: 'turret_shot', id: t.id, owner: playerId, x: t.x, z: t.z, aim: round2(aim), tx, tz, hits, drops, ...(gain && { gain, gears: game.gears[playerId] }), serverTime: now } };
+  return { ok: true, shot: { type: 'turret_shot', id: t.id, owner: playerId, x: t.x, z: t.z, aim: round2(aim), tx, tz, hits, drops, gatling: round2(t.gatling ?? 0), ...(gain && { gain, gears: game.gears[playerId] }), serverTime: now } };
+}
+
+/**
+ * Étape 730 : lancer une capacité active ramassée (msg = { power : 'shield' | 'lightning' }) — une charge de moins. Le bouclier :
+ * SHIELD.hp dégâts absorbés (pas un second tant qu'il tient) ; l'éclair : tous les ennemis apparus paralysés LIGHTNING.ms ms, là où
+ * ils sont. Rend { ok, event } ({ type: 'power_used', … } pour tous).
+ */
+export function usePower(game, playerId, msg, now) {
+  const power = msg?.power;
+  if (!POWERS.includes(power)) return fail('bad_message');
+  const t = game.armies.find((a) => a.owner === playerId);
+  if (!t || game.over || game.cleared || t.dyingAt != null) return fail('bad_phase', { silent: true });
+  if (now < (game.levelAt ?? 0)) return fail('countdown', { silent: true });
+  if (!((t.powers?.[power] ?? 0) > 0)) return fail('no_power', { silent: true });
+  if (power === 'shield' && t.shield > 0) return fail('shield_active', { silent: true });
+  t.powers = { ...t.powers, [power]: t.powers[power] - 1 };
+  const event = { type: 'power_used', power, id: t.id, owner: playerId, powers: { ...t.powers }, serverTime: now };
+  if (power === 'shield') { t.shield = SHIELD.hp; event.shield = t.shield; }
+  else {
+    const until = now + LIGHTNING.ms, ids = [];
+    for (const m of game.mines ?? []) {
+      if ((m.spawnAt ?? 0) > now) continue; // (pas encore apparue : épargnée)
+      const p = minePos(m, now);
+      Object.assign(m, { x: round2(p.x), z: round2(p.z), at: now, path: [], stunUntil: until });
+      ids.push(m.id);
+    }
+    for (const w of game.warriors ?? []) {
+      if ((w.spawnAt ?? 0) > now) continue;
+      const p = armyPosAt(w, now);
+      Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: false, target: null, stunUntil: until, stunned: true });
+      ids.push(w.id);
+    }
+    Object.assign(event, { until, ids });
+  }
+  game.dirty = true;
+  return { ok: true, event };
 }
 
 /**
@@ -892,7 +962,7 @@ export function shiftTimes(game, d) {
   if (Number.isFinite(game.startAt)) game.startAt += d;
   if (Number.isFinite(game.levelFrom)) game.levelFrom += d;
   if (Number.isFinite(game.levelAt)) game.levelAt += d;
-  for (const e of [...(game.mines ?? []), ...(game.warriors ?? [])]) for (const k of ['at', 'spawnAt', 'shotAt', 'hitAt', 'followAt']) if (Number.isFinite(e[k])) e[k] += d;
+  for (const e of [...(game.mines ?? []), ...(game.warriors ?? [])]) for (const k of ['at', 'spawnAt', 'shotAt', 'hitAt', 'followAt', 'stunUntil']) if (Number.isFinite(e[k])) e[k] += d;
   for (const t of [...game.armies, ...Object.values(game.fallen ?? {})]) for (const k of ['at', 'movedAt', 'drivenAt', 'shotAt', 'boostedAt', 'dyingAt']) if (Number.isFinite(t[k])) t[k] += d;
   game.dirty = true;
 }
@@ -918,7 +988,7 @@ export function retry(game, now) {
   for (const t of game.armies) delete t.dyingAt; // (étape 697)
   for (const t of Object.values(game.fallen ?? {})) if (game.starts.some((z) => z.owner === t.owner)) game.armies.push(t);
   game.fallen = {};
-  for (const t of game.armies) { t.stats = baseLevels(); t.level = 1; t.hp = t.maxHp = turretStats(t.stats).hp; } // (étape 673 : tous les PV — une nouvelle partie)
+  for (const t of game.armies) { t.stats = baseLevels(); t.level = 1; t.hp = t.maxHp = turretStats(t.stats).hp; delete t.gatling; delete t.powers; delete t.shield; } // (étape 730 : plus de capacités ramassées) // (étape 673 : tous les PV — une nouvelle partie)
   game.gears = {}; // (étape 669 : plus de roues crantées)
   delete game.over;
   game.startAt = now;
@@ -935,10 +1005,10 @@ export function removePlayer(game, playerId) {
 /** Le message envoyé à tous : les tourelles (positions, têtes). */
 export const armiesMessage = (game, now) => ({
   type: 'turrets',
-  armies: game.armies.map(({ id, owner, kind, level, stats, hp, maxHp, boost, boostMax, x, z, aim, boosting, dyingAt }) => ({ id, owner, kind, level, stats, hp, maxHp, boost: round2(boost ?? 0), boostMax, x, z, aim, boosting: !!boosting, dyingAt: dyingAt ?? null, path: [], at: now })), // (étape 697 : dyingAt — elle surchauffe) // (étape 695 : boosting — son dernier déplacement, en boost)
+  armies: game.armies.map(({ id, owner, kind, level, stats, hp, maxHp, boost, boostMax, x, z, aim, boosting, dyingAt, gatling, powers, shield }) => ({ id, owner, kind, level, stats, hp, maxHp, boost: round2(boost ?? 0), boostMax, x, z, aim, boosting: !!boosting, dyingAt: dyingAt ?? null, gatling: round2(gatling ?? 0), powers: { shield: powers?.shield ?? 0, lightning: powers?.lightning ?? 0 }, shield: shield ?? 0, path: [], at: now })), // (étape 730 : le mitraillage, les charges, le bouclier) // (étape 697 : dyingAt — elle surchauffe) // (étape 695 : boosting — son dernier déplacement, en boost)
   pickups: game.pickups ?? [], // (étape 662)
   gears: game.gears ?? {}, // (étape 669 : les roues crantées de chacun)
-  mines: (game.mines ?? []).map(({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt }) => ({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt })), // (étape 659)
-  warriors: (game.warriors ?? []).map(({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged, target }) => ({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged: !!engaged, target: engaged ? target : null })), // (étape 663)
+  mines: (game.mines ?? []).map(({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt, stunUntil }) => ({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt, stunUntil: stunUntil ?? 0 })), // (étape 730 : stunUntil — paralysée) // (étape 659)
+  warriors: (game.warriors ?? []).map(({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged, target, stunUntil }) => ({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged: !!engaged, target: engaged ? target : null, stunUntil: stunUntil ?? 0 })), // (étape 663)
   starts: game.starts ?? [], cleared: !!game.cleared, /* (étape 671 : niveau gagné — en attente de l'hôte) */ level: game.level, levelFrom: game.levelFrom, levelAt: game.levelAt, serverTime: now,
 });

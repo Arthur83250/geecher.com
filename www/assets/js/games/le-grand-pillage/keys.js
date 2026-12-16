@@ -14,11 +14,14 @@ export const ACTIONS = [
   { id: 'right', label: 'Aller à droite', code: 'KeyD' },
   { id: 'aim', label: 'Viser plus près / plus loin (maintenir)', code: 'KeyF' },
   { id: 'boost', label: 'Boost (maintenir)', code: 'Space' }, // (étape 662)
+  { id: 'shield', label: 'Bouclier', code: 'KeyE' }, // (étape 730 : les capacités actives ramassées)
+  { id: 'lightning', label: 'Éclair', code: 'KeyR' },
 ];
 // (non modifiables : la souris)
 const FIXED = [
   ['Orienter la tourelle', 'Souris'],
   ['Tirer', 'Clic gauche'],
+  ['Mitraillage', 'Clic gauche maintenu'], // (étape 730)
   ['Zoomer', 'Molette'],
 ];
 /** Les touches acceptées : lettres, chiffres, flèches, espace. */
