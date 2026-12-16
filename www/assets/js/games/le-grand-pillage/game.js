@@ -255,7 +255,11 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const gearCount = document.createElement('strong');
   gearCount.style.cssText = 'font-size:1.6rem;font-weight:800;line-height:1;min-width:1.5ch;padding:.4rem .9rem;border-radius:999px;background:rgba(10,12,24,.62);border:1px solid rgba(255,214,120,.45);box-shadow:0 3px 12px rgba(0,0,0,.4);text-shadow:0 1px 3px rgba(0,0,0,.6);font-variant-numeric:tabular-nums';
   gearCount.textContent = '0';
-  side.append(gearSlot, gearCount);
+  // Étape 722 : le niveau en cours, juste à droite des roues crantées
+  const levelTag = document.createElement('strong');
+  levelTag.style.cssText = gearCount.style.cssText + ';margin-left:.5rem;white-space:nowrap';
+  levelTag.textContent = `Niveau ${game.level ?? 1}`;
+  side.append(gearSlot, gearCount, levelTag);
   let gears = 0;
   const gearIcon = createGearIcon({ renderer, slot: gearSlot });
 
@@ -606,6 +610,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   let levelTimer = 0;
   function newLevel(n, from, at) {
     level = { n, from, at };
+    levelTag.textContent = `Niveau ${n}`; // (étape 722)
     setMapFor(n); // (étape 683 : l'île de ce niveau)
     showNext(null); // (étape 671 : le niveau suivant est lancé)
     clearTimeout(levelTimer); // (étape 665 : annoncé à son début — après l'écran de chargement)
@@ -1071,7 +1076,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         if (foeDown) playSfx(SFX_TURRET_DOWN, { volume: 0.7 }); // (étape 674 : une tourelle ennemie détruite)
       }
       if (msg?.type === 'turret_shot') for (const d of msg.drops ?? []) pickups.add(d);
-      if (msg?.type === 'turret_shot' && msg.gain && msg.owner === myId) { showGears(msg.gears ?? gears + msg.gain); gearIcon.pulse(); playSfx(SFX_GEARS, { volume: 0.6 }); } // (étape 669 : des roues crantées gagnées)
+      if (msg?.type === 'turret_shot' && msg.gain && msg.owner === myId) { showGears(msg.gears ?? gears + msg.gain); playSfx(SFX_GEARS, { volume: 0.6 }); } // (étape 669 : des roues crantées gagnées)
       if (msg?.type === 'stat_up') { // (étape 669 : une capacité passive augmentée)
         const t = armyList.find((a) => a.id === msg.id);
         if (t) { t.stats = { ...(t.stats ?? {}), [msg.stat]: msg.level }; t.hp = msg.hp; t.maxHp = msg.maxHp; }

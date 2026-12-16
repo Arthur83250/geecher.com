@@ -827,7 +827,8 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   });
 
   await step('les caractéristiques ont des niveaux (1 à 50, plafonnés), aux valeurs rondes au niveau 1 ; la distance du tir est bornée', async () => {
-    assert.equal(pill.STAT_MAX_LEVEL, 50);
+    assert.equal(pill.STAT_MAX_LEVEL, 100); // (étape 722)
+    assert.deepEqual(pill.STAT_KEYS.map((k) => Math.round(pill.statValue(k, 100) * 100) / 100), [61.5, 0.53, 11.93, 1040, 12.9]);
     assert.deepEqual(pill.STAT_KEYS.map((k) => pill.statValue(k, 1)), [12, 3, 4.5, 50, 3]); // (étape 669 : plus de « tête » ; étape 678 : ni accélération, ni dégâts)
     assert.deepEqual(pill.PASSIVE_STATS, ['range', 'reload', 'speed', 'hp']);
     // (étape 678 : des dégâts fixes, 10 — et tout ennemi a 10 PV ; l'accélération suit la vitesse : pleine vitesse en 1 s)
@@ -836,7 +837,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     for (const lv of [1, 20, 50]) { const st = pill.turretStats({ speed: lv }); assert.equal(st.damage, 10); assert.ok(Math.abs(st.accel - st.speed / pill.STARTUP_S) < 1e-9); }
     assert.equal(pill.STARTUP_S, 1);
     for (const k of pill.STAT_KEYS) {
-      assert.equal(pill.statValue(k, 999), pill.statValue(k, 50), 'plafonné');
+      assert.equal(pill.statValue(k, 999), pill.statValue(k, 100), 'plafonné');
       assert.equal(pill.statValue(k, -3), pill.statValue(k, 1));
       assert.ok(pill.TURRET_STATS[k].base + pill.TURRET_STATS[k].step * 49 > 0, 'toujours positif');
     }

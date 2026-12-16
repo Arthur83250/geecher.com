@@ -64,13 +64,13 @@ export const MAP_OPTIONS = Object.freeze({ radius: 75, water: false, plateaus: f
  * Les caractéristiques de la tourelle (étape 656), par niveau : valeur = base + pas × (niveau − 1), le niveau allant de 1 à
  * STAT_MAX_LEVEL (le plafond : au-delà, rien ne change). Au niveau 1 : des chiffres ronds.
  */
-export const STAT_MAX_LEVEL = 50;
+export const STAT_MAX_LEVEL = 100; // (étape 722 : 50 → 100)
 export const TURRET_STATS = Object.freeze({
-  range:   Object.freeze({ base: 12,  step: 0.5,    unit: 'm' }),   // portée du tir : 12 m → 36,5 m
-  reload:  Object.freeze({ base: 3,   step: -0.04,  unit: 's' }),   // temps de recharge : 3 s → 1,04 s
-  speed:   Object.freeze({ base: 4.5, step: 0.075,  unit: 'm/s' }), // vitesse de pointe (étape 657 : deux fois moins) : 4,5 m/s → 8,18 m/s
-  hp:      Object.freeze({ base: 50,  step: 10,     unit: 'PV' }),  // points de vie (étape 659) : 50 → 540 (étape 688 : +10 par niveau — 5 avant)
-  boost:   Object.freeze({ base: 3,   step: 0.1,    unit: 's' }),   // réserve de boost (étape 662) : 3 s → 7,9 s
+  range:   Object.freeze({ base: 12,  step: 0.5,    unit: 'm' }),   // portée du tir : 12 m → 61,5 m (étape 722 : niveau 100)
+  reload:  Object.freeze({ base: 3,   step: -0.025, unit: 's' }),   // temps de recharge : 3 s → 0,53 s (étape 722 : −0,025 par niveau — à −0,04, il passerait sous zéro avant le niveau 100)
+  speed:   Object.freeze({ base: 4.5, step: 0.075,  unit: 'm/s' }), // vitesse de pointe (étape 657 : deux fois moins) : 4,5 m/s → 11,93 m/s
+  hp:      Object.freeze({ base: 50,  step: 10,     unit: 'PV' }),  // points de vie (étape 659) : 50 → 1 040 (étape 688 : +10 par niveau — 5 avant)
+  boost:   Object.freeze({ base: 3,   step: 0.1,    unit: 's' }),   // réserve de boost (étape 662) : 3 s → 12,9 s
 });
 export const STAT_KEYS = Object.freeze(Object.keys(TURRET_STATS));
 /**
