@@ -40,7 +40,7 @@ import { loadKeys, createKeySettings } from './keys.js';
 import { createPickups, BOOST_COLOR, BOOST_ICON } from './pickups.js';
 import { createBoostTrail } from './boost-trail.js';
 import { rockPatches, createScenery } from './scenery.js'; // (étape 699 : le décor de l'île) // (étape 694 : la traînée de feu du boost)
-import { selRingGeometry, SEL_RING_SPIN, SEL_RING_WIDTH } from '../../biomes/abondance/sel-ring.js';
+import { SEL_RING_SPIN, SEL_RING_WIDTH } from '../../biomes/abondance/sel-ring.js';
 import { setGameSettings } from '../../sound-settings.js';
 import { createGearIcon } from './gear-icon.js'; // (étape 669 : la roue crantée, en 3D)
 import { colorFor } from '../shared/palette.js';
@@ -98,6 +98,23 @@ const AIM_R = 2.2; // m : le rayon du cercle de visée
 const BAR_Y = 9.8; // m : la hauteur de la barre de recharge, au-dessus de la tête de la tourelle
 const AIM_SWEEP_S = 1.2; // s pour aller d'un bout à l'autre
 const AIM_WIDTH = SEL_RING_WIDTH * 2, AIM_SPIN = SEL_RING_SPIN * 2; // (étape 659 : le trait deux fois plus épais, deux fois plus vite)
+const AIM_DASHES = 16, AIM_DASH_FILL = 0.55; // (étape 708 : le cercle de visée ENTIER, en pointillé — 16 tirets, 55 % de trait)
+/** Étape 708 : un cercle à plat (plan xz) en pointillé, de rayon extérieur r et de trait `width`. */
+function dashedRingGeometry(r, width, dashes = AIM_DASHES, fill = AIM_DASH_FILL) {
+  const pos = [], idx = [], seg = 6, step = (Math.PI * 2) / dashes, r0 = r - width, r1 = r;
+  for (let d = 0; d < dashes; d++) {
+    const base = pos.length / 3;
+    for (let i = 0; i <= seg; i++) {
+      const a = d * step + (i / seg) * step * fill, c = Math.cos(a), sn = Math.sin(a);
+      pos.push(c * r0, 0, -sn * r0, c * r1, 0, -sn * r1);
+      if (i < seg) { const j = base + i * 2; idx.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
 // Étape 656 : les caractéristiques montrées (dans cet ordre) : leur nom, leurs couleurs (le dégradé), leur icône, la valeur réelle
 const svg = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 /** Étape 706 : la roue crantée en 2D (le contour de gear-icon.js : 10 dents), dorée — pour l'infobulle des boutons « +1 ». */
@@ -637,7 +654,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
 
   // Au pied de MA tourelle : l'arc qui tourne, le cercle de sa portée ; et le point d'impact (le curseur, dans la portée)
   const markMat = noFog(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide }));
-  const mark = new THREE.Mesh(selRingGeometry(AIM_R, AIM_WIDTH), markMat); // (étape 658 : le même arc que la sélection)
+  const markGeo = dashedRingGeometry(AIM_R, AIM_WIDTH);
+  const mark = new THREE.Mesh(markGeo, markMat); // (étape 658 : le même arc que la sélection ; étape 708 : un cercle entier, en pointillé, qui tourne)
   mark.renderOrder = 1;
   mark.visible = false;
   scene.add(mark);
@@ -1132,7 +1150,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', noMenu);
       if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); }
-      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); armies.dispose(); effects.dispose(); for (const tr of boostTrails.values()) tr.dispose(); pickups.dispose(); } catch (err) { console.error(err); }
+      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); markGeo.dispose(); armies.dispose(); effects.dispose(); for (const tr of boostTrails.values()) tr.dispose(); pickups.dispose(); } catch (err) { console.error(err); }
       island.dispose(); scenery.dispose(); ocean?.dispose(); falls?.dispose();
       markMat.dispose(); zoneGeo.dispose();
       foeZoneGeo.dispose(); foeFillGeo.dispose(); for (const m of [foeLine, foeLineHot, foeFill, foeFillHot]) m.dispose(); // (étape 676) // (la forme de l'arc est partagée : sel-ring.js)
