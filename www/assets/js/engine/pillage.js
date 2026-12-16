@@ -167,8 +167,8 @@ export function armyRadius(men) { // (étape 670 : la formation carrée — n ×
   const n = squareSide(men);
   return (Math.max(1.6, ...squareSlots(n).map(([x, z]) => Math.hypot(x, z))) + 0.6 * SQUARE_SCALE[n - 1]) * UNIT_SCALE; // (étape 701 : à la taille des soldats)
 }
-/** Étape 701 : les soldats ennemis (guerriers, pilleurs, canonniers) deux fois plus grands que dans la Guerre — formation comprise. */
-export const UNIT_SCALE = 2;
+/** Étape 701 : les soldats ennemis (guerriers, pilleurs, canonniers) plus grands que dans la Guerre — formation comprise. */
+export const UNIT_SCALE = 1.5; // (étape 703 : × 1,5 — × 2 avant)
 /** Étape 701 : l'opacité de l'ombre au sol de toutes les unités (tourelles comprises). */
 export const SHADOW_OPACITY = 0.1;
 export const BOOST_MULT = 2;           // le boost : la vitesse (et l'accélération) × 2
