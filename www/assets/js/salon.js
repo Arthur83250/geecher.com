@@ -722,6 +722,7 @@ function handleMessage(msg) {
       break;
 
     case 'game_start':
+      if (view3d) leaveGame(); // (étape 733 : Tourelle shoot — « Réessayer » : la partie d'avant fermée, tout est rechargé)
       state.phase = 'playing';
       state.result = '';
       setMessage('');

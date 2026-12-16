@@ -1583,14 +1583,15 @@ class RoomManager {
     return res;
   }
 
-  /** Étape 664 : Le Grand Pillage — « Réessayer » (après la fin de partie) : la partie reprend au niveau 1, pour tous. */
+  /**
+   * Étape 664 : Le Grand Pillage — « Réessayer » (après la fin de partie), pour tous. Étape 733 : une partie ENTIÈREMENT
+   * nouvelle, relancée comme depuis le salon (game_start, puis l'écran de chargement) — tout est remis à zéro.
+   */
   retryGame(room, player, now = Date.now()) {
     const game = room.game;
     if (room.phase !== 'playing' || !game?.pillage || !game.over) return fail('bad_phase');
-    room.broadcast(pillage.retry(game, now));
-    room.broadcast(pillage.armiesMessage(game, now)); game.sentAt = now; game.dirty = false;
     this.log('réessayer (Tourelle shoot)', room.code, player.id);
-    return { ok: true };
+    return this.#launchPillage(room, now);
   }
 
   /** Étape 653 : Le Grand Pillage — ma tourelle a bougé ou tourné la tête (msg = { x, z, aim }). */

@@ -1092,7 +1092,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     const [pa, pb] = room.sortedPlayers();
     assert.ok(manager.startGame(room, pa).ok);
     await sleep(50);
-    const g = spawned(room.game);
+    let g = spawned(room.game);
     assert.ok(g?.pillage, 'lancée');
     let t = g.levelAt + 1000;
     const kill = (owner) => { for (let k = 0; k < 80; k++) { g.pickups = []; const turret = g.armies.find((q) => q.owner === owner); if (!turret) return; Object.assign(g.warriors[0], { x: turret.x, z: turret.z, path: [], at: t, hitAt: undefined }); manager.tick(t); t += 60; } }; // (étape 683 : un guerrier sur la tourelle)
@@ -1106,9 +1106,13 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     for (const t of Object.values(g.fallen)) t.stats.range = 7;
     wa.sent.length = wb.sent.length = 0;
     assert.ok(manager.retryGame(room, pb, t).ok);
-    for (const ws of [wa, wb]) assert.ok(ws.sent.some((m) => m.type === 'game_retry' && m.level === 1), 'annoncé à tous');
-    assert.ok(!g.over && g.level === 1 && g.armies.length === 2);
-    for (const q of g.armies) assert.deepEqual([q.stats.range, q.hp], [1, q.maxHp]);
+    // (étape 733 : une partie entièrement nouvelle, relancée comme depuis le salon — game_start, l'écran de chargement)
+    for (const ws of [wa, wb]) assert.ok(ws.sent.some((m) => m.type === 'game_start' && m.level === 1), 'relancée pour tous');
+    assert.ok(room.game !== g && room.phase === 'playing', 'une nouvelle partie');
+    g = spawned(room.game);
+    t = g.levelAt + 1000;
+    assert.ok(!g.over && g.level === 1 && g.armies.length === 2 && !Object.keys(g.gears).length && !Object.keys(g.fallen).length);
+    for (const q of g.armies) assert.deepEqual([q.stats?.range ?? 1, q.hp], [1, q.maxHp]);
     assert.equal(manager.retryGame(room, pb, t).ok, false, 'seulement après la fin de partie');
     // (étape 664 : la console — « niveau 2 », pour le maître du salon, après la phrase d'activation)
     const res = () => wa.sent.filter((m) => m.type === 'cheat_result').pop();
