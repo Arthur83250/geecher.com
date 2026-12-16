@@ -48,7 +48,7 @@ import { prewarmScene } from '../../biomes/abondance/prewarm.js'; // (étape 665
 import { findPath, walkableAt } from '../../biomes/abondance/map-gen.js';
 import { armyPosAt } from '../../biomes/abondance/zones.js';
 import { createDevConsole } from '../guerre-des-dieux-rois/dev-console.js'; // (étape 664 : la console de développement — F4)
-import { playSfx, preloadSfx, setAudioPaused } from '../../sound.js';
+import { playSfx, preloadSfx, setAudioPaused, playMusic, preloadMusic, duckMusic } from '../../sound.js';
 import { createPauseUi } from '../guerre-des-dieux-rois/hud/pause.js'; // (étape 677 : la pause, comme dans la Guerre des Dieux-Rois)
 
 const ELEVATION = Math.PI / 4; // la même vue que la Guerre : 45°, la carte alignée sur l'écran
@@ -57,6 +57,10 @@ const MARGIN = 8;              // m autour de l'île
 const BOTTOM_EXTRA = 10;       // m de plus en bas : un peu de la roche qui pend sous l'île
 const ZOOM_MIN = 0.85, ZOOM_MAX = 1.6; // la molette : un peu plus loin, un peu plus près (1 = toute l'île à l'écran)
 const ZOOM_STEP = 1.1;         // par cran de molette
+// Étape 689 : la musique d'ambiance — les morceaux l'un après l'autre, en boucle (assets/audio/tourelle-shoot/musique/ : en
+// ajouter un ici) ; baissée à MUSIC_DUCK entre deux niveaux (le niveau gagné, jusqu'au lancement du suivant)
+const MUSIC = ['tourelle-shoot-001', 'tourelle-shoot-002'].map((f) => new URL(`../../../audio/tourelle-shoot/musique/${f}.mp3`, import.meta.url).href);
+const MUSIC_DUCK = 0.3;
 const SFX_SHOT = new URL('../../../audio/abondance/effets/tourelle-tir.mp3', import.meta.url).href;
 const SFX_LEVEL = new URL('../../../audio/abondance/ui/annonce-phase.mp3', import.meta.url).href;          // (étape 659 : comme une phase de la Guerre)
 const SFX_MINE_BOOM = new URL('../../../audio/abondance/effets/mine-explosion.mp3', import.meta.url).href;
@@ -127,6 +131,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const effects = createEffects({ scene, groundY: GROUND_Y });
   const pickups = createPickups({ scene, groundY: GROUND_Y }); // (étape 662 : les bonus au sol)
   pickups.set(game.pickups ?? []);
+  preloadMusic(MUSIC);
+  duckMusic(1, 0);
+  playMusic(MUSIC); // (étape 689 : dès l'entrée dans la partie)
   preloadSfx([SFX_PICKUP, SFX_SHOT, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN]);
 
   // ----- Caméra : toute l'île à l'écran (zoom 1) ; la molette zoome un peu, la caméra suit alors ma tourelle -----
@@ -257,7 +264,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       plus = document.createElement('button');
       plus.type = 'button';
       plus.tabIndex = -1; // (jamais le focus : Espace, c'est le boost)
-      plus.textContent = '+1'; // (étape 671 : sans le prix dessous — il est dans l'infobulle)
+      plus.textContent = u.key === 'hp' ? '+10' : '+1'; // (étape 671 : sans le prix dessous — il est dans l'infobulle ; étape 688 : les PV, +10 d'un coup)
       plus.style.cssText = 'flex:none;pointer-events:auto;display:flex;align-items:center;justify-content:center;font-size:1rem;font-weight:800;line-height:1;width:2.6rem;height:2.4rem;padding:0;border-radius:9px;cursor:pointer;color:#fff;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.55);text-shadow:0 1px 2px rgba(0,0,0,.5);transition:transform .08s,background .15s,opacity .15s';
       plus.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
       plus.addEventListener('click', (e) => { e.preventDefault(); if (plus.disabled) return; plus.style.transform = 'scale(.9)'; setTimeout(() => { plus.style.transform = ''; }, 90); onUpgradeStat?.(u.key); });
@@ -293,7 +300,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       plus.disabled = ended || max || gears < UPGRADE_COST;
       plus.style.opacity = plus.disabled ? '.45' : '1';
       plus.style.cursor = plus.disabled ? 'default' : 'pointer';
-      plus.title = max ? 'Niveau maximum' : `+1 niveau — ${UPGRADE_COST} roues crantées`;
+      plus.title = max ? 'Niveau maximum' : `${u.key === 'hp' ? '+10 PV' : '+1 niveau'} — ${UPGRADE_COST} roues crantées`;
     }
   }
   showStats(baseLevels());
@@ -459,6 +466,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     nextBtn.textContent = 'Niveau suivant'; // (étape 682)
     if (n !== null) nextTitle.textContent = `Niveau ${n - 1} terminé`;
     nextBtn.disabled = false;
+    duckMusic(n !== null && !ended ? MUSIC_DUCK : 1); // (étape 689 : la musique baisse tant que le niveau suivant n'est pas lancé)
   }
   let ended = false;
   showGears(0);
@@ -475,6 +483,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     overBtn.disabled = retryBtn.disabled = false;
     showGears(gears);
     nextBox.hidden = true;
+    duckMusic(1); // (étape 689)
   }
   let level = { n: game.level ?? 1, from: game.levelFrom ?? 0, at: game.levelAt ?? 0 }; // (heures du serveur)
   /** Étape 663 : un nouveau niveau — annoncé ; ma tourelle (revenue à sa zone, ou de retour) repart de là, rechargée. */
@@ -975,6 +984,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       if (disposed) return;
       disposed = true;
       setAudioPaused(false);
+      duckMusic(1, 0); // (étape 689 : la musique des autres jeux, à son volume ; le salon l'arrête)
       cancelAnimationFrame(raf);
       clearTimeout(bannerTimer); clearTimeout(levelTimer);
       ro.disconnect();

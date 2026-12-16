@@ -49,6 +49,9 @@ export function unlockAudio() {
     pauseGain.gain.value = audioPaused ? 0 : 1;
     master.connect(pauseGain).connect(ctx.destination);
     for (const k of Object.keys(VOLUME)) { bus[k] = ctx.createGain(); bus[k].gain.value = VOLUME[k] * mix[k]; bus[k].connect(master); }
+    duckGain = ctx.createGain(); // (étape 689 : la musique baissée — entre les morceaux et la voie de la musique)
+    duckGain.gain.value = duckLevel;
+    duckGain.connect(bus.music);
   }
   if (audioPaused) return; // (étape 260 : partie en pause : le son attend la reprise)
   if (ctx.state === 'suspended') ctx.resume().catch(() => {});
@@ -149,7 +152,7 @@ function startTrack() {
   const src = ctx.createMediaElementSource(el);
   const gain = ctx.createGain();
   gain.gain.value = 0;
-  src.connect(gain).connect(bus.music);
+  src.connect(gain).connect(duckGain ?? bus.music);
   const me = { el, gain, src };
   current = me;
   el.addEventListener('ended', () => { if (current !== me || !wanted) return; release(me); current = null; wanted.index++; startTrack(); });
@@ -179,6 +182,20 @@ export function playMusic(tracks, { fade = 0.4 } = {}) {
   wanted = { tracks: list, index: 0, fadeIn: Math.max(FADE_S, fade) };
   if (ctx && ctx.state === 'running') startTrack();
   else unlockAudio(); // (sans geste encore : elle partira au premier clic)
+}
+
+/**
+ * Étape 689 : baisse (ou remonte) la musique — `level` de 0 à 1 (1 : son volume normal), en `fade` s. Gardé d'un morceau à
+ * l'autre ; à remettre à 1 en quittant le jeu.
+ */
+let duckGain = null, duckLevel = 1;
+export function duckMusic(level = 1, fade = 1.5) {
+  duckLevel = Math.min(1, Math.max(0, level));
+  if (!duckGain || !ctx) return;
+  const t = ctx.currentTime;
+  duckGain.gain.cancelScheduledValues(t);
+  duckGain.gain.setValueAtTime(duckGain.gain.value, t);
+  if (fade > 0) duckGain.gain.linearRampToValueAtTime(duckLevel, t + fade); else duckGain.gain.setValueAtTime(duckLevel, t);
 }
 
 /** Arrête la musique (fondu de sortie de `fade` s). */

@@ -447,7 +447,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(pill.turretStats(ta.stats).range, 12.5);
     ta.hp = 30;
     up = pill.upgradeStat(g, 'a', { stat: 'hp' });
-    assert.deepEqual([ta.maxHp, ta.hp, up.event.hp, g.gears.a], [55, 35, 35, 0], 'des PV en plus, aussitôt');
+    assert.deepEqual([ta.maxHp, ta.hp, up.event.hp, g.gears.a], [60, 40, 40, 0], 'des PV en plus, aussitôt (étape 688 : +10)');
     assert.equal(pill.upgradeStat(g, 'a', { stat: 'reload' }).code, 'not_enough_gears');
     g.gears.a = 10; ta.stats.speed = pill.STAT_MAX_LEVEL;
     assert.equal(pill.upgradeStat(g, 'a', { stat: 'speed' }).code, 'max_level');
