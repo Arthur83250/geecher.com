@@ -8,13 +8,12 @@ import * as THREE from 'three';
 import { mulberry32 } from '../../biomes/abondance/terrain.js';
 import { block, rockAO } from '../../biomes/abondance/rocks.js';
 import { mergeColored } from '../../biomes/abondance/rivers.js';
-import { makeBlob } from '../../biomes/abondance/building-blobs.js';
 import { MUSHROOMS } from '../../biomes/abondance/mushroom-model.js';
 
-const ROCK_PATCHES = [4, 7, 11];  // m : le rayon de chaque tache de sol rocheux (3 tailles)
-const MUSHROOM_COUNT = 10;
+const ROCK_PATCHES = [1.6, 2.6, 3.8]; // m : le rayon de chaque tache de sol rocheux (3 tailles ; étape 700 : plus petites — 4, 7, 11 avant)
+const MUSHROOM_COUNT = 30;        // (étape 700 : 10 avant)
 const MUSHROOM_SCALE = 0.36;      // (l'asset fait ~2,85 m : ici ~0,8 à 1,2 m — un bouquet plus petit qu'une armée)
-const PEBBLE_PILES = 10;
+const PEBBLE_PILES = 20;          // (étape 700 : 10 avant)
 const EDGE = 6;                   // m : la marge au bord de l'île
 const START_MARGIN = 4;           // m : la marge autour des zones de départ
 
@@ -40,7 +39,7 @@ export function rockPatches(seed, radius, starts = [], startR = 6) {
   const avoid = avoidOf(starts, startR + 6);
   const out = [];
   for (const r of ROCK_PATCHES) {
-    const [p] = scatter(rng, 1, radius - r, avoid, r + 10, out.map((q) => [q.x, q.z, q.r]));
+    const [p] = scatter(rng, 1, radius - r - 4, avoid, r + 18, out.map((q) => [q.x, q.z, q.r]));
     if (p) out.push({ x: p[0], z: p[1], r, seed: 11 + out.length * 7 });
   }
   return out;
@@ -93,7 +92,7 @@ export function createScenery({ seed, radius, starts = [], startR = 6, groundY =
   group.name = 'scenery';
   const rng = mulberry32((seed ?? 1) * 48271 + 5);
   const avoid = avoidOf(starts, startR);
-  const mushrooms = scatter(rng, MUSHROOM_COUNT, radius, avoid, 9, []);
+  const mushrooms = scatter(rng, MUSHROOM_COUNT, radius, avoid, 6, []);
   // (un tas de cailloux sur deux près d'une tache de sol rocheux ; les autres au hasard)
   const piles = [];
   for (let i = 0; i < PEBBLE_PILES; i++) {
@@ -107,12 +106,10 @@ export function createScenery({ seed, radius, starts = [], startR = 6, groundY =
   const parts = [];
   for (const [x, z] of mushrooms) {
     const k = MUSHROOM_SCALE * (0.8 + rng() * 0.4);
-    parts.push(mushroomGeometry(rng, x, z, groundY, k));
-    const b = makeBlob(1.6 * k); b.position.set(x, groundY, z); group.add(b);
+    parts.push(mushroomGeometry(rng, x, z, groundY, k)); // (étape 700 : sans ombre au sol)
   }
   for (const [x, z] of piles) {
-    for (const g of pebbleGeometries(rng, x, z)) { g.deleteAttribute('normal'); g.deleteAttribute('uv'); parts.push(g); }
-    const b = makeBlob(1.3); b.position.set(x, groundY, z); group.add(b);
+    for (const g of pebbleGeometries(rng, x, z)) { g.deleteAttribute('normal'); g.deleteAttribute('uv'); parts.push(g); } // (étape 700 : sans ombre au sol)
   }
   const geo = mergeColored(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
   for (const g of parts) g.dispose();

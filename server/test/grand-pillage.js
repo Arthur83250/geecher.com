@@ -402,6 +402,20 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(Math.hypot(ex - t.x, ez - t.z) < Math.hypot(w.x - t.x, w.z - t.z), 'vers elle');
   });
 
+  await step('étape 700 : les ennemis n\'apparaissent que dans le disque central — l\'anneau des 5 zones de départ en est exclu', async () => {
+    for (const seed of [64, 65, 66]) {
+      const g = pill.newGame([{ id: 'a', color: 0 }], 0, seed), m = pill.pillageMap(g.seed, 75), R = pill.spawnRadius(m);
+      const zs = pill.startZones(m);
+      assert.ok(R > 40 && zs.every(([x, z]) => Math.hypot(x, z) - pill.START_ZONE_R >= R + pill.SPAWN_MARGIN - 1e-9));
+      for (const n of [1, 2, 3]) {
+        pill.gotoLevel(g, n, 0);
+        for (const e of [...g.mines, ...g.warriors]) assert.ok(Math.hypot(e.x, e.z) <= R + 0.01, `niveau ${n} : dans le disque (${Math.hypot(e.x, e.z).toFixed(1)} m)`);
+      }
+      pill.gotoLevel(g, 3, 0, OLD3);
+      for (const e of [...g.mines, ...g.warriors]) assert.ok(Math.hypot(e.x, e.z) <= R + 0.01);
+    }
+  });
+
   await step('étape 685 : niveau 3 — 5 guerriers, 5 pilleurs, 5 canonniers ; un canonnier tire (25 toutes les 2 s) sur une tourelle dans sa zone de 10 m (étape 687), puis reprend sa route', async () => {
     assert.deepEqual({ ...pill.GUNNER }, { range: 10, damage: 25, cadence: 2 });
     const g = pill.newGame([{ id: 'a', color: 0 }], 0, 64);

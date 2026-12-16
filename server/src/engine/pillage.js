@@ -280,6 +280,13 @@ export function startZones(map) {
   return out;
 }
 
+/**
+ * Étape 700 : les ennemis n'apparaissent que dans un DISQUE au centre de l'île — l'anneau extérieur, qui contient les zones de
+ * départ des 5 joueurs (présents ou non), en est exclu quoi qu'il arrive : son rayon, la zone de départ la plus proche du centre
+ * moins son rayon et SPAWN_MARGIN m.
+ */
+export const SPAWN_MARGIN = 6;
+export const spawnRadius = (map) => Math.max(5, Math.min(...startZones(map).map(([x, z]) => Math.hypot(x, z))) - START_ZONE_R - SPAWN_MARGIN);
 /** Ce point est-il dans une zone de départ (d'un joueur présent) ? Aucun ennemi ne doit y apparaître. */
 export const inStartZone = (game, x, z, margin = 0) => (game.starts ?? []).some((s) => Math.hypot(x - s.x, z - s.z) <= START_ZONE_R + margin);
 
@@ -326,11 +333,11 @@ export function startLevel(game, n, now, def = LEVELS[Math.max(0, Math.min(LEVEL
     t.boost = t.boostMax = st.boost; // (étape 662 : la réserve de boost pleine)
     if (z) Object.assign(t, { x: z.x, z: z.z, aim: round2(Math.atan2(-z.x, -z.z)), movedAt: now, drivenAt: now, shotAt: undefined });
   }
-  const R = levelRadius(n) * 1.1, all = []; // (étape 683 : le rayon du niveau)
+  const R = spawnRadius(map), all = []; // (étape 700 : dans le disque intérieur — jamais dans l'anneau des zones de départ)
   const spot = (gap) => { // (étape 683 : sur une petite île, de moins en moins exigeant si la place manque)
     for (const [g, margin] of [[gap, 6], [gap * 0.6, 3], [3, 1]]) {
       for (let tries = 0; tries < 2000; tries++) {
-        const x = (rand(game) * 2 - 1) * R, z = (rand(game) * 2 - 1) * R;
+        const a = rand(game) * Math.PI * 2, d = Math.sqrt(rand(game)) * R, x = Math.sin(a) * d, z = Math.cos(a) * d;
         if (!walkableAt(map, x, z) || inStartZone(game, x, z, margin)) continue;
         if (all.some((e) => Math.hypot(e.x - x, e.z - z) < g)) continue;
         return [round2(x), round2(z)];
