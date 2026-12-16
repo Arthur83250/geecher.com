@@ -94,7 +94,11 @@ const SFX_PICKUP = new URL('../../../audio/abondance/effets/livion-bouclier-on.m
 const SFX_SHIELD_ON = new URL('../../../audio/abondance/effets/livion-bouclier-on.mp3', import.meta.url).href;
 const SFX_SHIELD_BREAK = new URL('../../../audio/abondance/effets/livion-bouclier-break.mp3', import.meta.url).href;
 const SFX_ANTIBOLT = new URL('../../../audio/abondance/effets/anti-foudre.mp3', import.meta.url).href;
-const SHIELD_R = 5, SHIELD_H = 9; // m : le dôme autour de la tourelle
+const SHIELD_R = 5, SHIELD_H = 9;
+// Étape 731 : le mitraillage — son propre son, en boucle tant qu'il tire (clic maintenu, jauge non vide), avec un fondu à l'entrée
+// et à la sortie ; ses tirs ne jouent plus le son d'un tir normal
+const SFX_GATLING = new URL('../../../audio/tourelle-shoot/effets/mitraillage.mp3', import.meta.url).href;
+const GATLING_FADE_IN_S = 0.12, GATLING_FADE_OUT_S = 0.3; // m : le dôme autour de la tourelle
 const SFX_STAT_UP = new URL('../../../audio/abondance/ui/notification.mp3', import.meta.url).href; // (étape 669 : une capacité augmentée)
 const SFX_GEARS = new URL('../../../audio/abondance/ui/achat.mp3', import.meta.url).href;         // (… des roues crantées gagnées)
 const SFX_WARRIOR_DOWN = new URL('../../../audio/abondance/effets/armee-mort.mp3', import.meta.url).href;      // (… une armée de guerriers détruite)
@@ -207,7 +211,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   shieldRoot.position.y = GROUND_Y;
   scene.add(shieldRoot);
   const shieldFx = createShieldBubbles({ scene: shieldRoot });
-  preloadSfx([SFX_SHIELD_ON, SFX_SHIELD_BREAK, SFX_ANTIBOLT, SFX_BOOST, ...SFX_MOTORS, ...SFX_POPS, SFX_PICKUP, ...SFX_SHOTS, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN, ...Object.values(SFX_FIGHT)]); // (étape 723 : les sons des attaques, le séisme compris)
+  preloadSfx([SFX_GATLING, SFX_SHIELD_ON, SFX_SHIELD_BREAK, SFX_ANTIBOLT, SFX_BOOST, ...SFX_MOTORS, ...SFX_POPS, SFX_PICKUP, ...SFX_SHOTS, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN, ...Object.values(SFX_FIGHT)]); // (étape 723 : les sons des attaques, le séisme compris)
 
   // ----- Caméra : toute l'île à l'écran (zoom 1) ; la molette zoome un peu, la caméra suit alors ma tourelle -----
   let box = terrain.landBounds();
@@ -648,8 +652,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     endedAt = clock(); // (étape 697 : la carte se fige — il ne reste que les assets et la musique)
     ended = true;
     fadeEffects(0, END_FADE_S);
-    for (const h of [motor, boostSfx, ...otherBoostSfx.values(), ...fightSfx.values()]) h?.stop(END_FADE_S);
-    motor = boostSfx = null; otherBoostSfx.clear(); fightSfx.clear();
+    for (const h of [motor, boostSfx, gatlingSfx, ...otherBoostSfx.values(), ...fightSfx.values()]) h?.stop(END_FADE_S);
+    motor = boostSfx = gatlingSfx = null; otherBoostSfx.clear(); fightSfx.clear();
     held.clear();
     spectator.hidden = true;
     clearTimeout(bannerTimer); banner.hidden = true; banner.classList.remove('is-on'); // (pas de « Tourelle détruite » sous la fin de partie)
@@ -719,6 +723,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const myTurret = () => armyList.find((a) => a.owner === myId) ?? null;
   let st = turretStats(); // (les valeurs de ma tourelle, selon ses niveaux)
   let boostSfx = null; // (étape 693 : le son du boost)
+  let gatlingSfx = null; // (étape 731 : le son du mitraillage)
   let motor = null; // (étape 691 : le son du moteur de ma tourelle, tant qu'elle roule)
   let fuel = 0, fuelMax = 0, tapUntil = 0, boosting = false; // (étape 662 : ma réserve de boost, en s)
   let aimDist = st.range, aimDir = -1; // le cercle de visée : sa distance, et le sens où F le fait aller (−1 : vers moi)
@@ -909,7 +914,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     const muzzles = armies.turretShot(id, tx, tz, snap) ?? (p ? [[p.x, 6, p.z]] : []);
     for (const m of muzzles) effects.muzzleFlash(m[0], m[1], m[2], tx - m[0], tz - m[2], 0.55);
     if (!document.hidden) effects.fireball(tx, tz, 2.4, 0.3);
-    playSfx(SFX_SHOTS[Math.floor(Math.random() * SFX_SHOTS.length)], { volume: volume ?? (id === myTurret()?.id ? 0.7 : 0.45) });
+    if (volume !== 0) playSfx(SFX_SHOTS[Math.floor(Math.random() * SFX_SHOTS.length)], { volume: volume ?? (id === myTurret()?.id ? 0.7 : 0.45) }); // (étape 731 : 0 — un tir du mitraillage, son propre son)
   }
   let mouseHeld = false; // (étape 730 : le clic gauche maintenu — le mitraillage)
   /** Un tir, si possible : la recharge finie — étape 730 : ou, avec du mitraillage, GATLING.intervalMs après le précédent. */
@@ -925,7 +930,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     lastShot = performance.now();
     if (gat) gatling = Math.max(0, gatling - GATLING.intervalMs / 1000);
     const [tx, tz] = shotImpact(map, s.x, s.z, s.a, aimDist, st.range); // (droit devant les canons, sur le cercle de visée)
-    showShot(t.id, tx, tz, false, gat ? 0.4 : null); // (tout de suite, ici ; les autres le voient par le serveur)
+    showShot(t.id, tx, tz, false, gat ? 0 : null); // (étape 731 : en rafale — le son du mitraillage, en boucle) // (tout de suite, ici ; les autres le voient par le serveur)
     onFire?.(r2(s.a), r2(aimDist));
   }
   const onDown = (e) => {
@@ -1108,6 +1113,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     if (boostFill) boostFill.style.width = `${fuelMax ? (fuel / fuelMax) * 100 : 0}%`;
     // (étape 730 : le mitraillage — le clic gauche maintenu ; les boucliers ; les ennemis paralysés ; les cases)
     if (mouseHeld && gatling > 0) tryFire();
+    const gatOn = !!me && !frozen && mouseHeld && gatling > 0; // (étape 731 : le son du mitraillage, en fondu)
+    if (gatOn && !gatlingSfx) gatlingSfx = playSfxHandle(SFX_GATLING, { loop: true, volume: 0.7, fadeIn: GATLING_FADE_IN_S });
+    else if (!gatOn && gatlingSfx) { gatlingSfx.stop(GATLING_FADE_OUT_S); gatlingSfx = null; }
     const shieldList = [];
     if (cleared === null && !ended) for (const a of armyList) if (a.shield > 0 && !dying.has(a.id)) { const o = shown.get(a.id); if (o) shieldList.push({ key: `s${a.id}`, x: o.x, z: o.z, r: SHIELD_R, h: SHIELD_H, color: colorOf(a.owner) }); }
     shieldFx.sync(shieldList, s, dt);
@@ -1380,6 +1388,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       setAudioPaused(false);
       motor?.stop(0); motor = null; // (étape 691)
       boostSfx?.stop(0); boostSfx = null; // (étape 693)
+      gatlingSfx?.stop(0); gatlingSfx = null; // (étape 731)
       for (const h of otherBoostSfx.values()) h.stop(0); otherBoostSfx.clear(); // (étape 695)
       for (const h of fightSfx.values()) h.stop(0); fightSfx.clear(); // (étape 696)
       fadeEffects(1, 0); // (étape 697)
