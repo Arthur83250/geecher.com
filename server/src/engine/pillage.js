@@ -97,7 +97,7 @@ export const GEARS = Object.freeze({ infantry: 2, saboteur: 5, archer: 8, mine: 
 export const GEARS_BASE_HP = 10; // (les PV d'une armée de base : 10 soldats d'1 PV)
 export function gearsOf(e) {
   const base = GEARS[e?.kind === 'troll' ? 'giant' : e?.kind] ?? GEARS_PER_KILL; // (étape 723 : le géant, kind 'troll')
-  const k = e?.men !== undefined ? (e.maxHp ?? GEARS_BASE_HP) / GEARS_BASE_HP : 1; // (les armées : selon leurs PV ; mines, tourelles : tel quel)
+  const k = e?.men !== undefined ? (e.maxHp ?? GEARS_BASE_HP) / GEARS_BASE_HP : e?.dark ? DARK.hp : 1; // (les armées : selon leurs PV ; mines, tourelles : tel quel — étape 737 : obscures, × DARK.hp)
   return Math.round(base * k);
 }
 export const HEAD_SPEED = 360;
@@ -180,8 +180,38 @@ export const LEVELS = Object.freeze([
   Object.freeze({ n: 27, pillagers50: 10, turrets: 8, giants: 2, meteors: 2, men: 10 }),
   Object.freeze({ n: 28, gunners50: 10, mines: 20, giants: 3, meteors: 3, men: 10 }),
   Object.freeze({ n: 29, warriors50: 5, pillagers50: 5, gunners50: 5, mines: 10, turrets: 8, giants: 3, meteors: 4, men: 10 }),
-  Object.freeze({ n: 30, pillagers50: 10, mines: 10, turrets: 10, giants: 5, meteors: 5, men: 10 }), // (le dernier)
+  Object.freeze({ n: 30, pillagers50: 10, mines: 10, turrets: 10, giants: 5, meteors: 5, men: 10 }),
+  // (étape 737 : à partir du niveau 31, les ARMÉES OBSCURES — `darkWarriors`, `darkMines`… (DARK) —, d'abord quelques-unes parmi
+  // les autres, puis de plus en plus, jusqu'au niveau 49 tout obscur ; toujours une météorite de plus par niveau ; le niveau 50,
+  // le boss final, viendra plus tard)
+  Object.freeze({ n: 31, warriors50: 10, pillagers50: 5, darkWarriors: 5, mines: 10, giants: 2, meteors: 6, men: 10 }),
+  Object.freeze({ n: 32, gunners50: 10, turrets: 8, darkPillagers: 5, giants: 2, meteors: 7, men: 10 }),
+  Object.freeze({ n: 33, pillagers50: 10, darkGunners: 5, mines: 15, giants: 3, meteors: 8, men: 10 }),
+  Object.freeze({ n: 34, warriors50: 5, darkWarriors: 10, turrets: 8, giants: 3, meteors: 9, men: 10 }),
+  Object.freeze({ n: 35, gunners50: 10, turrets: 5, darkMines: 10, giants: 3, meteors: 10, men: 10 }),
+  Object.freeze({ n: 36, darkPillagers: 10, mines: 10, turrets: 10, giants: 3, meteors: 11, men: 10 }),
+  Object.freeze({ n: 37, darkWarriors: 5, darkGunners: 10, mines: 10, giants: 4, meteors: 12, men: 10 }),
+  Object.freeze({ n: 38, pillagers50: 10, turrets: 5, darkTurrets: 3, giants: 4, meteors: 13, men: 10 }),
+  Object.freeze({ n: 39, gunners50: 5, darkWarriors50: 5, darkMines: 10, giants: 4, meteors: 14, men: 10 }),
+  Object.freeze({ n: 40, darkWarriors: 10, mines: 10, turrets: 8, giants: 2, darkGiants: 1, meteors: 15, men: 10 }), // (le premier géant obscur)
+  Object.freeze({ n: 41, darkPillagers50: 5, darkGunners: 10, turrets: 8, giants: 3, meteors: 16, men: 10 }),
+  Object.freeze({ n: 42, darkMines: 15, darkTurrets: 5, giants: 3, darkGiants: 1, meteors: 17, men: 10 }),
+  Object.freeze({ n: 43, pillagers50: 10, darkWarriors50: 5, darkGunners50: 5, giants: 3, darkGiants: 1, meteors: 18, men: 10 }),
+  Object.freeze({ n: 44, gunners50: 10, darkMines: 10, darkTurrets: 8, darkGiants: 2, meteors: 19, men: 10 }),
+  Object.freeze({ n: 45, darkWarriors50: 10, darkPillagers50: 5, turrets: 10, giants: 2, darkGiants: 2, meteors: 20, men: 10 }),
+  Object.freeze({ n: 46, darkGunners50: 10, darkMines: 15, darkTurrets: 5, darkGiants: 2, meteors: 21, men: 10 }),
+  Object.freeze({ n: 47, darkPillagers50: 10, mines: 10, darkTurrets: 10, giants: 2, darkGiants: 3, meteors: 22, men: 10 }),
+  Object.freeze({ n: 48, darkWarriors50: 5, darkPillagers50: 5, darkGunners50: 5, darkMines: 10, darkTurrets: 8, darkGiants: 3, meteors: 23, men: 10 }),
+  Object.freeze({ n: 49, darkPillagers50: 10, darkMines: 10, darkTurrets: 10, darkGiants: 5, meteors: 24, men: 10 }), // (le niveau 25, tout obscur)
 ]);
+/**
+ * Étape 737 : les ARMÉES OBSCURES (le noir-violet de la Guerre des Dieux-Rois) — n'importe quel ennemi (dans un niveau : la même clé
+ * précédée de `dark` : darkWarriors, darkWarriors50, darkMines, darkTurrets, darkGiants…), avec `hp` fois ses PV, `damage` fois
+ * ses dégâts et `speed` fois sa vitesse ; il rapporte autant de fois plus de roues crantées que de PV.
+ */
+export const DARK = Object.freeze({ hp: 2, damage: 2, speed: 1.5 });
+/** Étape 737 : les dégâts d'un ennemi `e` (base : ceux de sa sorte) — doublés s'il est obscur. */
+const dmgOf = (e, base) => (e?.dark ? base * DARK.damage : base);
 /**
  * Étape 736 : les MÉTÉORITES (comme celles de la Guerre des Dieux-Rois) — `meteors` (le niveau) par `periodMs`, régulièrement
  * espacées (une toutes les periodMs / meteors ms, la première au bout de cet écart après le décompte). Chacune vise une tourelle
@@ -441,37 +471,42 @@ export function startLevel(game, n, now, def = LEVELS[Math.max(0, Math.min(LEVEL
     }
     return null;
   };
-  for (let k = 0; k < (def.mines ?? 0); k++) {
+  // (étape 737 : les obscurs — la clé `dark…` ; PV, vitesse × DARK, dégâts au moment du coup : dmgOf)
+  const count = (key, dark) => def[dark ? `dark${key[0].toUpperCase()}${key.slice(1)}` : key] ?? 0;
+  const darken = (e, dark) => { if (!dark) return e; e.dark = true; e.hp *= DARK.hp; e.maxHp *= DARK.hp; if (e.unitHp) e.unitHp *= DARK.hp; e.speed *= DARK.speed; return e; };
+  for (const dark of [false, true]) for (let k = 0; k < count('mines', dark); k++) {
     const p = spot(8);
     if (!p) break;
-    const m = { id: game.nextMineId++, kind: 'mine', owner: 'enemy', hp: MINE.hp, maxHp: MINE.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: PILLAGER.speed * MINE.speedMult }; // (étape 710 : la moitié de la vitesse des pilleurs)
+    const m = darken({ id: game.nextMineId++, kind: 'mine', owner: 'enemy', hp: MINE.hp, maxHp: MINE.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: PILLAGER.speed * MINE.speedMult }, dark); // (étape 710 : la moitié de la vitesse des pilleurs)
     const q = waypoint(game, map, m.x, m.z);
     if (q) m.path = [q];
     game.mines.push(m); all.push(m);
   }
   // (étape 663 : les guerriers ; 684 : les pilleurs ; 685 : les canonniers ; étape 723 : leurs variantes à 50 PV — `warriors50`… —,
   // autant de soldats, autant de dégâts, mais chaque soldat a 5 PV ; et les géants)
-  const army = (kind, speed, unitHp, men = def.men ?? 10) => {
+  const army = (kind, speed, unitHp, men = def.men ?? 10, dark = false) => {
     const p = spot(Math.max(GAP, 2 * armyRadius(men) + 1)); // (étape 724 : une formation plus grande, plus de place)
     if (!p) return;
     const hp = men * unitHp;
-    const w = { id: game.nextMineId++, kind, owner: 'enemy', men, hp, maxHp: hp, ...(unitHp !== WARRIOR.hp && { unitHp }), x: p[0], z: p[1], path: [], at: game.levelAt, speed };
+    const w = darken({ id: game.nextMineId++, kind, owner: 'enemy', men, hp, maxHp: hp, ...(unitHp !== WARRIOR.hp && { unitHp }), x: p[0], z: p[1], path: [], at: game.levelAt, speed }, dark);
     game.warriors.push(w); all.push(w);
   };
   for (const [key, kind, speed] of [['warriors', 'infantry', WARRIOR.speed], ['pillagers', 'saboteur', PILLAGER.speed], ['gunners', 'archer', WARRIOR.speed]]) {
-    for (let k = 0; k < (def[key] ?? 0); k++) army(kind, speed, WARRIOR.hp);
-    for (let k = 0; k < (def[`${key}50`] ?? 0); k++) army(kind, speed, ARMY50.hp / ARMY50.men, ARMY50.men); // (étape 723 : 50 PV ; étape 724 : 20 soldats — 9 en carré, 3 × 3)
+    for (const dark of [false, true]) {
+      for (let k = 0; k < count(key, dark); k++) army(kind, speed, WARRIOR.hp, def.men ?? 10, dark);
+      for (let k = 0; k < count(`${key}50`, dark); k++) army(kind, speed, ARMY50.hp / ARMY50.men, ARMY50.men, dark);
+    } // (étape 723 : 50 PV ; étape 724 : 20 soldats — 9 en carré, 3 × 3)
   }
-  for (let k = 0; k < (def.giants ?? 0); k++) { // (étape 723 : les géants)
+  for (const dark of [false, true]) for (let k = 0; k < count('giants', dark); k++) { // (étape 723 : les géants)
     const p = spot(GAP + 4);
     if (!p) break;
-    const w = { id: game.nextMineId++, kind: 'troll', owner: 'enemy', hp: GIANT.hp, maxHp: GIANT.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: GIANT.speed };
+    const w = darken({ id: game.nextMineId++, kind: 'troll', owner: 'enemy', hp: GIANT.hp, maxHp: GIANT.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: GIANT.speed }, dark);
     game.warriors.push(w); all.push(w);
   }
-  for (let k = 0; k < (def.turrets ?? 0); k++) { // (étape 674 : les tourelles mobiles ennemies)
+  for (const dark of [false, true]) for (let k = 0; k < count('turrets', dark); k++) { // (étape 674 : les tourelles mobiles ennemies)
     const p = spot(GAP);
     if (!p) break;
-    const f = { id: game.nextMineId++, kind: 'turret', owner: 'enemy', hp: FOE_TURRET.hp, maxHp: FOE_TURRET.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: FOE_TURRET.speed }; // (étape 717 : elle part à la poursuite à son apparition)
+    const f = darken({ id: game.nextMineId++, kind: 'turret', owner: 'enemy', hp: FOE_TURRET.hp, maxHp: FOE_TURRET.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: FOE_TURRET.speed }, dark); // (étape 717 : elle part à la poursuite à son apparition)
     game.warriors.push(f); all.push(f);
   }
   for (const e of all) { // (étape 672 : chaque ennemi, sa chance de lâcher un bonus — DROP_CHANCE ; étape 730 : un seul tirage, un seul bonus)
@@ -600,7 +635,7 @@ export function step(game, now) {
       const hit = [t]; // (étape 736 : un seul joueur touché à la fois — sa cible ; seuls le séisme et les météorites en frappent plusieurs)
       const boom = { type: 'mine_boom', id: m.id, x: round2(p.x), z: round2(p.z), r: MINE.range, target: t.id, serverTime: now };
       events.push(boom);
-      for (const a of hit) hurt(game, a, MINE.damage, events, now);
+      for (const a of hit) hurt(game, a, dmgOf(m, MINE.damage), events, now); // (étape 737 : obscure, × 2)
       Object.assign(boom, { hp: t.hp, hits: hit.map((a) => ({ id: a.id, hp: a.hp })), ...(drop && { drop }) }); // (étape 730 : les PV après les coups — le bouclier, le mode dieu)
       game.dirty = true;
       continue;
@@ -633,7 +668,7 @@ export function step(game, now) {
       if (w.path?.length || !w.engaged || w.target !== t.id) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: true, target: t.id }); game.dirty = true; }
       if (now - (w.hitAt ?? -Infinity) >= GUNNER.cadence * 1000) {
         w.hitAt = now;
-        const dmg = GUNNER.damage;
+        const dmg = dmgOf(w, GUNNER.damage);
         const ev = { type: 'gunner_shot', id: w.id, target: t.id, x: round2(p.x), z: round2(p.z), tx: t.x, tz: t.z, dmg, serverTime: now };
         events.push(ev); hurt(game, t, dmg, events, now); ev.hp = t.hp; // (étape 730 : ses PV après le coup)
       }
@@ -648,7 +683,7 @@ export function step(game, now) {
       if (w.path?.length || !w.engaged || w.target !== t.id) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: true, target: t.id }); game.dirty = true; } // (étape 672 : la tourelle frappée — l'armée lui fait face)
       if (now - (w.hitAt ?? -Infinity) >= WARRIOR.cadence * 1000) {
         w.hitAt = now;
-        const dmg = WARRIOR.damage; // (étape 679 : 25, quel que soit le nombre de soldats)
+        const dmg = dmgOf(w, WARRIOR.damage); // (étape 679 : 25, quel que soit le nombre de soldats)
         const ev = { type: 'warrior_hit', id: w.id, target: t.id, dmg, serverTime: now };
         events.push(ev); hurt(game, t, dmg, events, now); ev.hp = t.hp; // (étape 730)
       }
@@ -768,7 +803,7 @@ function giantStep(game, map, w, p, events, now) {
     const ticks = Math.floor((now - (w.hitAt ?? now)) / GIANT.tickMs);
     if (ticks > 0) {
       w.hitAt += ticks * GIANT.tickMs;
-      const dmg = Math.round(GIANT.dps * GIANT.tickMs / 1000) * ticks;
+      const dmg = Math.round(dmgOf(w, GIANT.dps) * GIANT.tickMs / 1000) * ticks;
       for (const t of inZone) {
         const ev = { type: 'quake_hit', id: w.id, target: t.id, dmg, serverTime: now };
         events.push(ev); hurt(game, t, dmg, events, now); ev.hp = t.hp; // (étape 730)
@@ -799,7 +834,7 @@ function foeStep(game, map, f, p, t, best, events, now) {
   if (!!f.engaged !== inRange || (inRange && f.target !== t.id)) { f.engaged = inRange; f.target = inRange ? t.id : null; game.dirty = true; } // (la tête vise sa cible)
   if (!inRange || now - (f.shotAt ?? -Infinity) < FOE_TURRET.reloadMs) return;
   f.shotAt = now;
-  const dmg = FOE_TURRET.damage;
+  const dmg = dmgOf(f, FOE_TURRET.damage);
   const ev = { type: 'foe_shot', id: f.id, target: t.id, x: round2(p.x), z: round2(p.z), tx: t.x, tz: t.z, aim: round2(Math.atan2(t.x - p.x, t.z - p.z)), dmg, serverTime: now };
   events.push(ev); hurt(game, t, dmg, events, now); ev.hp = t.hp; // (étape 730)
 }
@@ -898,7 +933,7 @@ export function fire(game, playerId, msg, now) {
     else {
       // (étape 723 : les armées de 50 PV ; étape 727 : leur formation ne change que deux fois — 9 soldats (3 × 3) tant qu'il leur
       // reste plus de la moitié de leurs PV, puis 4 (2 × 2) jusqu'à leur destruction)
-      w.men = w.unitHp ? (w.hp > w.maxHp / 2 ? ARMY50.men : ARMY50.men / 2) : Math.ceil(w.hp / WARRIOR.hp);
+      w.men = w.unitHp ? (w.hp > w.maxHp / 2 ? ARMY50.men : ARMY50.men / 2) : Math.ceil(w.hp / (WARRIOR.hp * (w.dark ? DARK.hp : 1))); // (étape 737 : un soldat obscur, DARK.hp PV)
       hits.push({ id: w.id, x: round2(p.x), z: round2(p.z), hp: w.hp, men: w.men });
     }
     if (w.hp <= 0) { game.warriors = game.warriors.filter((o) => o !== w); const d = dropOf(game, w, p.x, p.z); if (d) drops.push(d); }
@@ -1069,8 +1104,8 @@ export const armiesMessage = (game, now) => ({
   armies: game.armies.map(({ id, owner, kind, level, stats, hp, maxHp, boost, boostMax, x, z, aim, boosting, dyingAt, gatling, powers, shield }) => ({ id, owner, kind, level, stats, hp, maxHp, boost: round2(boost ?? 0), boostMax, x, z, aim, boosting: !!boosting, dyingAt: dyingAt ?? null, gatling: round2(gatling ?? 0), powers: { shield: powers?.shield ?? 0, lightning: powers?.lightning ?? 0 }, shield: shield ?? 0, path: [], at: now })), // (étape 730 : le mitraillage, les charges, le bouclier) // (étape 697 : dyingAt — elle surchauffe) // (étape 695 : boosting — son dernier déplacement, en boost)
   pickups: game.pickups ?? [], // (étape 662)
   gears: game.gears ?? {}, // (étape 669 : les roues crantées de chacun)
-  mines: (game.mines ?? []).map(({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt, stunUntil }) => ({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt, stunUntil: stunUntil ?? 0 })), // (étape 730 : stunUntil — paralysée) // (étape 659)
-  warriors: (game.warriors ?? []).map(({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged, target, stunUntil }) => ({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged: !!engaged, target: engaged ? target : null, stunUntil: stunUntil ?? 0 })), // (étape 663)
+  mines: (game.mines ?? []).map(({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt, stunUntil, dark }) => ({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt, stunUntil: stunUntil ?? 0, ...(dark && { dark: true }) })), // (étape 737 : obscure) // (étape 730 : stunUntil — paralysée) // (étape 659)
+  warriors: (game.warriors ?? []).map(({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged, target, stunUntil, dark }) => ({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged: !!engaged, target: engaged ? target : null, stunUntil: stunUntil ?? 0, ...(dark && { dark: true }) })), // (étape 663)
   meteors: game.meteors ?? [], // (étape 736 : les météorites annoncées, pas encore tombées)
   starts: game.starts ?? [], cleared: !!game.cleared, /* (étape 671 : niveau gagné — en attente de l'hôte) */ level: game.level, levelFrom: game.levelFrom, levelAt: game.levelAt, serverTime: now,
 });
