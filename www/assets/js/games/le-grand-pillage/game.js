@@ -67,7 +67,8 @@ const SFX_POPS = ['pop_00', 'pop_01', 'pop_02'].map((f) => new URL(`../../../aud
 // hasard à chaque déplacement ; une touche relâchée : il s'éteint en fondu rapide (MOTOR_FADE_S)
 const SFX_MOTORS = ['tourelle-mecanique', 'tourelle-mecanique-2'].map((f) => new URL(`../../../audio/tourelle-shoot/effets/${f}.mp3`, import.meta.url).href);
 const MOTOR_FADE_S = 0.18;
-const SFX_SHOT = new URL('../../../audio/abondance/effets/tourelle-tir.mp3', import.meta.url).href;
+// Étape 692 : le tir — un des deux sons, tiré au hasard à chaque tir (assets/audio/tourelle-shoot/effets/)
+const SFX_SHOTS = ['tourelle-mobile-tir', 'tourelle-ancienne-tir'].map((f) => new URL(`../../../audio/tourelle-shoot/effets/${f}.mp3`, import.meta.url).href);
 const SFX_LEVEL = new URL('../../../audio/abondance/ui/annonce-phase.mp3', import.meta.url).href;          // (étape 659 : comme une phase de la Guerre)
 const SFX_MINE_BOOM = new URL('../../../audio/abondance/effets/mine-explosion.mp3', import.meta.url).href;
 const SFX_MINE_DOWN = new URL('../../../audio/abondance/effets/mine-destruction.mp3', import.meta.url).href;
@@ -140,7 +141,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   preloadMusic(MUSIC);
   duckMusic(1, 0);
   playMusic(MUSIC); // (étape 689 : dès l'entrée dans la partie)
-  preloadSfx([...SFX_MOTORS, ...SFX_POPS, SFX_PICKUP, SFX_SHOT, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN]);
+  preloadSfx([...SFX_MOTORS, ...SFX_POPS, SFX_PICKUP, ...SFX_SHOTS, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN]);
 
   // ----- Caméra : toute l'île à l'écran (zoom 1) ; la molette zoome un peu, la caméra suit alors ma tourelle -----
   let box = terrain.landBounds();
@@ -666,7 +667,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     const muzzles = armies.turretShot(id, tx, tz, snap) ?? (p ? [[p.x, 6, p.z]] : []);
     for (const m of muzzles) effects.muzzleFlash(m[0], m[1], m[2], tx - m[0], tz - m[2], 0.55);
     if (!document.hidden) effects.fireball(tx, tz, 2.4, 0.3);
-    playSfx(SFX_SHOT, { volume: volume ?? (id === myTurret()?.id ? 0.7 : 0.45) });
+    playSfx(SFX_SHOTS[Math.floor(Math.random() * SFX_SHOTS.length)], { volume: volume ?? (id === myTurret()?.id ? 0.7 : 0.45) });
   }
   const onDown = (e) => {
     canvas.focus({ preventScroll: true });
