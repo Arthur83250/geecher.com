@@ -165,8 +165,12 @@ export const WARRIOR = Object.freeze({ hp: 1, damage: 25, cadence: 2, speed: arm
 /** Le rayon (m) d'une armée de `men` soldats (sa formation : le soldat le plus éloigné du centre, et sa carrure — army.js). */
 export function armyRadius(men) { // (étape 670 : la formation carrée — n × n bonshommes)
   const n = squareSide(men);
-  return Math.max(1.6, ...squareSlots(n).map(([x, z]) => Math.hypot(x, z))) + 0.6 * SQUARE_SCALE[n - 1];
+  return (Math.max(1.6, ...squareSlots(n).map(([x, z]) => Math.hypot(x, z))) + 0.6 * SQUARE_SCALE[n - 1]) * UNIT_SCALE; // (étape 701 : à la taille des soldats)
 }
+/** Étape 701 : les soldats ennemis (guerriers, pilleurs, canonniers) deux fois plus grands que dans la Guerre — formation comprise. */
+export const UNIT_SCALE = 2;
+/** Étape 701 : l'opacité de l'ombre au sol de toutes les unités (tourelles comprises). */
+export const SHADOW_OPACITY = 0.1;
 export const BOOST_MULT = 2;           // le boost : la vitesse (et l'accélération) × 2
 export const BOOST_TAP_S = 0.3;        // s : un appui bref donne au moins ce boost
 export const PICKUP_R = 2.6;           // m : une tourelle ramasse un bonus à cette distance (centre à centre)

@@ -349,7 +349,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     for (const w of g.warriors) {
       assert.equal(w.path.length, 1, 'une ligne droite');
       const [ex, ez] = w.path[0];
-      assert.ok(gen.walkableAt(m, ex, ez) && Math.hypot(ex, ez) > 75 - 6, `jusqu'au bord (${Math.hypot(ex, ez).toFixed(1)} m du centre)`);
+      assert.ok(gen.walkableAt(m, ex, ez) && Math.hypot(ex, ez) > 75 - 8, `jusqu'au bord (${Math.hypot(ex, ez).toFixed(1)} m du centre)`);
       assert.ok(Math.hypot(ex - w.x, ez - w.z) >= pill.WARRIOR.minRun - 0.01 || Math.hypot(w.x, w.z) > 20);
     }
     const w0 = g.warriors[0], first = w0.path[0], dir0 = w0.dir;
@@ -496,7 +496,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   await step('étape 670 : les armées en carré (10 soldats : 2 × 2 ; 20 : 3 × 3…) ; une armée et une mine superposées : le tir n\'en touche qu\'une', async () => {
     const zs = await import(pathToFileURL(path.join(__dirname, '..', 'src', 'biomes', 'abondance', 'zones.js')).href);
     assert.deepEqual([5, 10, 19, 20, 30, 45].map((m) => zs.squareSlots(zs.squareSide(m)).length), [1, 4, 4, 9, 16, 25]);
-    assert.ok(pill.armyRadius(20) > pill.armyRadius(10) && pill.armyRadius(10) < 3);
+    assert.ok(pill.armyRadius(20) > pill.armyRadius(10) && pill.armyRadius(10) < 3 * pill.UNIT_SCALE);
     const g = level3([{ id: 'a', color: 0 }], 62);
     const t = g.armies[0], aim = 1, now = g.levelAt + 1;
     const at = (d) => [Math.round((t.x + Math.sin(aim) * d) * 100) / 100, Math.round((t.z + Math.cos(aim) * d) * 100) / 100];

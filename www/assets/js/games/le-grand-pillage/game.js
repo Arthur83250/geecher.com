@@ -29,7 +29,7 @@
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones } from '../../engine/pillage.js';
+import { pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -556,7 +556,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   };
   const clock = () => endedAt ?? pausedAt ?? Date.now() + (offsets.length ? Math.max(...offsets) : 0); // (étape 677 : figée pendant une pause)
   syncClock(game.serverTime);
-  const armies = createArmies({ scene, groundY: GROUND_Y, container, camera, clock, badges: false, banners: false, square: true }); // (étape 664 : sans la grande bannière ; étape 670 : en carré)
+  const armies = createArmies({ scene, groundY: GROUND_Y, container, camera, clock, badges: false, banners: false, square: true, unitScale: UNIT_SCALE, shadowOpacity: SHADOW_OPACITY }); // (étape 701 : soldats × 2, ombres à 10 %) // (étape 664 : sans la grande bannière ; étape 670 : en carré)
   const enemiesOf = (m) => (m.mines ?? []).concat(m.warriors ?? []); // (étape 663 : les mines et les armées de guerriers)
   let armyList = [], mineList = enemiesOf(game); // les tourelles ; les ennemis (étape 659)
   // (étape 661 : une mine n'est montrée qu'à son heure — spawnAt — et surgit de rien)
@@ -1025,7 +1025,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         }
       } catch (e) { console.warn('prewarm : chemins', e); }
       const r = await prewarmScene({ renderer, scene, camera, groundY: GROUND_Y, effects, onProgress, build: (root, { groundY, camera: cam, effects: fx, X, Z }) => {
-        const warm = createArmies({ scene: root, groundY, container: null, camera: cam, clock: () => 0, badges: false, banners: false, square: true });
+        const warm = createArmies({ scene: root, groundY, container: null, camera: cam, clock: () => 0, badges: false, banners: false, square: true, unitScale: UNIT_SCALE, shadowOpacity: SHADOW_OPACITY });
         const list = [
           { id: 1, owner: 'w', kind: 'turret', level: 1, hp: 50, maxHp: 50, x: X, z: Z, aim: 0, path: [], at: 0 },
           { id: 3, owner: 'w', kind: 'ancient', level: 1, hp: 50, maxHp: 50, x: X - 12, z: Z, aim: 0, path: [], at: 0 }, // (étape 674 : les tourelles des joueurs)

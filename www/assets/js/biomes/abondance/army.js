@@ -615,9 +615,14 @@ function tones(hex, kind = 'infantry', dark = false) {
   return { men: new THREE.Color('#b0843f'), flag: base.clone(), pole: new THREE.Color('#4a3422'), gear: new THREE.Color('#b9c1cb'), skin: new THREE.Color('#dcaa82'), ...((kind === 'infantry' || kind === 'archer' || kind === 'saboteur') && { skin: new THREE.Color('#ffffff') }), ...Object.fromEntries((BRONZE_PARTS[kind] ?? []).map((k) => [k, new THREE.Color(BRONZE)])) }; // (étapes 617-618 : la tête texturée ; étape 619 : le bronze) // (étape 616 : l'armure et le casque du guerrier ; étape 617 : bronze lisse, la tête texturée — peau) (étape 243-244 : skin = le corps des soldats, faces « default.color » — beige couleur de peau)
 }
 
-export function createArmies({ scene, groundY = 0, container = null, camera = null, clock = Date.now, badges = true, banners = true, square = false }) { // (étape 670 : square — la formation carrée, n × n) // (étape 664 : banners — false : pas de grande bannière au milieu des armées, ni sa jauge de vie) // (étape 653 : badges — false : pas de pastille au-dessus des armées) // clock : heure de la partie (figée en pause)
+export function createArmies({ scene, groundY = 0, container = null, camera = null, clock = Date.now, badges = true, banners = true, square = false, unitScale = 1, shadowOpacity = null }) { // (étape 670 : square — la formation carrée, n × n) // (étape 664 : banners — false : pas de grande bannière au milieu des armées, ni sa jauge de vie) // (étape 653 : badges — false : pas de pastille au-dessus des armées) // clock : heure de la partie (figée en pause)
   const group = new THREE.Group();
   scene.add(group);
+  // (étape 701 : unitScale — les soldats (guerriers, canonniers, pilleurs) plus grands, formation comprise ; shadowOpacity — l'ombre
+  // au sol de toutes les unités, à cette opacité : Tourelle shoot)
+  const blobMat = () => (shadowOpacity == null ? armyBlobMaterial() : (ownBlobMat ??= (() => { const m = blobParts().material.clone(); m.opacity = shadowOpacity; return m; })()));
+  let ownBlobMat = null;
+  const scaleOf = (kind) => (walkers(kind) && kind !== 'workers' ? unitScale : 1);
   let hiddenFn = null; // brouillard de guerre
   let showHpBars = false; // (étape 303 : jauges de vie des bannières, selon les paramètres)
   // Étape 285 : les messagers « en contact » (deux messagers à portée l'un de l'autre) : un halo doré qui pulse, un anneau au sol
@@ -673,6 +678,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
     const root = new THREE.Group();
     root.position.copy(it.node.position);
     root.rotation.y = troop?.rotation.y ?? 0;
+    if (troop) root.scale.copy(troop.scale); // (étape 701 : les corps, à la taille des soldats)
     const men = [];
     const up = new THREE.Vector3(0, 1, 0);
     for (const [x, z] of formationSlots(tier, kind === 'saboteur' ? ARMY_FORMATION.sabK : 1)) {
@@ -914,12 +920,12 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       if (geo.skinned) { rig = makeTrollRig(geo, materials); troop.add(rig.root); Object.assign(meshes, rig.meshes); } // (étape 646 : le géant articulé)
       else for (const k of ['men', 'flag', 'pole', 'gear', 'skin', 'helm', 'armor', 'pack']) if (geo[k] && materials[k]) troop.add(meshes[k] = new THREE.Mesh(geo[k], materials[k]));
       if (geo.bannerFlag && banners) node.add(meshes.bannerFlag = new THREE.Mesh(geo.bannerFlag, materials.banner ?? materials.flag), meshes.bannerPole = new THREE.Mesh(geo.bannerPole, materials.pole));
-      if (troop !== node) node.add(troop);
+      if (troop !== node) { node.add(troop); troop.scale.setScalar(scaleOf(army.kind ?? 'infantry')); } // (étape 701)
       node.userData.troop = troop;
     }
     if (geo.puddle) { const pud = new THREE.Mesh(geo.puddle, materials.pole); pud.userData.noBounds = true; node.add(pud); } // (les flaques restent au sol)
-    const blob = makeBlob(BLOB_K * armyFootprint(army.kind ?? 'infantry', army.men, square)); // (étape 417 : ombre diffuse au sol, comme les bâtiments)
-    blob.material = armyBlobMaterial(); // (étape 574)
+    const blob = makeBlob(BLOB_K * armyFootprint(army.kind ?? 'infantry', army.men, square) * scaleOf(army.kind ?? 'infantry')); // (étape 417 : ombre diffuse au sol, comme les bâtiments)
+    blob.material = blobMat(); // (étape 574)
     node.add(blob);
     let hpBar = null;
     if (tiered(army.kind ?? 'infantry') && banners) { // jauge de vie dans la bannière
@@ -1024,7 +1030,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
           it.tier = tierFor(it.kind, a.men, square);
           const geo = sharedGeometries(it.kind, it.tier);
           for (const [k, m] of Object.entries(it.meshes)) if (geo[k]) m.geometry = geo[k];
-          const r = BLOB_K * armyFootprint(it.kind, a.men, square); it.blob?.scale.set(r, 1, r); // (étape 417 : l'ombre suit la formation)
+          const r = BLOB_K * armyFootprint(it.kind, a.men, square) * scaleOf(it.kind); it.blob?.scale.set(r, 1, r); // (étape 417 : l'ombre suit la formation)
         }
         const label = it.kind === 'turret' ? `Nv ${a.level ?? 1}` : String(a.men ?? ''); // tourelle : son niveau
         if (it.badge && it.men !== label) { it.men = label; it.badge.textContent = label; }
@@ -1184,7 +1190,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
     /** Étape 213 : rayon du cercle de sélection d'une armée (sa taille réelle, selon son effectif). */
     /** Étape 651 : le dôme qui enveloppe cette armée (ses soldats, sa bannière, son asset) : { r, h } ou null. */
     domeOf(id) { const it = items.get(id); return it && !it.doomed ? domeOfNode(it.node) : null; },
-    radiusOf(id) { const it = items.get(id); return it ? armyFootprint(it.kind, it.data.men, square) : 0; },
+    radiusOf(id) { const it = items.get(id); return it ? armyFootprint(it.kind, it.data.men, square) * scaleOf(it.kind) : 0; },
 
     positionOf(id, nowMs = clock()) {
       const it = items.get(id);
@@ -1260,7 +1266,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
             it.ghost = want;
             if (it.blob) { // (étape 484 : son ombre au sol, plus légère)
               ghostBlobMat ??= (() => { const m = blobParts().material.clone(); m.opacity = 0.12; return m; })();
-              it.blob.material = want ? ghostBlobMat : armyBlobMaterial();
+              it.blob.material = want ? ghostBlobMat : blobMat();
             }
             for (const m of Object.values(it.materials)) { if (want) ghostify(m); else unghost(m); }
           }
