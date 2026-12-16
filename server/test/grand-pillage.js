@@ -107,7 +107,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     let msg;
     for (;;) { msg = await expect('turrets'); if (msg.levelFrom === go.startAt) break; }
     assert.equal(msg.levelAt, go.startAt + pill.LEVEL_COUNTDOWN_MS, 'le décompte du niveau commence à la fin du chargement');
-    assert.ok(msg.warriors.length === 10 && msg.warriors.every((q) => q.spawnAt >= msg.levelAt && q.at === q.spawnAt), 'les ennemis aussi (étape 712 : après le décompte)');
+    assert.ok(msg.warriors.length === pill.LEVELS[0].warriors && msg.warriors.every((q) => q.spawnAt >= msg.levelAt && q.at === q.spawnAt), 'les ennemis aussi (étape 712 : après le décompte)');
     start = { ...start, mines: msg.mines, warriors: msg.warriors, armies: msg.armies, levelFrom: msg.levelFrom, levelAt: msg.levelAt, serverTime: msg.serverTime };
     // (étape 698 : la même île à tous les niveaux — 75 m de rayon, 150 m de diamètre ; toujours un cercle parfait)
     assert.deepEqual([1, 2, 3, 4].map(pill.levelRadius), [75, 75, 75, 75]);
@@ -151,10 +151,10 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
 
   await step('étape 683 : niveau 1 — 5 armées de 10 guerriers (10 PV, 25 dégâts), placées pendant le décompte, sur l\'île de 30 m, hors des zones de départ', async () => {
     const m = pill.pillageMap(start.seed, 75);
-    assert.deepEqual({ ...pill.LEVELS[0] }, { n: 1, warriors: 10, men: 10 });
+    assert.deepEqual({ ...pill.LEVELS[0] }, { n: 1, warriors: 50, men: 10 }); // (étape 713 : 50, pour essayer)
     assert.equal(pill.levelRadius(1), 75);
     assert.equal(start.mines.length, 0, 'plus de mines au niveau 1');
-    assert.equal(start.warriors.length, 10);
+    assert.equal(start.warriors.length, pill.LEVELS[0].warriors);
     const t = start.armies.find((a) => a.owner === me);
     assert.deepEqual([t.hp, t.maxHp], [50, 50], 'la tourelle : 50 PV');
     for (const q of start.warriors) {
@@ -321,7 +321,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
       const g = pill.newGame([{ id: 'a', color: 0 }], 0, seed);
       for (const m of g.warriors) { n[m.drop ?? 'none']++; total++; }
     }
-    assert.equal(total, 2000);
+    assert.equal(total, 200 * pill.LEVELS[0].warriors);
     assert.ok(Math.abs(n.heal / total - 0.1) < 0.03, `croix : ${n.heal}`);
     assert.ok(Math.abs(n.boost / total - 0.5) < 0.05, `boost : ${n.boost}`);
     assert.ok(Math.abs(n.none / total - 0.4) < 0.05, `rien : ${n.none}`);

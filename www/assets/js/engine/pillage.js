@@ -130,7 +130,7 @@ export const MINE = Object.freeze({ hp: 10, damage: 50, speedMult: 0.5, radius: 
 export const MINE_HIT = MINE.radius + SHOT_BLAST;
 /** Les niveaux : leurs ennemis. */
 export const LEVELS = Object.freeze([
-  Object.freeze({ n: 1, warriors: 10, men: 10 }), // (étape 683 : 5 armées de 10 guerriers ; étape 704 : 10)
+  Object.freeze({ n: 1, warriors: 50, men: 10 }), // (étape 683 : 5 armées de 10 guerriers ; étape 704 : 10 ; étape 713 : 50, pour essayer)
   Object.freeze({ n: 2, warriors: 10, pillagers: 10, men: 10 }), // (étape 684 : 5 armées de guerriers et 5 de pilleurs ; étape 704 : 10 et 10)
   Object.freeze({ n: 3, warriors: 10, pillagers: 10, gunners: 10, men: 10 }), // (étape 704 : 10 de chaque ; étape 685 : 5 armées de guerriers, 5 de pilleurs, 5 de canonniers — les mines et les tourelles ennemies, gardées en réserve, ne sont plus d'aucun niveau)
   Object.freeze({ n: 4, warriors: 10, pillagers: 10, gunners: 10, mines: 5, men: 10 }), // (étape 710 : le niveau 3 et 5 mines)
