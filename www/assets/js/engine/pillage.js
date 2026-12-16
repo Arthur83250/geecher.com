@@ -53,7 +53,7 @@
 // les ennemis encore sur le terrain sont détruits, les tourelles replacées dans leur zone de départ).
 // Ce fichier est partagé avec le navigateur (copie : www/assets/js/engine/pillage.js).
 
-import { generateMap, walkableAt, onIsland } from '../biomes/abondance/map-gen.js';
+import { generateMap, walkableAt, onIsland, findPath } from '../biomes/abondance/map-gen.js';
 import { armyPosAt, armySpeedOf, squareSide, squareSlots, SQUARE_SCALE } from '../biomes/abondance/zones.js';
 import { randomInt } from './rand.js';
 
@@ -120,7 +120,10 @@ export const TURRET_R = 2;             // m : la boule de la tourelle (army-mode
  * Étape 659 : la mine — ses PV, ses dégâts (en touchant une tourelle), sa vitesse. Étape 660 : `radius`, son contour (le corps et
  * ses six pattes : ~1,96 m au modèle) ; `touch`, la distance (centre à centre) où elle touche une tourelle.
  */
-export const MINE = Object.freeze({ hp: 10, damage: 25, speedMult: 2, radius: 2, touch: 2 + TURRET_R });
+// Étape 710 : 50 dégâts ; elles POURSUIVENT la tourelle la plus proche (leur route recalculée toutes les `followMs` ms), à la moitié
+// de la vitesse des pilleurs (speedMult × PILLAGER.speed) ; une tourelle dans leur zone (`range` : celle des canonniers) — elles
+// explosent, toutes les tourelles de la zone touchées.
+export const MINE = Object.freeze({ hp: 10, damage: 50, speedMult: 0.5, radius: 2, touch: 2 + TURRET_R, range: 10, followMs: 300 });
 /** Étape 660 : la distance (de l'impact au centre d'une mine) à laquelle un tir la touche. */
 export const MINE_HIT = MINE.radius + SHOT_BLAST;
 /** Les niveaux : leurs ennemis. */
@@ -128,6 +131,7 @@ export const LEVELS = Object.freeze([
   Object.freeze({ n: 1, warriors: 10, men: 10 }), // (étape 683 : 5 armées de 10 guerriers ; étape 704 : 10)
   Object.freeze({ n: 2, warriors: 10, pillagers: 10, men: 10 }), // (étape 684 : 5 armées de guerriers et 5 de pilleurs ; étape 704 : 10 et 10)
   Object.freeze({ n: 3, warriors: 10, pillagers: 10, gunners: 10, men: 10 }), // (étape 704 : 10 de chaque ; étape 685 : 5 armées de guerriers, 5 de pilleurs, 5 de canonniers — les mines et les tourelles ennemies, gardées en réserve, ne sont plus d'aucun niveau)
+  Object.freeze({ n: 4, warriors: 10, pillagers: 10, gunners: 10, mines: 5, men: 10 }), // (étape 710 : le niveau 3 et 5 mines)
 ]);
 /** Étape 683 : l'île GRANDIT au fil des niveaux — étape 684 : 30 m de rayon au niveau 1, 10 m de plus à chaque niveau. */
 export const RADIUS_BASE = MAP_OPTIONS.radius, RADIUS_STEP = 0; // (étape 687 : 5 m de plus par niveau ; étape 698 : finalement la même île à tous les niveaux — 150 m de diamètre)
@@ -356,7 +360,7 @@ export function startLevel(game, n, now, def = LEVELS[Math.max(0, Math.min(LEVEL
   for (let k = 0; k < (def.mines ?? 0); k++) {
     const p = spot(8);
     if (!p) break;
-    const m = { id: game.nextMineId++, kind: 'mine', owner: 'enemy', hp: MINE.hp, maxHp: MINE.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: TURRET_SPEED * MINE.speedMult };
+    const m = { id: game.nextMineId++, kind: 'mine', owner: 'enemy', hp: MINE.hp, maxHp: MINE.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: PILLAGER.speed * MINE.speedMult }; // (étape 710 : la moitié de la vitesse des pilleurs)
     const q = waypoint(game, map, m.x, m.z);
     if (q) m.path = [q];
     game.mines.push(m); all.push(m);
@@ -492,6 +496,22 @@ export function step(game, now) {
   for (const m of [...game.mines]) {
     if (game.over) break;
     let p = minePos(m, now);
+    // (étape 710 : la tourelle la plus proche — dans sa zone : elle explose ; sinon elle la poursuit)
+    let t = null, best = Infinity;
+    for (const a of game.armies) { if (!alive(a)) continue; const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < best) { best = d; t = a; } }
+    if (t && best <= MINE.range) {
+      game.mines = game.mines.filter((o) => o !== m);
+      const drop = dropOf(game, m, p.x, p.z);
+      const hit = game.armies.filter((a) => alive(a) && Math.hypot(a.x - p.x, a.z - p.z) <= MINE.range);
+      events.push({ type: 'mine_boom', id: m.id, x: round2(p.x), z: round2(p.z), r: MINE.range, target: t.id, hp: Math.max(0, t.hp - MINE.damage), hits: hit.map((a) => ({ id: a.id, hp: Math.max(0, a.hp - MINE.damage) })), ...(drop && { drop }), serverTime: now });
+      for (const a of hit) hurt(game, a, MINE.damage, events, now);
+      game.dirty = true;
+      continue;
+    }
+    if (t) {
+      if (now - (m.followAt ?? -Infinity) >= MINE.followMs || p.arrived) follow(game, map, m, p, t, now);
+      continue;
+    }
     for (let guard = 0; p.arrived && guard < 4; guard++) { // (arrivée : elle repart de là, à l'heure où elle y est arrivée)
       const at = m.path?.length ? Math.min(now, p.end) : now;
       Object.assign(m, { x: round2(p.x), z: round2(p.z), at, path: [] });
@@ -501,13 +521,6 @@ export function step(game, now) {
       if (!q) break;
       p = minePos(m, now);
     }
-    const t = game.armies.find((a) => a.kind === 'turret' && alive(a) && Math.hypot(a.x - p.x, a.z - p.z) <= MINE.touch);
-    if (!t) continue;
-    game.mines = game.mines.filter((o) => o !== m);
-    const drop = dropOf(game, m, p.x, p.z);
-    events.push({ type: 'mine_boom', id: m.id, x: round2(p.x), z: round2(p.z), target: t.id, hp: Math.max(0, t.hp - MINE.damage), ...(drop && { drop }), serverTime: now });
-    hurt(game, t, MINE.damage, events, now);
-    game.dirty = true;
   }
   for (const w of game.warriors ?? []) { // (étape 663 : les guerriers frappent la tourelle qu'ils touchent ; étape 683 : ils vont tout droit, d'un bord de l'île à l'autre)
     if (game.over) break;
@@ -558,6 +571,24 @@ export function step(game, now) {
     game.dirty = true;
   }
   return events;
+}
+
+/**
+ * Étape 710 : la mine `m` (en p) part vers la tourelle `t` — en ligne droite si la terre le permet, sinon vers le premier coin
+ * d'un chemin (findPath) ; la route est recalculée toutes les MINE.followMs ms (elle la suit).
+ */
+function follow(game, map, m, p, t, now) {
+  m.followAt = now;
+  let goal = [t.x, t.z];
+  const n = Math.ceil(Math.hypot(t.x - p.x, t.z - p.z) * 10);
+  for (let k = 1; k <= n; k++) {
+    if (walkableAt(map, p.x + ((t.x - p.x) * k) / n, p.z + ((t.z - p.z) * k) / n)) continue;
+    const path = findPath(map, p.x, p.z, t.x, t.z) ?? [];
+    goal = path.find(([x, z]) => Math.hypot(x - p.x, z - p.z) > 1.5) ?? path.at(-1) ?? [p.x, p.z];
+    break;
+  }
+  Object.assign(m, { x: round2(p.x), z: round2(p.z), at: now, path: [[round2(goal[0]), round2(goal[1])]] });
+  game.dirty = true;
 }
 
 /**

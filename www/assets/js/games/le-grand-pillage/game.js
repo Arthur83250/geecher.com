@@ -693,9 +693,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   function updateFoeZones(now) {
     const seen = new Set();
     for (const w of mineList) {
-      if ((w.kind !== 'turret' && w.kind !== 'archer') || (w.spawnAt ?? 0) > now) continue;
+      if ((w.kind !== 'turret' && w.kind !== 'archer' && w.kind !== 'mine') || (w.spawnAt ?? 0) > now) continue;
       seen.add(w.id);
-      const gun = w.kind === 'archer';
+      const gun = w.kind === 'archer' || w.kind === 'mine'; // (étape 710 : les mines, la même zone que les canonniers)
       let z = foeZones.get(w.id);
       if (!z) {
         const node = new THREE.Group(), line = new THREE.Mesh(gun ? gunZoneGeo : foeZoneGeo, gun ? gunLine : foeLine), fill = new THREE.Mesh(gun ? gunFillGeo : foeFillGeo, gun ? gunFill : foeFill);
@@ -999,12 +999,13 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         syncClock(msg.serverTime);
         mineList = mineList.filter((q) => q.id !== msg.id);
         armies.die('mine', msg.x, msg.z, { id: msg.id });
-        const t = armyList.find((a) => a.id === msg.target);
-        if (t) t.hp = msg.hp;
+        const hits = msg.hits ?? [{ id: msg.target, hp: msg.hp }]; // (étape 710 : toutes les tourelles de sa zone)
+        for (const h of hits) { const t = armyList.find((a) => a.id === h.id); if (t) t.hp = h.hp; }
+        const mine = hits.some((h) => armyList.find((a) => a.id === h.id)?.owner === myId);
         pushArmies();
         if (msg.drop) pickups.add(msg.drop);
-        if (!document.hidden) effects.fireball(msg.x, msg.z, 3.2, 0.45);
-        playSfx(SFX_MINE_BOOM, { volume: t?.owner === myId ? 0.85 : 0.5 });
+        effects.mineBlast(msg.x, msg.z, msg.r ?? 10); // (étape 710 : l'explosion de la Guerre des Dieux-Rois — la boule couvre sa zone)
+        playSfx(SFX_MINE_BOOM, { volume: mine ? 0.85 : 0.5 });
       }
       if (msg?.type === 'turret_dying') { // (étape 697 : à 0 PV — elle surchauffe, puis explose)
         dying.add(msg.id);

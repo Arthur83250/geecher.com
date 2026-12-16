@@ -90,6 +90,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   let zsPos = null; // (armyPosAt : la position d'une armée — zones.js)
   const OLD3 = { n: 3, mines: 5, warriors: 5, men: 10, turrets: 5 }; // (étape 685 : l'ancien niveau 3 — les mines et les tourelles ennemies ne sont plus d'aucun niveau, mais restent testées)
   const level3 = (players, seed) => { const g = pill.newGame(players, 0, seed); pill.gotoLevel(g, 3, 0, OLD3); return g; };
+  const level4 = (players, seed) => { const g = pill.newGame(players, 0, seed); pill.gotoLevel(g, 4, 0); return g; }; // (étape 710 : les mines)
   await step('lancée (étape 665 : seul, en solo) : la graine de la carte et une tourelle mobile par joueur, chacune sur son départ ; l\'écran de chargement', async () => {
     net.send('start_game');
     start = await expect('game_start');
@@ -165,51 +166,90 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(pill.LEVEL_COUNTDOWN_MS, 10000);
     assert.ok(times[0] > start.levelFrom && times[0] < start.levelFrom + gap, 'le premier tout de suite');
     assert.ok(times.at(-1) < start.levelAt && times.at(-1) > start.levelAt - gap, 'le dernier juste avant la fin');
-    // (les mines, au niveau 3 : 10 PV, 25 dégâts, deux fois plus vite que la tourelle)
-    const g = level3([{ id: 'a', color: 0 }], 4242);
-    assert.deepEqual([pill.MINE.hp, pill.MINE.damage], [10, 25]);
-    for (const q of g.mines) assert.deepEqual([q.kind, q.speed, q.at], ['mine', pill.TURRET_SPEED * 2, g.levelAt]);
+    // (étape 710 : les mines, au niveau 4 : 10 PV, 50 dégâts, la moitié de la vitesse des pilleurs, la zone des canonniers)
+    const g = level4([{ id: 'a', color: 0 }], 4242);
+    assert.deepEqual({ ...pill.LEVELS[3] }, { n: 4, warriors: 10, pillagers: 10, gunners: 10, mines: 5, men: 10 });
+    assert.equal(pill.LEVELS.length, 4);
+    assert.deepEqual([pill.MINE.hp, pill.MINE.damage, pill.MINE.range], [10, 50, pill.GUNNER.range]);
+    assert.equal(g.mines.length, 5);
+    assert.equal(g.warriors.length, 30);
+    for (const q of g.mines) assert.deepEqual([q.kind, q.speed, q.at], ['mine', pill.PILLAGER.speed * 0.5, g.levelAt]);
   });
 
-  await step('les mines courent au hasard (sur la terre, hors des zones de départ) ; contre une tourelle, elles explosent', async () => {
-    const g = level3([{ id: 'a', color: 0 }], 4242);
+  await step('étape 710 : les mines poursuivent la tourelle la plus proche (sur la terre) ; une tourelle dans leur zone (10 m) : elles explosent (50)', async () => {
+    const g = level4([{ id: 'a', color: 0 }], 4242);
     g.warriors = []; // (seulement les mines)
-    const m = pill.pillageMap(g.seed, pill.levelRadius(3));
-    const p0 = g.mines.map((q) => pill.minePos(q, 0));
+    const m = pill.pillageMap(g.seed, pill.levelRadius(4)), tur = g.armies[0];
+    tur.hp = tur.maxHp = 1000;
+    const others = g.mines.slice(1);
+    g.mines = [g.mines[0]];
+    for (const q of [...g.mines, ...others]) delete q.drop; // (pas de bonus sous la tourelle)
+    const mine = g.mines[0];
     assert.equal(pill.step(g, 1000).length, 0, 'pendant le décompte : rien');
-    for (let t = g.levelAt; t < g.levelAt + 40000; t += 50) {
-      assert.equal(pill.step(g, t).length, 0);
-      for (const q of g.mines) {
-        const p = pill.minePos(q, t);
-        assert.ok(gen.walkableAt(m, p.x, p.z) && !pill.inStartZone(g, p.x, p.z, 1), 'sur la terre, hors des zones');
-      }
-    }
-    const moved = g.mines.filter((q, i) => { const p = pill.minePos(q, g.levelAt + 40000); return Math.hypot(p.x - p0[i].x, p.z - p0[i].z) > 1; });
-    assert.ok(moved.length >= 4, 'elles bougent');
-    // (une tourelle sur le chemin d'une mine : boum, −25 PV ; deux fois : détruite)
-    const now = g.levelAt + 40000, tur = g.armies[0];
-    for (const q of g.mines) delete q.drop; // (pas de croix de santé sous la tourelle)
-    for (const hp of [25, 0]) {
-      const p = pill.minePos(g.mines[0], now);
-      Object.assign(tur, { x: p.x, z: p.z });
+    let now = g.levelAt, boom = null, d0 = Infinity;
+    for (; now < g.levelAt + 60000 && !boom; now += 50) {
+      const p = pill.minePos(mine, now), d = Math.hypot(p.x - tur.x, p.z - tur.z);
       const ev = pill.step(g, now);
-      assert.equal(ev[0].type, 'mine_boom');
-      assert.equal(ev[0].hp, hp);
-      assert.equal(tur.hp, hp);
-      if (!hp) { // (étape 697 : elle surchauffe 2 s — encore là, sans action ni cible —, puis elle explose)
-        assert.deepEqual([ev[1].type, ev[1].ms, g.armies.length, g.over], ['turret_dying', 2000, 1, undefined]);
-        assert.equal(pill.drive(g, 'a', { x: tur.x + 0.5, z: tur.z, aim: 0 }, now + 100).code, 'bad_phase', 'plus de conduite');
-        assert.equal(pill.fire(g, 'a', { aim: 0 }, now + 100).code, 'bad_phase', 'ni de tir');
-        g.gears.a = 10;
-        assert.equal(pill.upgradeStat(g, 'a', { stat: 'hp' }).code, 'bad_phase', 'ni de points');
-        assert.equal(pill.armiesMessage(g, now + 100).armies[0].dyingAt, now);
-        assert.ok(!pill.step(g, now + 1900).some((e) => e.type === 'turret_down' || e.type === 'mine_boom'), 'le jeu continue ; plus une cible');
-        const end = pill.step(g, now + 2000);
-        assert.deepEqual(end.map((e) => e.type), ['turret_down', 'game_over'], 'seul : fin de partie');
-      }
+      boom = ev.find((e) => e.type === 'mine_boom');
+      if (boom) { assert.ok(d <= pill.MINE.range && d > pill.MINE.range - 1, `elle explose en entrant dans sa zone (${d.toFixed(2)} m)`); break; }
+      assert.ok(gen.walkableAt(m, p.x, p.z), 'sur la terre');
+      if (now - g.levelAt > 2000) assert.ok(d <= d0 + 0.01, 'elle se rapproche');
+      d0 = d;
     }
-    assert.equal(g.mines.length, 3);
+    assert.ok(boom, 'elle l\'a rattrapée');
+    assert.deepEqual([boom.target, boom.hp, boom.r, tur.hp, g.mines.length], [tur.id, 950, 10, 950, 0]);
+    assert.deepEqual(boom.hits, [{ id: tur.id, hp: 950 }]);
+    // (elle suit la tourelle qui bouge)
+    assert.equal(g.over?.reason, 'victory', 'le dernier ennemi du dernier niveau : victoire');
+  });
+
+  await step('étape 710 : une mine suit la tourelle qui bouge ; à 0 PV, la tourelle surchauffe puis explose', async () => {
+    const g = level4([{ id: 'a', color: 0 }], 4243);
+    g.warriors = [];
+    const tur = g.armies[0], [q, ...others] = g.mines;
+    for (const o of g.mines) delete o.drop;
+    g.mines = [q, others[0]];
+    Object.assign(others[0], { x: 0, z: 0, speed: 0, path: [] }); // (une immobile, loin : le niveau continue)
+    let now = g.levelAt;
+    Object.assign(q, { x: tur.x + 30 * Math.sign(-tur.x || 1), z: tur.z, path: [], at: now });
+    pill.step(g, now + 50);
+    const [gx, gz] = q.path[0];
+    assert.ok(Math.hypot(gx - tur.x, gz - tur.z) < 1, 'vers elle');
+    tur.z += 5;
+    pill.step(g, now + 50 + pill.MINE.followMs);
+    assert.ok(Math.hypot(q.path[0][0] - tur.x, q.path[0][1] - tur.z) < 1, 'elle la suit');
+    // (à 0 PV)
+    now += 1000;
+    Object.assign(q, { x: tur.x + 9 * Math.sign(-tur.x || 1), z: tur.z, path: [], at: now });
+    const ev = pill.step(g, now);
+    assert.equal(ev[0].type, 'mine_boom');
+    assert.deepEqual([ev[0].hp, tur.hp], [0, 0]);
+    // (étape 697 : elle surchauffe 2 s — encore là, sans action ni cible —, puis elle explose)
+    assert.deepEqual([ev[1].type, ev[1].ms, g.armies.length, g.over], ['turret_dying', 2000, 1, undefined]);
+    assert.equal(pill.drive(g, 'a', { x: tur.x + 0.5, z: tur.z, aim: 0 }, now + 100).code, 'bad_phase', 'plus de conduite');
+    assert.equal(pill.fire(g, 'a', { aim: 0 }, now + 100).code, 'bad_phase', 'ni de tir');
+    g.gears.a = 10;
+    assert.equal(pill.upgradeStat(g, 'a', { stat: 'hp' }).code, 'bad_phase', 'ni de points');
+    assert.equal(pill.armiesMessage(g, now + 100).armies[0].dyingAt, now);
+    g.mines = [others[1], others[0]];
+    Object.assign(others[1], { x: tur.x + 3 * Math.sign(-tur.x || 1), z: tur.z, path: [], at: now });
+    assert.ok(!pill.step(g, now + 1900).some((e) => e.type === 'turret_down' || e.type === 'mine_boom'), 'le jeu continue ; plus une cible');
+    const end = pill.step(g, now + 2000);
+    assert.deepEqual(end.map((e) => e.type), ['turret_down', 'game_over'], 'seul : fin de partie');
     assert.equal(g.armies.length, 0, 'la tourelle détruite');
+  });
+
+  await step('étape 710 : l\'explosion d\'une mine touche toutes les tourelles de sa zone', async () => {
+    const g = level4([{ id: 'a', color: 0 }, { id: 'b', color: 1 }], 99);
+    g.warriors = [];
+    const [ta, tb] = g.armies, q = g.mines[0];
+    g.mines = [q]; delete q.drop;
+    Object.assign(tb, { x: ta.x + 6, z: ta.z });
+    const now = g.levelAt + 1000;
+    Object.assign(q, { x: ta.x + 3, z: ta.z + 8, path: [], at: now });
+    const boom = pill.step(g, now).find((e) => e.type === 'mine_boom');
+    assert.deepEqual(boom.hits.map((h) => h.id).sort(), [ta.id, tb.id].sort());
+    assert.deepEqual([ta.hp, tb.hp], [0, 0]);
   });
 
   await step('à plusieurs : une tourelle détruite, les autres continuent ; la dernière détruite, fin de partie pour tous', async () => {
