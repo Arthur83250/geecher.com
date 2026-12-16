@@ -102,7 +102,10 @@ const SFX_ANTIBOLT = new URL('../../../audio/abondance/effets/anti-foudre.mp3', 
 const SHIELD_R = 5, SHIELD_H = 9;
 // Étape 731 : le mitraillage — son propre son, en boucle tant qu'il tire (clic maintenu, jauge non vide), avec un fondu à l'entrée
 // et à la sortie ; ses tirs ne jouent plus le son d'un tir normal
-const SFX_METEOR = new URL('../../../audio/abondance/effets/meteore-impact.mp3', import.meta.url).href; // (étape 736 : l'impact d'une météorite)
+// (étape 736 : l'impact d'une météorite ; étape 746 : tiré au hasard parmi les sons de la liste — un autre fichier, une ligne de plus —,
+// et sa hauteur varie à chaque fois : METEOR_RATE)
+const SFX_METEORS = ['meteore-impact'].map((f) => new URL(`../../../audio/abondance/effets/${f}.mp3`, import.meta.url).href);
+const METEOR_RATE = [0.85, 1.15];
 const SFX_BOLT = new URL('../../../audio/abondance/effets/foudre-radioactive.mp3', import.meta.url).href; // (étape 738 : la foudre radioactive du boss)
 const SFX_GATLING = new URL('../../../audio/tourelle-shoot/effets/mitraillage.mp3', import.meta.url).href;
 const GATLING_FADE_IN_S = 0.12, GATLING_FADE_OUT_S = 0.3; // m : le dôme autour de la tourelle
@@ -220,7 +223,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   shieldRoot.position.y = GROUND_Y;
   scene.add(shieldRoot);
   const shieldFx = createShieldBubbles({ scene: shieldRoot });
-  preloadSfx([SFX_BOLT, SFX_METEOR, SFX_GATLING, SFX_SHIELD_ON, SFX_SHIELD_BREAK, SFX_ANTIBOLT, SFX_BOOST, ...SFX_MOTORS, ...SFX_POPS, SFX_PICKUP, ...SFX_SHOTS, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN, SFX_GIANT_DOWN, SFX_GIANT_DOWN_DARK, ...Object.values(SFX_FIGHT)]); // (étape 723 : les sons des attaques, le séisme compris)
+  preloadSfx([SFX_BOLT, ...SFX_METEORS, SFX_GATLING, SFX_SHIELD_ON, SFX_SHIELD_BREAK, SFX_ANTIBOLT, SFX_BOOST, ...SFX_MOTORS, ...SFX_POPS, SFX_PICKUP, ...SFX_SHOTS, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN, SFX_GIANT_DOWN, SFX_GIANT_DOWN_DARK, ...Object.values(SFX_FIGHT)]); // (étape 723 : les sons des attaques, le séisme compris)
 
   // ----- Caméra : toute l'île à l'écran (zoom 1) ; la molette zoome un peu, la caméra suit alors ma tourelle -----
   let box = terrain.landBounds();
@@ -909,7 +912,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const meteors = new Map(); // id -> { m (du serveur), node, ring, fill }
   const sky = createSky({ scene, groundY: GROUND_Y, effects, strike: () => {}, onImpact: (ev) => {
     const me = myTurret() && shown.get(myTurret().id), d = me ? Math.hypot(me.x - ev.x, me.z - ev.z) : 0;
-    playSfx(SFX_METEOR, { volume: 0.9 * Math.max(0.35, 1 - d / 120) });
+    playSfx(SFX_METEORS[Math.floor(Math.random() * SFX_METEORS.length)], { volume: 0.9 * Math.max(0.35, 1 - d / 120), rate: METEOR_RATE[0] + Math.random() * (METEOR_RATE[1] - METEOR_RATE[0]) });
   } });
   function addMeteor(m) {
     const known = meteors.get(m.id);

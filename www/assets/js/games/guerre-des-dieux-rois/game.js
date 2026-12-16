@@ -350,6 +350,7 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
   };
   const SFX_GIANT_DEATH_DARK = new URL('../../../audio/abondance/effets/geant-mort-obscur.mp3', import.meta.url).href;
   const SFX_METEOR = new URL('../../../audio/abondance/effets/meteore-impact.mp3', import.meta.url).href;   // (étape 278 : une météorite qui touche le sol, près de la caméra)
+  const SFX_METEORS = [SFX_METEOR]; // (étape 746 : tiré au hasard parmi ces sons — un autre fichier, une entrée de plus — ; sa hauteur varie à chaque fois)
   const SFX_THUNDER = new URL('../../../audio/abondance/effets/tonnerre-impact.mp3', import.meta.url).href;
   const SFX_BLAZE = new URL('../../../audio/abondance/effets/kleomene-deflegration.mp3', import.meta.url).href; // (étape 490 : le brasier de Kleomène, en boucle)
   const SFX_STORM = new URL('../../../audio/abondance/effets/thunder-childeric.mp3', import.meta.url).href; // (étape 475 : l'éclair de Childéric) // (étape 278 : le tonnerre du chaos qui frappe, près de la caméra)
@@ -372,7 +373,7 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
   const SFX_CANON_SHOT = new URL('../../../audio/abondance/effets/canonnier-tir.mp3', import.meta.url).href;   // (étape 252 : le tir des canonniers, en boucle tant qu'ils attaquent)
   const SFX_ARMY_DEATH = new URL('../../../audio/abondance/effets/armee-mort.mp3', import.meta.url).href;     // (étape 252 : une armée « vivante » anéantie)
   const SFX_DESTROY = [1].map((k) => new URL(`../../../audio/abondance/effets/destruction-${k}.mp3`, import.meta.url).href);
-  preloadSfx([SFX_BUY, SFX_NOTIF, SFX_PHASE, SFX_BOLT, SFX_ANTIBOLT, SFX_SHIELD_ON, SFX_SHIELD_OFF, SFX_SHIELD_BREAK, SFX_QUAKE, SFX_BUILD, SFX_MINE, SFX_PLACE, SFX_ROCK, SFX_ANCIENT_SHOT, SFX_ANCIENT_DOWN, SFX_TURRET_SHOT, SFX_CANON_SHOT, SFX_MINE_BOOM, SFX_BATTLE, SFX_SAB_ATTACK, SFX_TURRET_DOWN, SFX_MINE_DOWN, SFX_RADIATION, SFX_ARMY_DEATH, SFX_BATTLE_NEUTRAL, SFX_GIANT_DEATH, SFX_GIANT_DEATH_DARK, SFX_METEOR, SFX_THUNDER, SFX_STORM, SFX_BLAZE, ...SFX_DESTROY, ...Object.values(ARMY_VOICES).flat(), ...Object.values(ARMY_VOICES_DARK).flat(), MESSENGER_READY, MESSENGER_ALLY]);
+  preloadSfx([SFX_BUY, SFX_NOTIF, SFX_PHASE, SFX_BOLT, SFX_ANTIBOLT, SFX_SHIELD_ON, SFX_SHIELD_OFF, SFX_SHIELD_BREAK, SFX_QUAKE, SFX_BUILD, SFX_MINE, SFX_PLACE, SFX_ROCK, SFX_ANCIENT_SHOT, SFX_ANCIENT_DOWN, SFX_TURRET_SHOT, SFX_CANON_SHOT, SFX_MINE_BOOM, SFX_BATTLE, SFX_SAB_ATTACK, SFX_TURRET_DOWN, SFX_MINE_DOWN, SFX_RADIATION, SFX_ARMY_DEATH, SFX_BATTLE_NEUTRAL, SFX_GIANT_DEATH, SFX_GIANT_DEATH_DARK, ...SFX_METEORS, SFX_THUNDER, SFX_STORM, SFX_BLAZE, ...SFX_DESTROY, ...Object.values(ARMY_VOICES).flat(), ...Object.values(ARMY_VOICES_DARK).flat(), MESSENGER_READY, MESSENGER_ALLY]);
   /** Un son qui ne se superpose pas à lui-même : déjà en cours, on le laisse finir (rien de plus). */
   const onceSounds = {};
   /**
@@ -389,7 +390,7 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
     const edge = Math.max(0.05, Math.min(1, 1 - (off - 0.85) / 1.1)); // hors de l'écran : il s'efface
     return { volume: near * edge, pan: Math.max(-0.8, Math.min(0.8, _snd.x * 0.75)) };
   }
-  const playAt = (url, x, z, volume = 0.85) => { const sp = spatial(x, z); playSfx(url, { volume: volume * sp.volume, pan: sp.pan }); };
+  const playAt = (url, x, z, volume = 0.85, rate = 1) => { const sp = spatial(x, z); playSfx(url, { volume: volume * sp.volume, pan: sp.pan, rate }); }; // (étape 746 : rate — la hauteur)
   const playOnce = (url, volume = 0.8, at = null) => { // (at : [x, z] — un son localisé)
     if (onceSounds[url]?.playing()) return;
     const sp = at ? spatial(at[0], at[1]) : { volume: 1, pan: 0 };
@@ -2915,9 +2916,9 @@ export async function createGame({ container, onPlace, onExploit, onStopExploit,
     if (ev.kind === 'meteor' && far < 90) shake = Math.max(shake, (0.08 + 0.3 * (ev.r / 15)) * (1 - far / 90));
     // Étape 278 : le son de l'impact, seulement près de la caméra (à l'écran) — pas plus de 3 à la fois par sorte
     if (far < 70 && true) {
-      const url = ev.kind === 'meteor' ? SFX_METEOR : SFX_THUNDER, t = performance.now();
+      const url = ev.kind === 'meteor' ? SFX_METEORS[Math.floor(Math.random() * SFX_METEORS.length)] : SFX_THUNDER, t = performance.now();
       impactSounds[url] = (impactSounds[url] ?? []).filter((s) => t - s < 1500);
-      if (impactSounds[url].length < 3) { impactSounds[url].push(t); playAt(url, ev.x, ev.z, (ev.kind === 'meteor' ? 0.9 : 0.75) * (0.55 + 0.45 * Math.min(1, ev.r / 10)) * (1 - far / 110)); }
+      if (impactSounds[url].length < 3) { impactSounds[url].push(t); playAt(url, ev.x, ev.z, (ev.kind === 'meteor' ? 0.9 : 0.75) * (0.55 + 0.45 * Math.min(1, ev.r / 10)) * (1 - far / 110), ev.kind === 'meteor' ? 0.85 + Math.random() * 0.3 : 1); }
     }
   } });
   const _shakeSaved = new THREE.Vector3();
