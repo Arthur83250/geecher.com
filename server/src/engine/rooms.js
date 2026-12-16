@@ -1531,7 +1531,8 @@ class RoomManager {
     if (words.length === 1 && words[0] === 'god') { // (étape 712 : les tourelles des joueurs invincibles — la même commande l'enlève)
       game.god = !game.god;
       this.log('cheat', room.code, player.id, 'god', game.god);
-      return reply(true, game.god ? 'Mode dieu : les tourelles ne perdent plus de PV.' : 'Mode dieu désactivé.');
+      if (game.god && pillage.maxStats(game, player.id)) { room.broadcast(pillage.armiesMessage(game, now)); game.sentAt = now; game.dirty = false; } // (étape 716 : et ma tourelle au maximum)
+      return reply(true, game.god ? 'Mode dieu : les tourelles ne perdent plus de PV ; la tienne, au maximum.' : 'Mode dieu désactivé.');
     }
     if (words.length !== 2 || words[0] !== 'niveau') return reply(false, 'Commande inconnue (niveau N, god).');
     const n = Number(words[1]), max = pillage.LEVELS.length;

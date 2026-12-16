@@ -129,11 +129,14 @@ export const MINE = Object.freeze({ hp: 10, damage: 50, speedMult: 0.5, radius: 
 /** Étape 660 : la distance (de l'impact au centre d'une mine) à laquelle un tir la touche. */
 export const MINE_HIT = MINE.radius + SHOT_BLAST;
 /** Les niveaux : leurs ennemis. */
+// (étape 715 : les niveaux repris — les mines, comme les tourelles ennemies, gardées en réserve : plus d'aucun niveau)
 export const LEVELS = Object.freeze([
-  Object.freeze({ n: 1, warriors: 50, men: 10 }), // (étape 683 : 5 armées de 10 guerriers ; étape 704 : 10 ; étape 713 : 50, pour essayer)
-  Object.freeze({ n: 2, warriors: 10, pillagers: 10, men: 10 }), // (étape 684 : 5 armées de guerriers et 5 de pilleurs ; étape 704 : 10 et 10)
-  Object.freeze({ n: 3, warriors: 10, pillagers: 10, gunners: 10, men: 10 }), // (étape 704 : 10 de chaque ; étape 685 : 5 armées de guerriers, 5 de pilleurs, 5 de canonniers — les mines et les tourelles ennemies, gardées en réserve, ne sont plus d'aucun niveau)
-  Object.freeze({ n: 4, warriors: 10, pillagers: 10, gunners: 10, mines: 5, men: 10 }), // (étape 710 : le niveau 3 et 5 mines)
+  Object.freeze({ n: 1, warriors: 10, men: 10 }),
+  Object.freeze({ n: 2, warriors: 8, pillagers: 5, men: 10 }),
+  Object.freeze({ n: 3, warriors: 5, pillagers: 5, gunners: 5, men: 10 }),
+  Object.freeze({ n: 4, warriors: 30, men: 10 }),
+  Object.freeze({ n: 5, pillagers: 30, men: 10 }),
+  Object.freeze({ n: 6, gunners: 30, men: 10 }),
 ]);
 /** Étape 683 : l'île GRANDIT au fil des niveaux — étape 684 : 30 m de rayon au niveau 1, 10 m de plus à chaque niveau. */
 export const RADIUS_BASE = MAP_OPTIONS.radius, RADIUS_STEP = 0; // (étape 687 : 5 m de plus par niveau ; étape 698 : finalement la même île à tous les niveaux — 150 m de diamètre)
@@ -728,6 +731,22 @@ export function upgradeStat(game, playerId, msg) {
   if (stat === 'hp') { const hp = turretStats(t.stats).hp, d = hp - t.maxHp; t.maxHp = hp; if (t.hp > 0) t.hp += d; }
   game.dirty = true;
   return { ok: true, event: { type: 'stat_up', id: t.id, owner: playerId, stat, level: lv + 1, gears: game.gears[playerId], hp: t.hp, maxHp: t.maxHp } };
+}
+
+/**
+ * Étape 716 : la commande « god » — toutes les caractéristiques de la tourelle du joueur au maximum (STAT_MAX_LEVEL), ses PV et
+ * sa réserve de boost pleins. Rend la tourelle, ou null.
+ */
+export function maxStats(game, playerId) {
+  const t = game.armies.find((a) => a.owner === playerId) ?? game.fallen?.[playerId];
+  if (!t) return null;
+  t.stats = Object.fromEntries(STAT_KEYS.map((k) => [k, STAT_MAX_LEVEL]));
+  const st = turretStats(t.stats);
+  t.maxHp = st.hp;
+  if (t.dyingAt == null) t.hp = st.hp;
+  t.boost = t.boostMax = st.boost;
+  game.dirty = true;
+  return t;
 }
 
 /**
