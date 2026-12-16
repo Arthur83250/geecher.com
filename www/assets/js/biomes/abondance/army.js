@@ -452,6 +452,8 @@ function poseTroll(it, dt, nowMs) {
     const p = ((t / TROLL_SLAM_S) % 1 + 1) % 1;
     const sm = (x) => x * x * (3 - 2 * x);
     const a = p < 0.62 ? sm(p / 0.62) : p < 0.72 ? 1 - ((p - 0.62) / 0.1) ** 2 : 0;
+    if (q > 0.5 && (it.slamP ?? 0) < 0.72 && p >= 0.72) it.slamHit = true; // (étape 740 : les poings touchent le sol — onSlam)
+    it.slamP = p;
     const d = 1 - a;
     B.epaule_g.rotation.x += q * (-2.6 * a - 0.95 * d); B.epaule_d.rotation.x += q * (-2.6 * a - 0.95 * d);
     B.epaule_g.rotation.z += q * -0.3 * a; B.epaule_d.rotation.z += q * 0.3 * a;
@@ -615,7 +617,7 @@ function tones(hex, kind = 'infantry', dark = false) {
   return { men: new THREE.Color('#b0843f'), flag: base.clone(), pole: new THREE.Color('#4a3422'), gear: new THREE.Color('#b9c1cb'), skin: new THREE.Color('#dcaa82'), ...((kind === 'infantry' || kind === 'archer' || kind === 'saboteur') && { skin: new THREE.Color('#ffffff') }), ...Object.fromEntries((BRONZE_PARTS[kind] ?? []).map((k) => [k, new THREE.Color(BRONZE)])) }; // (étapes 617-618 : la tête texturée ; étape 619 : le bronze) // (étape 616 : l'armure et le casque du guerrier ; étape 617 : bronze lisse, la tête texturée — peau) (étape 243-244 : skin = le corps des soldats, faces « default.color » — beige couleur de peau)
 }
 
-export function createArmies({ scene, groundY = 0, container = null, camera = null, clock = Date.now, badges = true, banners = true, square = false, unitScale = 1, shadowOpacity = null }) { // (étape 670 : square — la formation carrée, n × n) // (étape 664 : banners — false : pas de grande bannière au milieu des armées, ni sa jauge de vie) // (étape 653 : badges — false : pas de pastille au-dessus des armées) // clock : heure de la partie (figée en pause)
+export function createArmies({ scene, groundY = 0, container = null, camera = null, clock = Date.now, badges = true, banners = true, square = false, unitScale = 1, shadowOpacity = null, onSlam = null }) { // (étape 740 : onSlam(armée, x, z) — un géant frappe le sol) // (étape 670 : square — la formation carrée, n × n) // (étape 664 : banners — false : pas de grande bannière au milieu des armées, ni sa jauge de vie) // (étape 653 : badges — false : pas de pastille au-dessus des armées) // clock : heure de la partie (figée en pause)
   const group = new THREE.Group();
   scene.add(group);
   // (étape 701 : unitScale — les soldats (guerriers, canonniers, pilleurs) plus grands, formation comprise ; shadowOpacity — l'ombre
@@ -1361,7 +1363,10 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
           const bob = Math.abs(Math.sin(it.gait)) * 0.14 * it.walk;
           for (const m of Object.values(it.meshes)) m.position.y = bob;
           for (const leg of it.legs) leg.position.y = MSG_HIP_Y + bob;
-        } else if (it.rig) poseTroll(it, dt, nowMs); // étape 646 : le géant articulé — il respire, marche, frappe le sol pendant le séisme
+        } else if (it.rig) { // étape 646 : le géant articulé — il respire, marche, frappe le sol pendant le séisme
+          poseTroll(it, dt, nowMs);
+          if (it.slamHit) { it.slamHit = false; onSlam?.(it.data, it.node.position.x, it.node.position.z); } // (étape 740)
+        }
         if (it.cloud) { it.cloud.rotation.y += dt * 0.7; it.cloud.position.y = Math.sin(nowMs / 700) * 0.25; } // le nuage tourne
         if (it.irr) it.irr.rotation.y -= dt * 1.4; // nuage de l'irradiation (en sens inverse)
         const hide = !!hiddenFn?.(it.owner, it.node.position.x, it.node.position.z, it.data); // (étape 279 : + l'armée — marquée, révélée…)
