@@ -140,18 +140,18 @@ export const MINE = Object.freeze({ hp: 10, damage: 50, speedMult: 0.5, radius: 
 /** Étape 660 : la distance (de l'impact au centre d'une mine) à laquelle un tir la touche. */
 export const MINE_HIT = MINE.radius + SHOT_BLAST;
 /** Les niveaux : leurs ennemis. */
-// (étape 718 : les niveaux du tableau niveaux.xlsx — 20 ennemis chacun, jusqu'au niveau 10)
+// (étape 724 : les niveaux du nouveau tableau niveaux.xlsx — les armées de 10 PV, puis celles de 50 PV aux niveaux 9 et 10)
 export const LEVELS = Object.freeze([
-  Object.freeze({ n: 1, warriors: 20, men: 10 }),
-  Object.freeze({ n: 2, warriors: 10, pillagers: 10, men: 10 }),
-  Object.freeze({ n: 3, warriors: 5, pillagers: 10, gunners: 5, men: 10 }),
-  Object.freeze({ n: 4, warriors: 5, pillagers: 5, gunners: 10, men: 10 }),
-  Object.freeze({ n: 5, warriors: 5, pillagers: 5, gunners: 5, mines: 5, men: 10 }),
-  Object.freeze({ n: 6, pillagers: 5, gunners: 5, mines: 10, men: 10 }),
-  Object.freeze({ n: 7, gunners: 5, mines: 15, men: 10 }),
-  Object.freeze({ n: 8, mines: 20, men: 10 }),
-  Object.freeze({ n: 9, warriors: 5, pillagers: 5, gunners: 5, mines: 4, turrets: 1, men: 10 }),
-  Object.freeze({ n: 10, warriors: 5, pillagers: 5, gunners: 4, mines: 4, turrets: 2, men: 10 }),
+  Object.freeze({ n: 1, warriors: 10, men: 10 }),
+  Object.freeze({ n: 2, pillagers: 10, men: 10 }),
+  Object.freeze({ n: 3, gunners: 10, men: 10 }),
+  Object.freeze({ n: 4, warriors: 10, pillagers: 10, men: 10 }),
+  Object.freeze({ n: 5, pillagers: 10, gunners: 10, men: 10 }),
+  Object.freeze({ n: 6, warriors: 8, pillagers: 8, gunners: 8, men: 10 }),
+  Object.freeze({ n: 7, pillagers: 20, men: 10 }),
+  Object.freeze({ n: 8, gunners: 20, men: 10 }),
+  Object.freeze({ n: 9, warriors50: 5, pillagers50: 5, men: 10 }),
+  Object.freeze({ n: 10, warriors50: 5, pillagers50: 5, gunners50: 5, men: 10 }),
 ]);
 /** Étape 683 : l'île GRANDIT au fil des niveaux — étape 684 : 30 m de rayon au niveau 1, 10 m de plus à chaque niveau. */
 export const RADIUS_BASE = MAP_OPTIONS.radius, RADIUS_STEP = 0; // (étape 687 : 5 m de plus par niveau ; étape 698 : finalement la même île à tous les niveaux — 150 m de diamètre)
@@ -188,6 +188,8 @@ export const DROP_CHANCE = Object.freeze({ heal: 0.1, boost: 0.5 });
  * (`damage` toutes les `cadence` s, toujours touchée), puis reprennent leur direction quand elle en sort.
  */
 export const GUNNER = Object.freeze({ range: 10, damage: 25, cadence: 2 });
+/** Étape 724 : les armées à 50 PV — 20 soldats de 2,5 PV (la formation carrée de 3 × 3 : 9 bonshommes), mêmes dégâts que les autres. */
+export const ARMY50 = Object.freeze({ hp: 50, men: 20 });
 /**
  * Étape 723 : les GÉANTS (kind 'troll', le géant irradié de la Guerre, dans game.warriors) — leur zone d'influence fait 1,5 fois
  * celle des tourelles ennemies (22,5 m) ; ils vont tout droit, au hasard, comme les guerriers. Une tourelle de joueur dans leur
@@ -397,16 +399,16 @@ export function startLevel(game, n, now, def = LEVELS[Math.max(0, Math.min(LEVEL
   }
   // (étape 663 : les guerriers ; 684 : les pilleurs ; 685 : les canonniers ; étape 723 : leurs variantes à 50 PV — `warriors50`… —,
   // autant de soldats, autant de dégâts, mais chaque soldat a 5 PV ; et les géants)
-  const army = (kind, speed, unitHp) => {
-    const p = spot(GAP);
+  const army = (kind, speed, unitHp, men = def.men ?? 10) => {
+    const p = spot(Math.max(GAP, 2 * armyRadius(men) + 1)); // (étape 724 : une formation plus grande, plus de place)
     if (!p) return;
-    const men = def.men ?? 10, hp = men * unitHp;
+    const hp = men * unitHp;
     const w = { id: game.nextMineId++, kind, owner: 'enemy', men, hp, maxHp: hp, ...(unitHp !== WARRIOR.hp && { unitHp }), x: p[0], z: p[1], path: [], at: game.levelAt, speed };
     game.warriors.push(w); all.push(w);
   };
   for (const [key, kind, speed] of [['warriors', 'infantry', WARRIOR.speed], ['pillagers', 'saboteur', PILLAGER.speed], ['gunners', 'archer', WARRIOR.speed]]) {
     for (let k = 0; k < (def[key] ?? 0); k++) army(kind, speed, WARRIOR.hp);
-    for (let k = 0; k < (def[`${key}50`] ?? 0); k++) army(kind, speed, 50 / (def.men ?? 10)); // (étape 723 : 50 PV)
+    for (let k = 0; k < (def[`${key}50`] ?? 0); k++) army(kind, speed, ARMY50.hp / ARMY50.men, ARMY50.men); // (étape 723 : 50 PV ; étape 724 : 20 soldats — 9 en carré, 3 × 3)
   }
   for (let k = 0; k < (def.giants ?? 0); k++) { // (étape 723 : les géants)
     const p = spot(GAP + 4);

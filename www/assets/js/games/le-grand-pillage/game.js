@@ -1193,7 +1193,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         });
         list.push({ id: 60, owner: 'w', kind: 'troll', hp: 200, maxHp: 200, x: X + 80, z: Z + 30, path: [[X + 80, Z + 90]], at: 0, speed: 3 }); // (étape 723 : le géant…)
         list.push({ id: 61, owner: 'w', kind: 'troll', hp: 200, maxHp: 200, x: X + 100, z: Z + 30, path: [], at: 0, speed: 3, quakeUntil: Infinity }); // (… et son séisme)
-        list.push({ id: 62, owner: 'w', kind: 'infantry', men: 10, hp: 50, maxHp: 50, unitHp: 5, x: X + 120, z: Z + 30, path: [], at: 0, speed: 3 });
+        list.push({ id: 62, owner: 'w', kind: 'infantry', men: 20, hp: 50, maxHp: 50, unitHp: 2.5, x: X + 120, z: Z + 30, path: [], at: 0, speed: 3 });
         for (const a of list) a.popFull = true;
         warm.set(list, () => ENEMY_COLOR, true);
         warm.update(0.016, 100, 800, 600);
