@@ -106,20 +106,20 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(msg.levelAt, go.startAt + pill.LEVEL_COUNTDOWN_MS, 'le décompte du niveau commence à la fin du chargement');
     assert.ok(msg.warriors.length === 5 && msg.warriors.every((q) => q.spawnAt > go.startAt && q.at === msg.levelAt), 'les ennemis aussi');
     start = { ...start, mines: msg.mines, warriors: msg.warriors, armies: msg.armies, levelFrom: msg.levelFrom, levelAt: msg.levelAt, serverTime: msg.serverTime };
-    // (étape 683 : l'île grandit — étape 684 : 30 m de rayon au niveau 1, 10 m de plus à chaque niveau ; toujours un cercle parfait)
-    assert.deepEqual([1, 2, 3, 4].map(pill.levelRadius), [30, 35, 40, 45]);
-    for (const [radius, m] of [[30, pill.pillageMap(start.seed, 30)], [40, pill.pillageMap(start.seed, 40)], [50, pill.pillageMap(start.seed, 50)]]) {
+    // (étape 698 : la même île à tous les niveaux — 75 m de rayon, 150 m de diamètre ; toujours un cercle parfait)
+    assert.deepEqual([1, 2, 3, 4].map(pill.levelRadius), [75, 75, 75, 75]);
+    for (const [radius, m] of [[30, pill.pillageMap(start.seed, 30)], [75, pill.pillageMap(start.seed, 75)]]) {
       assert.ok(Math.abs(m.MAP_WIDTH - radius * 2) < 1 && Math.abs(m.MAP_DEPTH - radius * 2) < 1, `${radius * 2} m de diamètre`);
       assert.ok(m.LAND[0].outer.every(([x, z]) => Math.abs(Math.hypot(x, z) - radius) < 0.05), 'un cercle parfait');
     }
-    const m = pill.pillageMap(start.seed, 30);
+    const m = pill.pillageMap(start.seed, 75);
     assert.equal(m.LAKES.length + m.RIVERS.length + m.PLATEAUS.length + m.FALLS.length, 0, 'ni lacs, ni rivières, ni plateaux');
     assert.equal(m.LAND[0].holes.length, 0);
     for (const a of start.armies) {
       assert.equal(a.kind, 'turret');
       const z = start.starts.find((q) => q.owner === a.owner);
       assert.ok(z && z.x === a.x && z.z === a.z, 'au centre de sa zone de départ');
-      assert.ok(Math.hypot(a.x, a.z) < 30 - pill.START_ZONE_R, 'sur l\'île du niveau 1');
+      assert.ok(Math.hypot(a.x, a.z) < 75 - pill.START_ZONE_R, 'sur l\'île');
     }
     assert.equal(start.starts.length, 1, 'seul : une seule zone');
     assert.equal(start.level, 1);
@@ -147,9 +147,9 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   });
 
   await step('étape 683 : niveau 1 — 5 armées de 10 guerriers (10 PV, 25 dégâts), placées pendant le décompte, sur l\'île de 30 m, hors des zones de départ', async () => {
-    const m = pill.pillageMap(start.seed, 30);
+    const m = pill.pillageMap(start.seed, 75);
     assert.deepEqual({ ...pill.LEVELS[0] }, { n: 1, warriors: 5, men: 10 });
-    assert.equal(pill.levelRadius(1), 30);
+    assert.equal(pill.levelRadius(1), 75);
     assert.equal(start.mines.length, 0, 'plus de mines au niveau 1');
     assert.equal(start.warriors.length, 5);
     const t = start.armies.find((a) => a.owner === me);
@@ -331,10 +331,10 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
       assert.deepEqual([t.x, t.z, t.maxHp], [z.x, z.z, 50], 'à sa zone de départ');
     }
     assert.equal(ta.hp, 23, 'étape 673 : elle garde ses PV');
-    // (étape 683 : l'île a grandi — 35 m au niveau 2 (étape 687) ; les zones de départ ont suivi son bord)
-    const zs = pill.startZones(pill.pillageMap(g.seed, 35));
+    // (étape 698 : la même île à tous les niveaux — 75 m ; les zones de départ restent à son bord)
+    const zs = pill.startZones(pill.pillageMap(g.seed, 75));
     for (const z of g.starts) assert.deepEqual([z.x, z.z], zs[z.k]);
-    assert.ok(g.starts.every((z) => Math.hypot(z.x, z.z) > 20), 'au bord de la grande île (35 m)');
+    assert.ok(g.starts.every((z) => Math.hypot(z.x, z.z) > 55), 'au bord de l\'île (75 m)');
     assert.equal(tb.hp, pill.RESPAWN_HP, 'étape 673 : la détruite revient avec 10 PV');
     assert.equal(pill.RESPAWN_HP, 10);
   });
@@ -342,14 +342,14 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   zsPos = (await import(pathToFileURL(path.join(__dirname, '..', 'src', 'biomes', 'abondance', 'zones.js')).href)).armyPosAt;
   await step('étape 683 : les guerriers vont tout droit jusqu\'au bord de l\'île, puis repartent au hasard ; ils frappent la tourelle qu\'ils touchent (25), puis reprennent leur route', async () => {
     const g = pill.newGame([{ id: 'a', color: 0 }], 0, 56);
-    const m = pill.pillageMap(g.seed, 30), t = g.armies[0];
+    const m = pill.pillageMap(g.seed, 75), t = g.armies[0];
     Object.assign(t, { x: 500, z: 500 }); // (loin : personne à frapper)
     let now = g.levelAt;
     pill.step(g, now);
     for (const w of g.warriors) {
       assert.equal(w.path.length, 1, 'une ligne droite');
       const [ex, ez] = w.path[0];
-      assert.ok(gen.walkableAt(m, ex, ez) && Math.hypot(ex, ez) > 30 - 6, `jusqu'au bord (${Math.hypot(ex, ez).toFixed(1)} m du centre)`);
+      assert.ok(gen.walkableAt(m, ex, ez) && Math.hypot(ex, ez) > 75 - 6, `jusqu'au bord (${Math.hypot(ex, ez).toFixed(1)} m du centre)`);
       assert.ok(Math.hypot(ex - w.x, ez - w.z) >= pill.WARRIOR.minRun - 0.01 || Math.hypot(w.x, w.z) > 20);
     }
     const w0 = g.warriors[0], first = w0.path[0], dir0 = w0.dir;

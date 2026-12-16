@@ -59,7 +59,7 @@ import { randomInt } from './rand.js';
 
 const fail = (code, extra = {}) => ({ ok: false, code, ...extra });
 /** La carte du Grand Pillage (étape 654) : une île de ~140 m, sans eau ni hauteurs. */
-export const MAP_OPTIONS = Object.freeze({ radius: 55, water: false, plateaus: false, circle: true }); // (étape 667 : un cercle parfait ; étape 668 : de 110 m de diamètre)
+export const MAP_OPTIONS = Object.freeze({ radius: 75, water: false, plateaus: false, circle: true }); // (étape 667 : un cercle parfait ; étape 668 : de 110 m de diamètre)
 /**
  * Les caractéristiques de la tourelle (étape 656), par niveau : valeur = base + pas × (niveau − 1), le niveau allant de 1 à
  * STAT_MAX_LEVEL (le plafond : au-delà, rien ne change). Au niveau 1 : des chiffres ronds.
@@ -130,7 +130,7 @@ export const LEVELS = Object.freeze([
   Object.freeze({ n: 3, warriors: 5, pillagers: 5, gunners: 5, men: 10 }), // (étape 685 : 5 armées de guerriers, 5 de pilleurs, 5 de canonniers — les mines et les tourelles ennemies, gardées en réserve, ne sont plus d'aucun niveau)
 ]);
 /** Étape 683 : l'île GRANDIT au fil des niveaux — étape 684 : 30 m de rayon au niveau 1, 10 m de plus à chaque niveau. */
-export const RADIUS_BASE = 30, RADIUS_STEP = 5; // (étape 687 : 5 m de plus par niveau — 10 avant)
+export const RADIUS_BASE = MAP_OPTIONS.radius, RADIUS_STEP = 0; // (étape 687 : 5 m de plus par niveau ; étape 698 : finalement la même île à tous les niveaux — 150 m de diamètre)
 export const levelRadius = (n) => RADIUS_BASE + RADIUS_STEP * (Math.max(1, Math.floor(n ?? 1)) - 1);
 /**
  * Étape 674 : les TOURELLES MOBILES ENNEMIES (dans game.warriors, kind 'turret'). Étape 675 : 10 PV, 50 dégâts par tir ; elles
