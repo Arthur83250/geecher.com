@@ -595,6 +595,7 @@ export function drive(game, playerId, msg, now) {
   const since = Math.min(500, Math.max(0, now - (t.drivenAt ?? now))) / 1000;
   t.drivenAt = now;
   if (msg.boost === true && t.boost > 0) { t.boost = Math.max(0, t.boost - since); t.boostedAt = now; }
+  t.boosting = msg.boost === true && t.boost > 0; // (étape 695 : montré aux autres — le feu et la traînée du boost)
   const mult = now - (t.boostedAt ?? -Infinity) < 1500 ? BOOST_MULT : 1;
   const reach = turretStats(t.stats).speed * mult * Math.max(0, now - (t.movedAt ?? t.at)) / 1000 * 1.5 + 2; // (de la marge : le réseau groupe parfois deux messages)
   if (Math.hypot(x - t.x, z - t.z) > reach || !walkableAt(mapOf(game), x, z)) return fail('bad_position', { silent: true, fix: { id: t.id, x: t.x, z: t.z } });
@@ -757,7 +758,7 @@ export function removePlayer(game, playerId) {
 /** Le message envoyé à tous : les tourelles (positions, têtes). */
 export const armiesMessage = (game, now) => ({
   type: 'turrets',
-  armies: game.armies.map(({ id, owner, kind, level, stats, hp, maxHp, boost, boostMax, x, z, aim }) => ({ id, owner, kind, level, stats, hp, maxHp, boost: round2(boost ?? 0), boostMax, x, z, aim, path: [], at: now })),
+  armies: game.armies.map(({ id, owner, kind, level, stats, hp, maxHp, boost, boostMax, x, z, aim, boosting }) => ({ id, owner, kind, level, stats, hp, maxHp, boost: round2(boost ?? 0), boostMax, x, z, aim, boosting: !!boosting, path: [], at: now })), // (étape 695 : boosting — son dernier déplacement, en boost)
   pickups: game.pickups ?? [], // (étape 662)
   gears: game.gears ?? {}, // (étape 669 : les roues crantées de chacun)
   mines: (game.mines ?? []).map(({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt }) => ({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt })), // (étape 659)

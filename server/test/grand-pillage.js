@@ -240,6 +240,9 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     const res = pill.drive(g, 'a', { x: t.x + dir[0] * step2, z: t.z, aim: 0, boost: true }, now);
     assert.ok(res.ok, 'à vitesse double');
     assert.ok(Math.abs(t.boost - 2.9) < 1e-6, 'la réserve se vide');
+    assert.equal(pill.armiesMessage(g, now).armies.find((o) => o.id === t.id).boosting, true, 'étape 695 : les autres voient le boost');
+    assert.ok(pill.drive(g, 'a', { x: t.x, z: t.z, aim: 0.1 }, now + 50).ok);
+    assert.equal(pill.armiesMessage(g, now + 50).armies.find((o) => o.id === t.id).boosting, false, '… et sa fin');
     // (une mine porteuse détruite par un tir : son bonus tombe ; la tourelle passe dessus et la réserve est pleine)
     const q = g.mines.find((o) => o.drop === 'boost');
     const aim = 0.3, d = 8, now2 = now + 5000;

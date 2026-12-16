@@ -139,7 +139,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   sun.position.set(-60, 110, 80);
   scene.add(sun);
   const effects = createEffects({ scene, groundY: GROUND_Y });
-  const boostTrail = createBoostTrail({ scene }); // (étape 694)
+  const boostTrails = new Map(); // (étape 694 : id de la tourelle -> sa traînée de feu ; étape 695 : celles des autres aussi)
+  const boostSeen = new Map(), otherBoostSfx = new Map(); // (étape 695 : id -> heure du dernier boost reçu ; le son de leur boost)
+  const BOOST_SEEN_MS = 400;
   const pickups = createPickups({ scene, groundY: GROUND_Y }); // (étape 662 : les bonus au sol)
   pickups.set(game.pickups ?? []);
   preloadMusic(MUSIC);
@@ -798,10 +800,21 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     const boostOn = !!me && boosting; // (étape 693)
     if (boostOn && !boostSfx) boostSfx = playSfxHandle(SFX_BOOST, { loop: true, volume: 0.6, fadeIn: 0.06 });
     else if (!boostOn && boostSfx) { boostSfx.stop(MOTOR_FADE_S); boostSfx = null; }
-    // (étape 694 : le boost — du feu jaillit des pots d'échappement, et une traînée de feu les suit, à leur hauteur)
-    const pipes = boostOn && t ? armies.exhaustsOf(t.id) : null;
-    if (pipes && !document.hidden) pipes.forEach((q, k) => effects.emitExhaust(`exhaust${k}`, q[0], q[1], q[2], q[3], q[4], q[5], dt));
-    boostTrail.update(pipes, now / 1000);
+    // (étape 694 : le boost — du feu jaillit des pots d'échappement, et une traînée de feu les suit, à leur hauteur ; étape 695 :
+    // aussi sur les tourelles des autres joueurs — leur dernier déplacement reçu, en boost, il y a moins de BOOST_SEEN_MS)
+    const boostIds = new Set();
+    if (boostOn && t) boostIds.add(t.id);
+    if (cleared === null && !ended && pausedAt === null) for (const a of armyList) if (a.owner !== myId && performance.now() - (boostSeen.get(a.id) ?? -Infinity) < BOOST_SEEN_MS) boostIds.add(a.id);
+    for (const id of boostIds) {
+      const pipes = armies.exhaustsOf(id);
+      if (pipes && !document.hidden) pipes.forEach((q, k) => effects.emitExhaust(`exhaust${id}:${k}`, q[0], q[1], q[2], q[3], q[4], q[5], dt));
+      let tr = boostTrails.get(id);
+      if (!tr) boostTrails.set(id, (tr = createBoostTrail({ scene })));
+      tr.update(pipes, now / 1000);
+      if (id !== t?.id && !otherBoostSfx.has(id)) otherBoostSfx.set(id, playSfxHandle(SFX_BOOST, { loop: true, volume: 0.3, fadeIn: 0.06 }));
+    }
+    for (const [id, tr] of boostTrails) if (!boostIds.has(id)) tr.update(null, now / 1000);
+    for (const [id, h] of otherBoostSfx) if (!boostIds.has(id)) { h.stop(MOTOR_FADE_S); otherBoostSfx.delete(id); }
     // Étape 661 : les ennemis surgissent un par un pendant le décompte
     if (mineList.some((m) => (m.spawnAt ?? 0) <= clock()) && visibleMines().length !== minesShown) {
       if (visibleMines().length > minesShown && clock() < level.at) playSfx(SFX_POPS[Math.floor(Math.random() * SFX_POPS.length)], { volume: 0.6 }); // (étape 690 : un ennemi apparaît)
@@ -841,6 +854,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       if (resumePending) { resumePending = false; pausedAt = null; } // (étape 677 : la reprise — les heures recalées par le serveur arrivent)
       syncClock(msg.serverTime);
       if (msg.mines || msg.warriors) mineList = enemiesOf(msg);
+      for (const a of msg.armies ?? []) if (a.boosting && a.owner !== myId) boostSeen.set(a.id, performance.now()); // (étape 695 : le boost des autres)
       if (msg.pickups) pickups.set(msg.pickups);
       if (msg.gears && myId) gears = msg.gears[myId] ?? 0; // (étape 669 : montré par setList — et ci-dessous, ma tourelle détruite)
       if (msg.cleared && cleared === null && !ended) showNext(level.n + 1); // (étape 671 : une reconnexion, niveau gagné)
@@ -869,7 +883,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         }
         if (gone || changed) pushArmies();
         if (mineDown) playSfx(SFX_MINE_DOWN, { volume: 0.7 });
-        if (warriorDown) playSfx(SFX_WARRIOR_DOWN, { volume: 0.7 });
+        if (warriorDown && Math.random() < 0.5) playSfx(SFX_WARRIOR_DOWN, { volume: 0.7 }); // (étape 695 : une armée détruite — le son, une fois sur deux)
         if (foeDown) playSfx(SFX_TURRET_DOWN, { volume: 0.7 }); // (étape 674 : une tourelle ennemie détruite)
       }
       if (msg?.type === 'turret_shot') for (const d of msg.drops ?? []) pickups.add(d);
@@ -1013,6 +1027,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       setAudioPaused(false);
       motor?.stop(0); motor = null; // (étape 691)
       boostSfx?.stop(0); boostSfx = null; // (étape 693)
+      for (const h of otherBoostSfx.values()) h.stop(0); otherBoostSfx.clear(); // (étape 695)
       duckMusic(1, 0); // (étape 689 : la musique des autres jeux, à son volume ; le salon l'arrête)
       cancelAnimationFrame(raf);
       clearTimeout(bannerTimer); clearTimeout(levelTimer);
@@ -1026,7 +1041,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', noMenu);
       if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); }
-      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); armies.dispose(); effects.dispose(); boostTrail.dispose(); pickups.dispose(); } catch (err) { console.error(err); }
+      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); armies.dispose(); effects.dispose(); for (const tr of boostTrails.values()) tr.dispose(); pickups.dispose(); } catch (err) { console.error(err); }
       island.dispose(); ocean?.dispose(); falls?.dispose();
       markMat.dispose(); zoneGeo.dispose();
       foeZoneGeo.dispose(); foeFillGeo.dispose(); for (const m of [foeLine, foeLineHot, foeFill, foeFillHot]) m.dispose(); // (étape 676) // (la forme de l'arc est partagée : sel-ring.js)
