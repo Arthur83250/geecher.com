@@ -142,7 +142,7 @@ export const TURRET_GAP = 2 * TURRET_R, TURRET_GAP_TOL = 1.5;
  */
 // Étape 710 : 50 dégâts ; elles POURSUIVENT la tourelle la plus proche (leur route recalculée toutes les `followMs` ms), à la moitié
 // de la vitesse des pilleurs (speedMult × PILLAGER.speed) ; une tourelle dans leur zone (`range` : celle des canonniers) — elles
-// explosent, toutes les tourelles de la zone touchées.
+// explosent, toutes les tourelles de la zone touchées (étape 736 : seulement leur cible — un seul joueur touché à la fois).
 export const MINE = Object.freeze({ hp: 10, damage: 50, speedMult: 0.5, radius: 2, touch: 2 + TURRET_R, range: 10, followMs: 300 });
 /** Étape 660 : la distance (de l'impact au centre d'une mine) à laquelle un tir la touche. */
 export const MINE_HIT = MINE.radius + SHOT_BLAST;
@@ -174,8 +174,22 @@ export const LEVELS = Object.freeze([
   Object.freeze({ n: 22, mines: 20, giants: 3, men: 10 }),
   Object.freeze({ n: 23, gunners50: 10, turrets: 12, giants: 2, men: 10 }),
   Object.freeze({ n: 24, warriors50: 5, pillagers50: 5, gunners50: 5, mines: 5, turrets: 5, giants: 3, men: 10 }), // (la revue : tous les ennemis à la fois)
-  Object.freeze({ n: 25, pillagers50: 10, mines: 5, turrets: 10, giants: 5, men: 10 }), // (le dernier : 5 géants)
+  Object.freeze({ n: 25, pillagers50: 10, mines: 5, turrets: 10, giants: 5, men: 10 }), // (5 géants)
+  // (étape 736 : à partir du niveau 26, les MÉTÉORITES — `meteors` par période de METEOR.periodMs, une de plus à chaque niveau)
+  Object.freeze({ n: 26, warriors50: 10, gunners50: 5, mines: 10, giants: 2, meteors: 1, men: 10 }),
+  Object.freeze({ n: 27, pillagers50: 10, turrets: 8, giants: 2, meteors: 2, men: 10 }),
+  Object.freeze({ n: 28, gunners50: 10, mines: 20, giants: 3, meteors: 3, men: 10 }),
+  Object.freeze({ n: 29, warriors50: 5, pillagers50: 5, gunners50: 5, mines: 10, turrets: 8, giants: 3, meteors: 4, men: 10 }),
+  Object.freeze({ n: 30, pillagers50: 10, mines: 10, turrets: 10, giants: 5, meteors: 5, men: 10 }), // (le dernier)
 ]);
+/**
+ * Étape 736 : les MÉTÉORITES (comme celles de la Guerre des Dieux-Rois) — `meteors` (le niveau) par `periodMs`, régulièrement
+ * espacées (une toutes les periodMs / meteors ms, la première au bout de cet écart après le décompte). Chacune vise une tourelle
+ * de joueur au hasard (là où elle est à l'annonce, à `spread` m près) ; sa zone d'impact (`radius` m) est annoncée `warnMs` ms
+ * avant (le cercle rouge au sol), la roche tombe pendant les `fallMs` dernières. À l'impact, TOUTES les tourelles qui touchent la
+ * zone perdent `damage` PV (comme le séisme : plusieurs joueurs à la fois) ; les ennemis ne sont pas touchés.
+ */
+export const METEOR = Object.freeze({ damage: 25, radius: 5, warnMs: 4000, fallMs: 1800, periodMs: 30000, spread: 3 });
 /** Étape 683 : l'île GRANDIT au fil des niveaux — étape 684 : 30 m de rayon au niveau 1, 10 m de plus à chaque niveau. */
 export const RADIUS_BASE = MAP_OPTIONS.radius, RADIUS_STEP = 0; // (étape 687 : 5 m de plus par niveau ; étape 698 : finalement la même île à tous les niveaux — 150 m de diamètre)
 export const levelRadius = (n) => RADIUS_BASE + RADIUS_STEP * (Math.max(1, Math.floor(n ?? 1)) - 1);
@@ -395,7 +409,8 @@ export function newGame(players, now, seed = randomInt(2 ** 31)) {
  * ferme, hors des zones de départ, écartés les uns des autres) ; ils partent à la fin du décompte.
  */
 export function startLevel(game, n, now, def = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, n - 1))]) { // (étape 685 : def — d'autres ennemis, pour les tests)
-  Object.assign(game, { level: n, levelFrom: now, levelAt: now + LEVEL_COUNTDOWN_MS, mines: [], warriors: [], pickups: [] });
+  Object.assign(game, { level: n, levelFrom: now, levelAt: now + LEVEL_COUNTDOWN_MS, mines: [], warriors: [], pickups: [], meteors: [], meteorRate: def.meteors ?? 0 }); // (étape 736 : les météorites du niveau)
+  game.meteorNext = game.meteorRate > 0 ? game.levelAt + Math.round(METEOR.periodMs / game.meteorRate) : null; // (l'heure du prochain impact)
   const map = mapOf(game); // (étape 683 : la carte de ce niveau — l'île grandit ; les zones de départ suivent son bord)
   const zones = startZones(map);
   for (const z of game.starts ?? []) if (Number.isInteger(z.k) && zones[z.k]) [z.x, z.z] = zones[z.k];
@@ -582,7 +597,7 @@ export function step(game, now) {
     if (t && best <= MINE.range) {
       game.mines = game.mines.filter((o) => o !== m);
       const drop = dropOf(game, m, p.x, p.z);
-      const hit = game.armies.filter((a) => alive(a) && Math.hypot(a.x - p.x, a.z - p.z) <= MINE.range);
+      const hit = [t]; // (étape 736 : un seul joueur touché à la fois — sa cible ; seuls le séisme et les météorites en frappent plusieurs)
       const boom = { type: 'mine_boom', id: m.id, x: round2(p.x), z: round2(p.z), r: MINE.range, target: t.id, serverTime: now };
       events.push(boom);
       for (const a of hit) hurt(game, a, MINE.damage, events, now);
@@ -646,11 +661,13 @@ export function step(game, now) {
       line(game, map, w, p, keep ? w.dir : null, now);
     }
   }
+  if (!game.over) meteorStep(game, map, events, now); // (étape 736)
   if (!game.over) for (const t of game.armies) if (alive(t)) events.push(...collect(game, t, now)); // (étape 662 : un bonus tombé sous une tourelle)
   // (étape 663 : plus aucun ennemi : le niveau est gagné)
   if (!game.over && !game.mines.length && !(game.warriors ?? []).length) {
     if (game.level < LEVELS.length) {
       game.cleared = true; // (étape 671 : l'hôte lance le suivant)
+      game.meteors = []; game.meteorNext = null; // (étape 736 : plus de météorites)
       game.pickups = []; // (étape 680 : les bonus restants disparaissent ; les tourelles aussi, à l'écran — on ne conduit ni ne tire plus)
       events.push({ type: 'level_clear', level: game.level, next: game.level + 1, serverTime: now });
     } else {
@@ -660,6 +677,46 @@ export function step(game, now) {
     game.dirty = true;
   }
   return events;
+}
+
+/**
+ * Étape 736 : les météorites — annoncées METEOR.warnMs avant leur impact ('meteor_warn' : la zone, l'heure de l'impact), puis
+ * l'impact ('meteor_hit') : toutes les tourelles qui touchent la zone perdent METEOR.damage PV.
+ */
+function meteorStep(game, map, events, now) {
+  game.meteors ??= [];
+  for (const m of [...game.meteors]) {
+    if (now < m.at) continue;
+    game.meteors = game.meteors.filter((q) => q !== m);
+    const hit = game.armies.filter((a) => alive(a) && Math.hypot(a.x - m.x, a.z - m.z) <= m.r + TURRET_R);
+    const ev = { type: 'meteor_hit', id: m.id, x: m.x, z: m.z, r: m.r, serverTime: now };
+    events.push(ev);
+    for (const a of hit) hurt(game, a, METEOR.damage, events, now);
+    ev.hits = hit.map((a) => ({ id: a.id, hp: a.hp }));
+    game.dirty = true;
+  }
+  const rate = game.meteorRate ?? 0;
+  if (!(rate > 0) || !Number.isFinite(game.meteorNext)) return;
+  const gap = Math.round(METEOR.periodMs / rate);
+  for (let guard = 0; now >= game.meteorNext - METEOR.warnMs && guard < 20; guard++) {
+    const at = game.meteorNext;
+    game.meteorNext += gap;
+    const targets = game.armies.filter(alive);
+    let x, z;
+    if (targets.length) {
+      const t = targets[Math.floor(rand(game) * targets.length)];
+      const a = rand(game) * Math.PI * 2, d = Math.sqrt(rand(game)) * METEOR.spread;
+      [x, z] = [t.x + Math.sin(a) * d, t.z + Math.cos(a) * d];
+      if (!walkableAt(map, x, z)) [x, z] = [t.x, t.z];
+    } else {
+      const a = rand(game) * Math.PI * 2, d = Math.sqrt(rand(game)) * spawnRadius(map);
+      [x, z] = [Math.sin(a) * d, Math.cos(a) * d];
+    }
+    const m = { id: (game.nextMeteorId = (game.nextMeteorId ?? 0) + 1), x: round2(x), z: round2(z), r: METEOR.radius, at, warnAt: now, fallMs: METEOR.fallMs };
+    game.meteors.push(m);
+    events.push({ type: 'meteor_warn', ...m, serverTime: now });
+    game.dirty = true;
+  }
 }
 
 /**
@@ -964,6 +1021,8 @@ export function shiftTimes(game, d) {
   if (Number.isFinite(game.startAt)) game.startAt += d;
   if (Number.isFinite(game.levelFrom)) game.levelFrom += d;
   if (Number.isFinite(game.levelAt)) game.levelAt += d;
+  if (Number.isFinite(game.meteorNext)) game.meteorNext += d; // (étape 736)
+  for (const m of game.meteors ?? []) { m.at += d; m.warnAt += d; }
   for (const e of [...(game.mines ?? []), ...(game.warriors ?? [])]) for (const k of ['at', 'spawnAt', 'shotAt', 'hitAt', 'followAt', 'stunUntil']) if (Number.isFinite(e[k])) e[k] += d;
   for (const t of [...game.armies, ...Object.values(game.fallen ?? {})]) for (const k of ['at', 'movedAt', 'drivenAt', 'shotAt', 'boostedAt', 'dyingAt']) if (Number.isFinite(t[k])) t[k] += d;
   game.dirty = true;
@@ -1012,5 +1071,6 @@ export const armiesMessage = (game, now) => ({
   gears: game.gears ?? {}, // (étape 669 : les roues crantées de chacun)
   mines: (game.mines ?? []).map(({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt, stunUntil }) => ({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt, stunUntil: stunUntil ?? 0 })), // (étape 730 : stunUntil — paralysée) // (étape 659)
   warriors: (game.warriors ?? []).map(({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged, target, stunUntil }) => ({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged: !!engaged, target: engaged ? target : null, stunUntil: stunUntil ?? 0 })), // (étape 663)
+  meteors: game.meteors ?? [], // (étape 736 : les météorites annoncées, pas encore tombées)
   starts: game.starts ?? [], cleared: !!game.cleared, /* (étape 671 : niveau gagné — en attente de l'hôte) */ level: game.level, levelFrom: game.levelFrom, levelAt: game.levelAt, serverTime: now,
 });

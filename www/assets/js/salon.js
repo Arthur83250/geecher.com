@@ -879,6 +879,8 @@ function handleMessage(msg) {
     case 'stat_up':     // … étape 669 : une capacité passive augmentée
     case 'power_used':  // … étape 730 : un bouclier, un éclair lancé
     case 'shield_hit':  // … étape 730 : un bouclier touché (brisé)
+    case 'meteor_warn': // … étape 736 : une météorite annoncée (sa zone d'impact)
+    case 'meteor_hit':  // … étape 736 : son impact
       gameHandle?.onEvent?.(msg);
       return;
 

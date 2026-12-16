@@ -173,9 +173,10 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     // (étape 710 : les mines, au niveau 4 : 10 PV, 50 dégâts, la moitié de la vitesse des pilleurs, la zone des canonniers)
     const g = level4([{ id: 'a', color: 0 }], 4242);
     // (étape 730 : 25 niveaux — les géants à partir du 19)
-    const T = { warriors: [20, 10, 10, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 15, 0, 0, 20, 0, 0, 0, 0, 0, 0], pillagers: [0, 10, 0, 10, 25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], gunners: [0, 0, 10, 10, 0, 25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], warriors50: [0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0], pillagers50: [0, 0, 0, 0, 0, 0, 5, 10, 0, 8, 0, 10, 0, 0, 0, 0, 0, 10, 0, 10, 0, 0, 0, 5, 10], gunners50: [0, 0, 0, 0, 0, 0, 5, 0, 10, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 10, 0, 10, 5, 0], mines: [0, 0, 0, 0, 0, 0, 5, 10, 10, 10, 20, 15, 30, 10, 20, 0, 10, 0, 0, 10, 0, 20, 0, 5, 5], turrets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 5, 0, 5, 8, 10, 12, 15, 0, 0, 8, 0, 12, 5, 10], giants: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 1, 3, 2, 3, 5] };
-    const TOTAL = [20, 20, 20, 20, 25, 25, 20, 20, 20, 24, 23, 30, 30, 25, 28, 25, 22, 25, 21, 22, 19, 23, 24, 28, 30];
-    assert.equal(pill.LEVELS.length, 25);
+    const T = { warriors: [20, 10, 10, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 15, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], pillagers: [0, 10, 0, 10, 25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], gunners: [0, 0, 10, 10, 0, 25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], warriors50: [0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 10, 0, 0, 5, 0], pillagers50: [0, 0, 0, 0, 0, 0, 5, 10, 0, 8, 0, 10, 0, 0, 0, 0, 0, 10, 0, 10, 0, 0, 0, 5, 10, 0, 10, 0, 5, 10], gunners50: [0, 0, 0, 0, 0, 0, 5, 0, 10, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 10, 0, 10, 5, 0, 5, 0, 10, 5, 0], mines: [0, 0, 0, 0, 0, 0, 5, 10, 10, 10, 20, 15, 30, 10, 20, 0, 10, 0, 0, 10, 0, 20, 0, 5, 5, 10, 0, 20, 10, 10], turrets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 5, 0, 5, 8, 10, 12, 15, 0, 0, 8, 0, 12, 5, 10, 0, 8, 0, 8, 10], giants: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 1, 3, 2, 3, 5, 2, 2, 3, 3, 5] };
+    const TOTAL = [20, 20, 20, 20, 25, 25, 20, 20, 20, 24, 23, 30, 30, 25, 28, 25, 22, 25, 21, 22, 19, 23, 24, 28, 30, 27, 20, 33, 36, 35];
+    assert.equal(pill.LEVELS.length, 30);
+    assert.deepEqual(pill.LEVELS.map((l) => l.meteors ?? 0), [...Array(25).fill(0), 1, 2, 3, 4, 5], 'étape 736 : une météorite de plus par niveau, à partir du 26');
     pill.LEVELS.forEach((l, i) => {
       assert.equal(l.n, i + 1);
       for (const k of Object.keys(T)) assert.equal(l[k] ?? 0, T[k][i], `niveau ${i + 1} : ${k}`);
@@ -253,7 +254,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(g.armies.length, 0, 'la tourelle détruite');
   });
 
-  await step('étape 710 : l\'explosion d\'une mine touche toutes les tourelles de sa zone', async () => {
+  await step('étape 710 : l\'explosion d\'une mine — étape 736 : seulement sa cible (un seul joueur touché à la fois)', async () => {
     const g = level4([{ id: 'a', color: 0 }, { id: 'b', color: 1 }], 99);
     g.warriors = [];
     const [ta, tb] = g.armies, q = g.mines[0];
@@ -262,8 +263,9 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     const now = g.levelAt + 1000;
     Object.assign(q, { x: ta.x + 3, z: ta.z + 8, path: [], at: now });
     const boom = pill.step(g, now).find((e) => e.type === 'mine_boom');
-    assert.deepEqual(boom.hits.map((h) => h.id).sort(), [ta.id, tb.id].sort());
-    assert.deepEqual([ta.hp, tb.hp], [0, 0]);
+    assert.deepEqual(boom.hits.map((h) => h.id), [boom.target]);
+    const [hit, spared] = boom.target === ta.id ? [ta, tb] : [tb, ta];
+    assert.deepEqual([hit.hp, spared.hp], [0, 25]);
   });
 
   await step('à plusieurs : une tourelle détruite, les autres continuent ; la dernière détruite, fin de partie pour tous', async () => {
@@ -1130,7 +1132,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(ls && ls.level === 2 && ls.killed.length === before, 'les ennemis du niveau précédent détruits');
     assert.ok(wb.sent.some((m) => m.type === 'turrets' && m.warriors.length === 20), 'étape 728 : 10 guerriers et 10 pilleurs');
     for (const q of g.armies) { const z = g.starts.find((s) => s.owner === q.owner); assert.deepEqual([q.x, q.z], [z.x, z.z], 'replacées dans leur zone'); }
-    manager.cheat(room, pa, { text: 'niveau 26' }, t);
+    manager.cheat(room, pa, { text: 'niveau 31' }, t); // (étape 736 : 30 niveaux)
     assert.equal(res().ok, false);
     manager.cheat(room, pb, { text: 'niveau 1' }, t);
     assert.equal(wb.sent.filter((m) => m.type === 'cheat_result').pop().ok, false, 'réservé au maître du salon');
@@ -1139,6 +1141,39 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(room.phase, 'lobby');
     for (const ws of [wa, wb]) assert.ok(ws.sent.some((m) => m.type === 'game_end'), 'retour au salon');
     manager.shutdown?.();
+  });
+
+  await step('étape 736 : les météorites — annoncées, puis l\'impact : 25 dégâts à toutes les tourelles de la zone', async () => {
+    const g = pill.newGame([{ id: 'a', color: 0 }, { id: 'b', color: 1 }], 0, 3131);
+    pill.gotoLevel(g, 26, 0, { n: 26, warriors: 1, meteors: 2, men: 10 });
+    spawned(g);
+    const [ta, tb] = g.armies, gap = pill.METEOR.periodMs / 2;
+    assert.equal(g.meteorNext, g.levelAt + gap, 'la première, un écart après le décompte');
+    assert.ok(!pill.step(g, g.levelAt + gap - pill.METEOR.warnMs - 10).some((e) => e.type === 'meteor_warn'), 'pas encore annoncée');
+    const t0 = g.levelAt + gap - pill.METEOR.warnMs;
+    const warn = pill.step(g, t0).find((e) => e.type === 'meteor_warn');
+    assert.ok(warn && warn.at === g.levelAt + gap && warn.r === pill.METEOR.radius && g.meteors.length === 1, 'annoncée warnMs avant son impact');
+    const tgt = [ta, tb].find((t) => Math.hypot(t.x - warn.x, t.z - warn.z) <= pill.METEOR.spread + 0.01);
+    assert.ok(tgt, 'elle vise une tourelle');
+    assert.deepEqual(pill.armiesMessage(g, t0).meteors.map((m) => m.id), [warn.id], 'dans la situation (une reconnexion)');
+    // les deux tourelles dans la zone : toutes les deux touchées
+    for (const t of [ta, tb]) Object.assign(t, { x: warn.x + (t === ta ? 1 : -1), z: warn.z, hp: 100 });
+    g.warriors[0].spawnAt = Infinity; // (l'armée ne se mêle de rien)
+    const hit = pill.step(g, warn.at).find((e) => e.type === 'meteor_hit');
+    assert.deepEqual(hit.hits.map((h) => h.hp), [75, 75]);
+    assert.equal(g.meteors.length, 0);
+    // hors de la zone : rien
+    const w2 = pill.step(g, warn.at + gap - pill.METEOR.warnMs).find((e) => e.type === 'meteor_warn');
+    assert.ok(w2 && w2.at === warn.at + gap, 'la suivante, régulièrement');
+    for (const t of [ta, tb]) Object.assign(t, { x: w2.x + 20 * (t === ta ? 1 : -1), z: w2.z });
+    assert.deepEqual(pill.step(g, w2.at).find((e) => e.type === 'meteor_hit').hits, []);
+    // une pause : décalée ; un niveau sans météorites : plus rien
+    const w3 = pill.step(g, w2.at + gap - pill.METEOR.warnMs).find((e) => e.type === 'meteor_warn');
+    pill.shiftTimes(g, 5000);
+    assert.equal(g.meteors[0].at, w3.at + 5000);
+    pill.gotoLevel(g, 25, w3.at);
+    assert.deepEqual([g.meteors.length, g.meteorNext], [0, null]);
+    assert.ok(!pill.step(g, g.levelAt + 60000).some((e) => e.type === 'meteor_warn'));
   });
 
   await step('étape 734 : un compte à rebours avant l\'écran de chargement (en multijoueur comme en solo) ; l\'hôte peut l\'annuler', async () => {

@@ -30,13 +30,14 @@
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY } from '../../engine/pillage.js';
+import { BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY, METEOR } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
 import { noFog } from '../../biomes/abondance/fog-of-war.js';
 import { createArmies } from '../../biomes/abondance/army.js';
 import { createEffects } from '../../biomes/abondance/effects.js';
+import { createSky } from '../../biomes/abondance/sky.js'; // (étape 736 : les météorites de la Guerre des Dieux-Rois)
 import { loadKeys, createKeySettings, keyName } from './keys.js';
 import { createPickups, BOOST_COLOR, BOOST_ICON, GATLING_COLOR, GATLING_ICON, SHIELD_COLOR, SHIELD_ICON, LIGHTNING_COLOR, LIGHTNING_ICON } from './pickups.js';
 import { createShieldBubbles } from '../../biomes/abondance/shield-bubble.js'; // (étape 730 : le bouclier de Livion)
@@ -97,6 +98,7 @@ const SFX_ANTIBOLT = new URL('../../../audio/abondance/effets/anti-foudre.mp3', 
 const SHIELD_R = 5, SHIELD_H = 9;
 // Étape 731 : le mitraillage — son propre son, en boucle tant qu'il tire (clic maintenu, jauge non vide), avec un fondu à l'entrée
 // et à la sortie ; ses tirs ne jouent plus le son d'un tir normal
+const SFX_METEOR = new URL('../../../audio/abondance/effets/meteore-impact.mp3', import.meta.url).href; // (étape 736 : l'impact d'une météorite)
 const SFX_GATLING = new URL('../../../audio/tourelle-shoot/effets/mitraillage.mp3', import.meta.url).href;
 const GATLING_FADE_IN_S = 0.12, GATLING_FADE_OUT_S = 0.3; // m : le dôme autour de la tourelle
 const SFX_STAT_UP = new URL('../../../audio/abondance/ui/notification.mp3', import.meta.url).href; // (étape 669 : une capacité augmentée)
@@ -211,7 +213,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   shieldRoot.position.y = GROUND_Y;
   scene.add(shieldRoot);
   const shieldFx = createShieldBubbles({ scene: shieldRoot });
-  preloadSfx([SFX_GATLING, SFX_SHIELD_ON, SFX_SHIELD_BREAK, SFX_ANTIBOLT, SFX_BOOST, ...SFX_MOTORS, ...SFX_POPS, SFX_PICKUP, ...SFX_SHOTS, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN, ...Object.values(SFX_FIGHT)]); // (étape 723 : les sons des attaques, le séisme compris)
+  preloadSfx([SFX_METEOR, SFX_GATLING, SFX_SHIELD_ON, SFX_SHIELD_BREAK, SFX_ANTIBOLT, SFX_BOOST, ...SFX_MOTORS, ...SFX_POPS, SFX_PICKUP, ...SFX_SHOTS, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN, ...Object.values(SFX_FIGHT)]); // (étape 723 : les sons des attaques, le séisme compris)
 
   // ----- Caméra : toute l'île à l'écran (zoom 1) ; la molette zoome un peu, la caméra suit alors ma tourelle -----
   let box = terrain.landBounds();
@@ -634,7 +636,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   function showNext(n) {
     const was = cleared;
     cleared = n;
-    if (n !== null && was === null) { held.clear(); pickups.set([]); pushArmies(); } // (étape 680 : niveau gagné — tourelles et bonus disparaissent ; place à la répartition des points)
+    if (n !== null && was === null) { held.clear(); pickups.set([]); clearMeteors(); pushArmies(); } // (étape 680 : niveau gagné — tourelles et bonus disparaissent ; place à la répartition des points)
     const host = myId !== null && myId === hostId;
     nextBox.hidden = n === null || ended;
     nextBtn.hidden = !host; nextWait.hidden = host;
@@ -678,6 +680,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     const wait = from - clock();
     if (wait > 50) levelTimer = setTimeout(() => playSfx(SFX_LEVEL), wait); else playSfx(SFX_LEVEL); // (étape 682 : le niveau s'annonce par le décompte, au centre)
     shown.clear(); // (toutes les tourelles sont replacées à leur zone : setList les reprend là)
+    clearMeteors(); // (étape 736)
     sent = null; lastShot = -Infinity;
     if (!ended) spectator.hidden = true;
   }
@@ -865,6 +868,78 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       const k = 0.5 + 0.5 * Math.sin(performance.now() / 220); // (elles battent doucement)
       spawnFillMat.opacity = 0.1 + 0.1 * k; spawnRingMat.opacity = 0.45 + 0.4 * k;
     }
+  }
+  // Étape 736 : les MÉTÉORITES — leur zone d'impact annoncée (un cercle rouge en pointillé qui tourne, un disque qui se remplit
+  // jusqu'à l'impact, et au centre le symbole de la météorite, un sprite qui tourne), puis la roche en feu qui tombe (sky.js).
+  const METEOR_COLOR = '#ef4444';
+  const meteorRingGeo = dashedRingGeometry(METEOR.radius, 0.42, 24, 0.55);
+  const meteorFillGeo = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2);
+  const meteorRingMat = foeMat(0.85), meteorFillMat = foeMat(0.18);
+  meteorRingMat.color.set(METEOR_COLOR); meteorFillMat.color.set(METEOR_COLOR);
+  const meteorIconTex = (() => { // (le symbole : une roche en feu et sa traînée de flammes effilée, cerclées de blanc)
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d');
+    g.lineJoin = 'round';
+    const flame = () => { g.beginPath(); g.moveTo(54, 100); g.quadraticCurveTo(40, 60, 10, 10); g.quadraticCurveTo(62, 38, 100, 56); g.closePath(); };
+    const rock = () => { g.beginPath(); g.arc(80, 80, 26, 0, Math.PI * 2); };
+    g.strokeStyle = '#ffffff'; g.lineWidth = 9; flame(); g.stroke(); rock(); g.stroke();
+    const grad = g.createLinearGradient(80, 80, 10, 10);
+    grad.addColorStop(0, '#fde047'); grad.addColorStop(0.45, '#f97316'); grad.addColorStop(1, METEOR_COLOR);
+    g.fillStyle = grad; flame(); g.fill();
+    g.fillStyle = '#b91c1c'; rock(); g.fill();
+    g.fillStyle = '#7f1d1d'; for (const [x, y, r] of [[72, 74, 7], [90, 90, 8], [91, 70, 5], [74, 94, 4]]) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+  const meteorIconMat = noFog(new THREE.SpriteMaterial({ map: meteorIconTex, transparent: true, depthTest: false, depthWrite: false }));
+  const METEOR_ICON = 4.2, METEOR_SPIN = 2.2; // (m à l'écran ; rad/s)
+  /** Une zone d'impact (dans `root`) : { node, fill } — le cercle, le disque, le symbole. */
+  function meteorMark(root) {
+    const node = new THREE.Group(), ring = new THREE.Mesh(meteorRingGeo, meteorRingMat), fill = new THREE.Mesh(meteorFillGeo, meteorFillMat), icon = new THREE.Sprite(meteorIconMat);
+    ring.position.y = 0.12; fill.position.y = 0.11; icon.position.y = 1.6;
+    icon.scale.setScalar(METEOR_ICON);
+    ring.renderOrder = fill.renderOrder = 2; icon.renderOrder = 3;
+    node.add(fill, ring, icon);
+    node.traverse((o) => { o.frustumCulled = false; });
+    root.add(node);
+    return { node, ring, fill };
+  }
+  const meteors = new Map(); // id -> { m (du serveur), node, ring, fill }
+  const sky = createSky({ scene, groundY: GROUND_Y, effects, strike: () => {}, onImpact: (ev) => {
+    const me = myTurret() && shown.get(myTurret().id), d = me ? Math.hypot(me.x - ev.x, me.z - ev.z) : 0;
+    playSfx(SFX_METEOR, { volume: 0.9 * Math.max(0.35, 1 - d / 120) });
+  } });
+  function addMeteor(m) {
+    const known = meteors.get(m.id);
+    if (known) { if (!known.falling) known.m = m; return; } // (une pause : ses heures décalées)
+    if (!(m.at > clock() - 400)) return;
+    const mk = meteorMark(scene);
+    mk.node.position.set(m.x, GROUND_Y, m.z);
+    meteors.set(m.id, { m, ...mk, falling: false });
+  }
+  function dropMeteor(id) {
+    const o = meteors.get(id);
+    if (!o) return;
+    scene.remove(o.node);
+    meteors.delete(id);
+  }
+  const clearMeteors = () => { for (const id of [...meteors.keys()]) dropMeteor(id); };
+  function updateMeteors(now) {
+    const on = !ended && cleared === null;
+    meteorIconMat.rotation = -(performance.now() / 1000) * METEOR_SPIN;
+    const k = 0.5 + 0.5 * Math.sin(performance.now() / 160);
+    meteorRingMat.opacity = 0.6 + 0.35 * k;
+    for (const [id, o] of meteors) {
+      if (now >= o.m.at) { dropMeteor(id); continue; } // (tombée : sky.js montre l'impact)
+      o.node.visible = on;
+      const fall = o.m.fallMs ?? METEOR.fallMs;
+      if (!o.falling && on && now >= o.m.at - fall) { o.falling = true; sky.add([{ kind: 'meteor', x: o.m.x, z: o.m.z, r: o.m.r, at: o.m.at, fallMs: fall }], 0, now); } // (la roche en feu, ses dernières fallMs ms)
+      const p = Math.max(0, Math.min(1, (now - (o.m.warnAt ?? o.m.at - METEOR.warnMs)) / Math.max(1, o.m.at - (o.m.warnAt ?? o.m.at - METEOR.warnMs))));
+      o.fill.scale.setScalar(Math.max(0.01, o.m.r * p)); // (le disque se remplit jusqu'à l'impact)
+    }
+    sky.update(now);
   }
   const locked = () => clock() < level.at; // (le décompte : ni conduite ni tir)
   setList(game.armies);
@@ -1087,6 +1162,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       if (popped || (mineList.some((m) => (m.spawnAt ?? 0) <= nowC) && visibleMines().length !== minesShown)) pushArmies(true);
     }
     updateSpawnMarks(clock()); // (étape 714)
+    updateMeteors(clock()); // (étape 736)
     updateFoeBars(clock()); // (étape 720)
     if (!ended) updateFoeZones(clock()); else for (const z of foeZones.values()) z.node.visible = false; // (étape 676 ; étape 697 : plus à la fin de partie)
     const fights = []; // (étape 696 : les armées qui attaquent — leur son)
@@ -1159,6 +1235,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       for (const a of msg.armies ?? []) if (a.boosting && a.owner !== myId) boostSeen.set(a.id, performance.now()); // (étape 695 : le boost des autres)
       for (const a of msg.armies ?? []) if (a.dyingAt != null && !dying.has(a.id)) { dying.add(a.id); armies.overheat(a.id, Math.max(1, 2000 - (clock() - a.dyingAt))); } // (étape 697 : une reconnexion)
       if (msg.pickups) pickups.set(msg.pickups);
+      if (msg.meteors) { const ids = new Set(msg.meteors.map((m) => m.id)); for (const id of [...meteors.keys()]) if (!ids.has(id)) dropMeteor(id); for (const m of msg.meteors) addMeteor(m); } // (étape 736 : une reconnexion, une reprise)
       if (msg.gears && myId) gears = msg.gears[myId] ?? 0; // (étape 669 : montré par setList — et ci-dessous, ma tourelle détruite)
       if (msg.cleared && cleared === null && !ended) showNext(level.n + 1); // (étape 671 : une reconnexion, niveau gagné)
       if (msg.levelAt && msg.levelAt !== level.at) newLevel(msg.level ?? level.n, msg.levelFrom ?? level.from, msg.levelAt); // (avant la liste : ma tourelle reprend sa place)
@@ -1234,6 +1311,11 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         if (msg.drop) pickups.add(msg.drop);
         effects.mineBlast(msg.x, msg.z, msg.r ?? 10); // (étape 710 : l'explosion de la Guerre des Dieux-Rois — la boule couvre sa zone)
         playSfx(SFX_MINE_BOOM, { volume: mine ? 0.85 : 0.5 });
+      }
+      if (msg?.type === 'meteor_warn') { syncClock(msg.serverTime); addMeteor(msg); } // (étape 736 : une météorite annoncée — sa zone d'impact)
+      if (msg?.type === 'meteor_hit') { // (… son impact : les tourelles touchées)
+        for (const h of msg.hits ?? []) { const t = armyList.find((a) => a.id === h.id); if (t) t.hp = h.hp; }
+        dropMeteor(msg.id);
       }
       if (msg?.type === 'turret_dying') { // (étape 697 : à 0 PV — elle surchauffe, puis explose)
         dying.add(msg.id);
@@ -1342,6 +1424,12 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         // tourelle, la poussière du combat, le feu des pots d'échappement, la fumée de la surchauffe, la tourelle qui rougit, la
         // traînée de feu du boost)
         fx?.mineBlast(X + 60, Z + 70, 10);
+        if (fx) { // (étape 736 : une météorite — sa zone d'impact, sa chute, son impact : éclats et terre brûlée)
+          meteorMark(root).node.position.set(X + 60, groundY, Z + 20);
+          const sk = createSky({ scene: root, groundY, effects: fx, strike: () => {} });
+          sk.add([{ kind: 'meteor', x: X + 60, z: Z + 20, r: METEOR.radius, at: 1000, fallMs: 1800 }, { kind: 'meteor', x: X + 80, z: Z + 20, r: METEOR.radius, at: 400, fallMs: 1800 }], 0, 0);
+          sk.update(0); sk.update(500);
+        }
         const gm = warm.gunnerShot(40, X + 20, Z + 100);
         fx?.volley(gm ?? [[X + 20, 1.5, Z + 60]], X + 20, Z + 100);
         fx?.fireball(X + 20, Z + 100, 1.8);
@@ -1406,7 +1494,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', noMenu);
       if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); }
-      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); markGeo.dispose(); ruler.geometry.dispose(); rulerMat.dispose(); armies.dispose(); effects.dispose(); for (const tr of boostTrails.values()) tr.dispose(); pickups.dispose(); shieldFx.dispose(); stunAura.dispose(); } catch (err) { console.error(err); }
+      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); markGeo.dispose(); ruler.geometry.dispose(); rulerMat.dispose(); armies.dispose(); effects.dispose(); for (const tr of boostTrails.values()) tr.dispose(); pickups.dispose(); shieldFx.dispose(); stunAura.dispose(); sky.dispose(); meteorRingGeo.dispose(); meteorFillGeo.dispose(); meteorRingMat.dispose(); meteorFillMat.dispose(); meteorIconMat.dispose(); meteorIconTex.dispose(); } catch (err) { console.error(err); }
       island.dispose(); scenery.dispose(); ocean?.dispose(); falls?.dispose();
       markMat.dispose(); zoneGeo.dispose();
       spawnFillGeo.dispose(); spawnRingGeo.dispose(); spawnFillMat.dispose(); spawnRingMat.dispose(); spawnFill.dispose(); spawnRing.dispose(); // (étape 714)
