@@ -460,7 +460,7 @@ export function startLevel(game, n, now, def = LEVELS[Math.max(0, Math.min(LEVEL
   const map = mapOf(game); // (étape 683 : la carte de ce niveau — l'île grandit ; les zones de départ suivent son bord)
   const zones = startZones(map);
   for (const z of game.starts ?? []) if (Number.isInteger(z.k) && zones[z.k]) [z.x, z.z] = zones[z.k];
-  delete game.cleared; // (étape 671 : le niveau d'avant, gagné)
+  delete game.cleared; delete game.clearAt; // (étape 671 : le niveau d'avant, gagné ; étape 748 : son attente)
   // (étape 663 : les tourelles détruites reviennent ; toutes repartent de leur zone de départ)
   // (étape 673 : les PV ne sont plus remis au maximum — chacune garde les siens ; une détruite revient avec RESPAWN_HP)
   for (const t of game.armies.filter((a) => a.dyingAt != null)) { delete t.dyingAt; game.armies = game.armies.filter((a) => a !== t); (game.fallen ??= {})[t.owner] = t; } // (étape 697 : elle surchauffait — détruite)
@@ -565,6 +565,8 @@ function hurt(game, t, dmg, events, now) {
 }
 /** Étape 697 : la surchauffe d'une tourelle à 0 PV, avant qu'elle n'explose (ms) ; le jeu continue pendant ce temps. */
 export const DYING_MS = 2000;
+/** Étape 748 : le dernier ennemi détruit, le niveau se termine CLEAR_DELAY_MS ms plus tard — le temps des morts et des explosions. */
+export const CLEAR_DELAY_MS = 4000;
 /** Étape 697 : une tourelle encore en jeu (pas en train de surchauffer). */
 const alive = (a) => a.dyingAt == null;
 /** La tourelle `t` explose (sa surchauffe finie) : détruite, gardée pour le niveau suivant ; peut-être la fin de partie. */
@@ -724,7 +726,13 @@ export function step(game, now) {
   if (!game.over) boltStep(game, events, now); // (étape 738)
   if (!game.over) for (const t of game.armies) if (alive(t)) events.push(...collect(game, t, now)); // (étape 662 : un bonus tombé sous une tourelle)
   // (étape 663 : plus aucun ennemi : le niveau est gagné)
-  if (!game.over && !game.mines.length && !(game.warriors ?? []).length) {
+  if (!game.over && !game.mines.length && !(game.warriors ?? []).length && game.clearAt == null) { // (étape 748 : le dernier ennemi tombé — on laisse finir les morts et les explosions)
+    game.clearAt = now + CLEAR_DELAY_MS;
+    game.meteors = []; game.meteorNext = null; game.bolts = []; // (plus rien ne tombe pendant l'attente)
+    game.dirty = true;
+  }
+  if (!game.over && game.clearAt != null && now >= game.clearAt) {
+    delete game.clearAt;
     if (game.level < LEVELS.length) {
       game.cleared = true; // (étape 671 : l'hôte lance le suivant)
       game.meteors = []; game.meteorNext = null; game.bolts = []; // (étape 736 : plus de météorites ; étape 738 : ni de foudre)
@@ -1116,7 +1124,7 @@ export function maxStats(game, playerId) {
  * s'arrêtent d'exploser ; plus de conduite ni de tir.
  */
 export function checkOver(game, now) {
-  if (game.over || game.cleared || game.armies.some((a) => a.kind === 'turret')) return null; // (étape 697 : niveau gagné — elle reviendra au suivant)
+  if (game.over || game.cleared || game.clearAt != null || game.armies.some((a) => a.kind === 'turret')) return null; // (étape 748 : le niveau est gagné, il attend la fin des animations) // (étape 697 : niveau gagné — elle reviendra au suivant)
   game.over = { reason: 'defeat', level: game.level, durationMs: Math.max(0, now - (game.startAt ?? now)) };
   return { type: 'game_over', ...game.over, serverTime: now };
 }
@@ -1151,6 +1159,7 @@ export function shiftTimes(game, d) {
   if (Number.isFinite(game.levelFrom)) game.levelFrom += d;
   if (Number.isFinite(game.levelAt)) game.levelAt += d;
   if (Number.isFinite(game.meteorNext)) game.meteorNext += d; // (étape 736)
+  if (Number.isFinite(game.clearAt)) game.clearAt += d; // (étape 748)
   for (const m of game.meteors ?? []) { m.at += d; m.warnAt += d; }
   if (game.meteorAims) game.meteorAims = game.meteorAims.map((q) => q + d); // (étape 739)
   for (const b of game.bolts ?? []) for (const k of ['warnAt', 'at', 'until', 'hitAt']) b[k] += d; // (étape 738)

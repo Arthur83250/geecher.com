@@ -216,6 +216,10 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.deepEqual([boom.target, boom.hp, boom.r, tur.hp, g.mines.length], [tur.id, 950, 10, 950, 0]);
     assert.deepEqual(boom.hits, [{ id: tur.id, hp: 950 }]);
     // (elle suit la tourelle qui bouge)
+    assert.ok(!g.cleared && g.clearAt === now + pill.CLEAR_DELAY_MS, 'étape 748 : le dernier ennemi — le niveau attend la fin des animations');
+    pill.step(g, g.clearAt - 1);
+    assert.ok(!g.cleared, 'pas encore');
+    assert.ok(pill.step(g, g.clearAt).some((e) => e.type === 'level_clear'));
     assert.ok(g.cleared && !g.over, 'le dernier ennemi : niveau gagné (étape 715 : le niveau 4 n\'est plus le dernier)');
   });
 
@@ -358,6 +362,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     g.armies = g.armies.filter((t) => t !== tb); g.fallen.b = tb; // (celle de b a été détruite)
     g.mines = []; g.warriors = [];
     g.pickups.push({ id: 77, kind: 'boost', x: 0, z: 0 }, { id: 78, kind: 'heal', x: ta.x, z: ta.z + 20 });
+    pill.step(g, now); now += pill.CLEAR_DELAY_MS; // (étape 748 : l'attente, avant la fin du niveau)
     let ev = pill.step(g, now);
     const clear = ev.find((e) => e.type === 'level_clear');
     assert.ok(clear && clear.level === 1 && clear.next === 2, 'niveau 1 gagné');
@@ -496,7 +501,8 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     // (le voilà — détruit : gagné)
     pill.step(g, late.spawnAt + 50);
     g.warriors = [];
-    assert.ok(pill.step(g, late.spawnAt + 100).some((e) => e.type === 'level_clear'));
+    pill.step(g, late.spawnAt + 100);
+    assert.ok(pill.step(g, late.spawnAt + 100 + pill.CLEAR_DELAY_MS).some((e) => e.type === 'level_clear'));
   });
 
   await step('étape 712 : la commande « god » — les tourelles des joueurs ne perdent plus de PV (la même commande l\'enlève)', async () => {
@@ -680,10 +686,12 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
 
   await step('le dernier niveau gagné : victoire, fin de partie', async () => {
     const g = spawned(pill.newGame([{ id: 'a', color: 0 }], 0, 58));
-    for (let n = 1; n < pill.LEVELS.length; n++) { g.mines = []; g.warriors = []; pill.step(g, g.levelAt + 1); pill.nextLevel(g, g.levelAt + 2); }
+    for (let n = 1; n < pill.LEVELS.length; n++) { g.mines = []; g.warriors = []; pill.step(g, g.levelAt + 1); pill.step(g, g.levelAt + 1 + pill.CLEAR_DELAY_MS); pill.nextLevel(g, g.levelAt + 2 + pill.CLEAR_DELAY_MS); } // (étape 748 : l'attente)
     assert.equal(g.level, pill.LEVELS.length);
     g.mines = []; g.warriors = [];
-    const ev = pill.step(g, g.levelAt + 1);
+    pill.step(g, g.levelAt + 1);
+    assert.ok(!g.over, 'étape 748 : la victoire aussi attend la fin des animations (la mort du boss)');
+    const ev = pill.step(g, g.levelAt + 1 + pill.CLEAR_DELAY_MS);
     const over = ev.find((e) => e.type === 'game_over');
     assert.ok(over && over.reason === 'victory' && g.over);
   });
@@ -831,7 +839,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     const ev = pill.step(g, T + pill.DYING_MS + 10);
     assert.ok(ev.some((e) => e.type === 'turret_down' && e.owner === 'a'));
     assert.deepEqual([t.gatling, t.powers, t.shield], [undefined, undefined, undefined], 'tout perdu');
-    g.warriors = []; pill.step(g, T + pill.DYING_MS + 20);
+    g.warriors = []; pill.step(g, T + pill.DYING_MS + 20); pill.step(g, T + pill.DYING_MS + 20 + pill.CLEAR_DELAY_MS); // (étape 748)
     assert.ok(g.cleared);
     pill.nextLevel(g, T + 1e5);
     const back = g.armies.find((q) => q.owner === 'a');

@@ -1385,7 +1385,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       if (msg?.type === 'stat_up') { // (étape 669 : une capacité passive augmentée)
         const t = armyList.find((a) => a.id === msg.id);
         if (t) { t.stats = { ...(t.stats ?? {}), [msg.stat]: msg.level }; t.hp = msg.hp; t.maxHp = msg.maxHp; }
-        if (msg.owner === myId) { if (t) setList(armyList); showGears(msg.gears); playSfx(SFX_STAT_UP, { volume: 0.6 }); }
+        if (msg.owner === myId) { if (t) setList(armyList); else showStats({ ...baseLevels(), ...shownLevels, [msg.stat]: msg.level }); showGears(msg.gears); playSfx(SFX_STAT_UP, { volume: 0.6 }); } // (étape 747 : ma tourelle détruite — hors de la liste, ses cases suivent quand même)
       } // (étape 662 : un bonus tombe)
       if (msg?.type === 'pickup') { // un bonus ramassé
         pickups.collect(msg.id);
