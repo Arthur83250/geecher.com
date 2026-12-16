@@ -246,6 +246,23 @@ export function createEffects({ scene, groundY = 0 }) {
     },
 
     /** Étape 465 : l'éclat brillant à la bouche d'un canon, au moment du tir (`dx, dz` : la direction du tir). */
+    /**
+     * Étape 694 : du feu qui jaillit d'un pot d'échappement en (x, y, z), soufflé vers (dx, dy, dz) (unitaire) — `rate` par s ;
+     * un peu de fumée grise de temps en temps.
+     */
+    emitExhaust(key, x, y, z, dx, dy, dz, dt, rate = 90) {
+      for (let n = due(key, rate, dt); n > 0; n--) {
+        const sp = 3 + Math.random() * 3;
+        const jx = (Math.random() - 0.5) * 1.4, jy = (Math.random() - 0.2) * 1.2, jz = (Math.random() - 0.5) * 1.4;
+        spawn(x + (Math.random() - 0.5) * 0.25, y + (Math.random() - 0.5) * 0.25, z + (Math.random() - 0.5) * 0.25,
+          dx * sp + jx, dy * sp + jy + 0.6, dz * sp + jz, 0.18 + Math.random() * 0.18, 0.4 + Math.random() * 0.3, FIRE[(Math.random() * 3) | 0], -1.5);
+      }
+      for (let n = due(`${key}:s`, rate * 0.04, dt); n > 0; n--) {
+        spawn(x + dx * 0.6, y + 0.1, z + dz * 0.6, dx * 1.2 + (Math.random() - 0.5) * 0.5, 0.8 + Math.random() * 0.5, dz * 1.2 + (Math.random() - 0.5) * 0.5,
+          0.5 + Math.random() * 0.3, 0.3 + Math.random() * 0.2, SMOKE[(Math.random() * SMOKE.length) | 0], -0.2, 0.9);
+      }
+    },
+
     muzzleFlash(x, y, z, dx = 0, dz = 0, k = 1) { // (étape 627 : k < 1 — un feu moins puissant, celui de la tourelle mobile)
       const l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
       spawn(x, y, z, 0, 0, 0, 0.12, 1.6 * k, '#fff6d0', 0);

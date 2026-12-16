@@ -537,6 +537,8 @@ function ancientGeometries() {
   ancientShared ??= Object.fromEntries(Object.entries(ANCIENT_MODEL).map(([part, mats]) => [part, Object.fromEntries(Object.entries(mats).map(([m, o]) => [m, geo(o)]))]));
   return ancientShared;
 }
+/** Étape 694 : le bout des deux pots d'échappement de la tourelle ancienne (repère de la tête ; ils sortent vers −z). */
+const ANCIENT_EXHAUSTS = [[-1.01, 7.36, -3.0], [1.01, 7.36, -3.0]];
 function makeAncient(materials) {
   const p = ancientGeometries();
   const root = new THREE.Group();
@@ -553,8 +555,10 @@ function makeAncient(materials) {
   head.add(new THREE.Mesh(p.head.bronze, materials.men));
   if (p.head.player) head.add(new THREE.Mesh(p.head.player, materials.flag));
   const muzzles = ANCIENT_MUZZLES.map(([x, y, z]) => { const o = new THREE.Object3D(); o.position.set(x, y, z); head.add(o); return o; });
+  // (étape 694 : les deux pots d'échappement, à l'arrière de la tête — leur bout, et un point un peu plus loin pour leur direction)
+  const exhausts = ANCIENT_EXHAUSTS.map(([x, y, z]) => [0, -0.6].map((dz) => { const o = new THREE.Object3D(); o.position.set(x, y, z + dz); head.add(o); return o; }));
   root.add(chassis, head);
-  return { root, head, muzzles, chassis, wheels, wheelR: ANCIENT_WHEELS[0][3], ancient: true };
+  return { root, head, muzzles, exhausts, chassis, wheels, wheelR: ANCIENT_WHEELS[0][3], ancient: true };
 }
 
 /** Nuage de radiation qui tourne autour du géant : des petites bulles vertes, translucides et lumineuses. */
@@ -1133,6 +1137,21 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
       }
       it.node.updateMatrixWorld(true);
       return it.turret.muzzles.map((m) => { m.getWorldPosition(_v); return [_v.x, _v.y, _v.z]; });
+    },
+
+    /**
+     * Étape 694 : les pots d'échappement d'une tourelle ancienne, dans le monde — [[x, y, z, dx, dy, dz], …] (dx, dy, dz : la
+     * direction où ils soufflent, unitaire), ou null.
+     */
+    exhaustsOf(id) {
+      const it = items.get(id);
+      if (!it?.turret?.exhausts || !it.node.visible) return null;
+      it.node.updateMatrixWorld(true);
+      return it.turret.exhausts.map(([a, b]) => {
+        a.getWorldPosition(_v); const x = _v.x, y = _v.y, z = _v.z;
+        b.getWorldPosition(_v); const dx = _v.x - x, dy = _v.y - y, dz = _v.z - z, l = Math.hypot(dx, dy, dz) || 1;
+        return [x, y, z, dx / l, dy / l, dz / l];
+      });
     },
 
     /** Armées irradiées (par un géant ennemi) : un petit nuage vert tourne autour d'elles. `ids` : Set. */

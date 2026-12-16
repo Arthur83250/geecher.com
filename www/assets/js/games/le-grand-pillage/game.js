@@ -38,6 +38,7 @@ import { createArmies } from '../../biomes/abondance/army.js';
 import { createEffects } from '../../biomes/abondance/effects.js';
 import { loadKeys, createKeySettings } from './keys.js';
 import { createPickups, BOOST_COLOR, BOOST_ICON } from './pickups.js';
+import { createBoostTrail } from './boost-trail.js'; // (étape 694 : la traînée de feu du boost)
 import { selRingGeometry, SEL_RING_SPIN, SEL_RING_WIDTH } from '../../biomes/abondance/sel-ring.js';
 import { setGameSettings } from '../../sound-settings.js';
 import { createGearIcon } from './gear-icon.js'; // (étape 669 : la roue crantée, en 3D)
@@ -138,6 +139,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   sun.position.set(-60, 110, 80);
   scene.add(sun);
   const effects = createEffects({ scene, groundY: GROUND_Y });
+  const boostTrail = createBoostTrail({ scene }); // (étape 694)
   const pickups = createPickups({ scene, groundY: GROUND_Y }); // (étape 662 : les bonus au sol)
   pickups.set(game.pickups ?? []);
   preloadMusic(MUSIC);
@@ -796,6 +798,10 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     const boostOn = !!me && boosting; // (étape 693)
     if (boostOn && !boostSfx) boostSfx = playSfxHandle(SFX_BOOST, { loop: true, volume: 0.6, fadeIn: 0.06 });
     else if (!boostOn && boostSfx) { boostSfx.stop(MOTOR_FADE_S); boostSfx = null; }
+    // (étape 694 : le boost — du feu jaillit des pots d'échappement, et une traînée de feu les suit, à leur hauteur)
+    const pipes = boostOn && t ? armies.exhaustsOf(t.id) : null;
+    if (pipes && !document.hidden) pipes.forEach((q, k) => effects.emitExhaust(`exhaust${k}`, q[0], q[1], q[2], q[3], q[4], q[5], dt));
+    boostTrail.update(pipes, now / 1000);
     // Étape 661 : les ennemis surgissent un par un pendant le décompte
     if (mineList.some((m) => (m.spawnAt ?? 0) <= clock()) && visibleMines().length !== minesShown) {
       if (visibleMines().length > minesShown && clock() < level.at) playSfx(SFX_POPS[Math.floor(Math.random() * SFX_POPS.length)], { volume: 0.6 }); // (étape 690 : un ennemi apparaît)
@@ -1020,7 +1026,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', noMenu);
       if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); }
-      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); armies.dispose(); effects.dispose(); pickups.dispose(); } catch (err) { console.error(err); }
+      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); armies.dispose(); effects.dispose(); boostTrail.dispose(); pickups.dispose(); } catch (err) { console.error(err); }
       island.dispose(); ocean?.dispose(); falls?.dispose();
       markMat.dispose(); zoneGeo.dispose();
       foeZoneGeo.dispose(); foeFillGeo.dispose(); for (const m of [foeLine, foeLineHot, foeFill, foeFillHot]) m.dispose(); // (étape 676) // (la forme de l'arc est partagée : sel-ring.js)
