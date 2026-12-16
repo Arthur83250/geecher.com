@@ -865,6 +865,7 @@ function handleMessage(msg) {
     case 'turret_fix':  // … ma position refusée par le serveur : la dernière valable
     case 'mine_boom':   // … étape 659 : une mine explose contre une tourelle
     case 'turret_down': // … une tourelle détruite
+    case 'turret_dying': // … étape 697 : une tourelle à 0 PV — elle surchauffe avant d'exploser
     case 'pickup':      // … étape 662 : un bonus ramassé
     case 'warrior_hit': // … étape 663 : des guerriers frappent une tourelle
     case 'foe_shot':    // … étape 674 : une tourelle ennemie tire

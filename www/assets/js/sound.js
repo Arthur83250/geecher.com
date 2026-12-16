@@ -49,6 +49,9 @@ export function unlockAudio() {
     pauseGain.gain.value = audioPaused ? 0 : 1;
     master.connect(pauseGain).connect(ctx.destination);
     for (const k of Object.keys(VOLUME)) { bus[k] = ctx.createGain(); bus[k].gain.value = VOLUME[k] * mix[k]; bus[k].connect(master); }
+    effectsGate = ctx.createGain(); // (étape 697 : les effets coupés en fondu — la fin de partie de Tourelle shoot)
+    effectsGate.gain.value = effectsLevel;
+    bus.sfx.disconnect(); bus.sfx.connect(effectsGate).connect(master);
     duckGain = ctx.createGain(); // (étape 689 : la musique baissée — entre les morceaux et la voie de la musique)
     duckGain.gain.value = duckLevel;
     duckGain.connect(bus.music);
@@ -189,6 +192,16 @@ export function playMusic(tracks, { fade = 0.4 } = {}) {
  * l'autre ; à remettre à 1 en quittant le jeu.
  */
 let duckGain = null, duckLevel = 1;
+/** Étape 697 : tous les effets sonores (pas la musique) amenés à `level` (0 à 1) en `fade` s ; à remettre à 1 en quittant le jeu. */
+let effectsGate = null, effectsLevel = 1;
+export function fadeEffects(level = 1, fade = 1) {
+  effectsLevel = Math.min(1, Math.max(0, level));
+  if (!effectsGate || !ctx) return;
+  const t = ctx.currentTime;
+  effectsGate.gain.cancelScheduledValues(t);
+  effectsGate.gain.setValueAtTime(effectsGate.gain.value, t);
+  if (fade > 0) effectsGate.gain.linearRampToValueAtTime(effectsLevel, t + fade); else effectsGate.gain.setValueAtTime(effectsLevel, t);
+}
 export function duckMusic(level = 1, fade = 1.5) {
   duckLevel = Math.min(1, Math.max(0, level));
   if (!duckGain || !ctx) return;

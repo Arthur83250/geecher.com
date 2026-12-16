@@ -49,7 +49,7 @@ import { prewarmScene } from '../../biomes/abondance/prewarm.js'; // (étape 665
 import { findPath, walkableAt } from '../../biomes/abondance/map-gen.js';
 import { armyPosAt } from '../../biomes/abondance/zones.js';
 import { createDevConsole } from '../guerre-des-dieux-rois/dev-console.js'; // (étape 664 : la console de développement — F4)
-import { playSfx, playSfxHandle, preloadSfx, setAudioPaused, playMusic, preloadMusic, duckMusic } from '../../sound.js';
+import { playSfx, playSfxHandle, preloadSfx, setAudioPaused, playMusic, preloadMusic, duckMusic, fadeEffects } from '../../sound.js';
 import { createPauseUi } from '../guerre-des-dieux-rois/hud/pause.js'; // (étape 677 : la pause, comme dans la Guerre des Dieux-Rois)
 
 const ELEVATION = Math.PI / 4; // la même vue que la Guerre : 45°, la carte alignée sur l'écran
@@ -490,11 +490,17 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     nextBtn.disabled = false;
     duckMusic(n !== null && !ended ? MUSIC_DUCK : 1); // (étape 689 : la musique baisse tant que le niveau suivant n'est pas lancé)
   }
-  let ended = false;
+  let ended = false, endedAt = null; // (étape 697 : endedAt — l'heure de la fin de partie : la carte y reste figée)
+  const dying = new Set(); // (étape 697 : les tourelles qui surchauffent — à 0 PV, elles explosent 2 s plus tard)
+  const END_FADE_S = 1; // (étape 697 : à la fin de partie, les effets sonores s'éteignent en fondu)
   showGears(0);
   function showOver(o = {}) {
     if (ended) return;
+    endedAt = clock(); // (étape 697 : la carte se fige — il ne reste que les assets et la musique)
     ended = true;
+    fadeEffects(0, END_FADE_S);
+    for (const h of [motor, boostSfx, ...otherBoostSfx.values(), ...fightSfx.values()]) h?.stop(END_FADE_S);
+    motor = boostSfx = null; otherBoostSfx.clear(); fightSfx.clear();
     held.clear();
     spectator.hidden = true;
     clearTimeout(bannerTimer); banner.hidden = true; banner.classList.remove('is-on'); // (pas de « Tourelle détruite » sous la fin de partie)
@@ -539,7 +545,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     offsets.push(serverTime - Date.now());
     if (offsets.length > 40) offsets.shift();
   };
-  const clock = () => pausedAt ?? Date.now() + (offsets.length ? Math.max(...offsets) : 0); // (étape 677 : figée pendant une pause)
+  const clock = () => endedAt ?? pausedAt ?? Date.now() + (offsets.length ? Math.max(...offsets) : 0); // (étape 677 : figée pendant une pause)
   syncClock(game.serverTime);
   const armies = createArmies({ scene, groundY: GROUND_Y, container, camera, clock, badges: false, banners: false, square: true }); // (étape 664 : sans la grande bannière ; étape 670 : en carré)
   const enemiesOf = (m) => (m.mines ?? []).concat(m.warriors ?? []); // (étape 663 : les mines et les armées de guerriers)
@@ -637,6 +643,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         foeZones.set(w.id, (z = { node, line, fill }));
       }
       const p = armyPosAt(w, now);
+      z.node.visible = true;
       z.node.position.set(p.x, GROUND_Y, p.z);
       z.line.material = gun ? (w.engaged ? gunLineHot : gunLine) : w.engaged ? foeLineHot : foeLine;
       z.fill.material = gun ? (w.engaged ? gunFillHot : gunFill) : w.engaged ? foeFillHot : foeFill;
@@ -690,7 +697,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     onMove(e);
     if (e.button !== 0) return;
     const t = myTurret(), s = t && shown.get(t.id);
-    if (!s || cleared !== null || ended || locked() || pausedAt !== null || performance.now() - lastShot < st.reloadMs) return; // (le décompte, la pause, ou encore en recharge)
+    if (!s || cleared !== null || ended || locked() || pausedAt !== null || dying.has(t.id) || performance.now() - lastShot < st.reloadMs) return; // (étape 697 : elle surchauffe) // (le décompte, la pause, ou encore en recharge)
     lastShot = performance.now();
     const [tx, tz] = shotImpact(map, s.x, s.z, s.a, aimDist, st.range); // (droit devant les canons, sur le cercle de visée)
     showShot(t.id, tx, tz); // (tout de suite, ici ; les autres le voient par le serveur)
@@ -724,7 +731,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     falls?.update(s);
     // Ma tourelle : je la conduis (avec son inertie), sa tête suit le curseur en douceur
     const t = cleared === null ? myTurret() : null, me = t && shown.get(t.id); // (étape 680 : niveau gagné — ni conduite, ni visée, ni jauges)
-    const frozen = locked() || ended || pausedAt !== null; // (étape 677 : en pause, ma tourelle ne bouge plus)
+    const frozen = locked() || ended || pausedAt !== null || (!!t && dying.has(t.id)); // (étape 677 : en pause, ma tourelle ne bouge plus ; étape 697 : ni quand elle surchauffe)
     pauseUi.update({ started: true, over: ended, myId, hostId, inGame: starts.some((z) => z.owner === myId), pauseInfo, dropped: [] });
     let driving = false; // (étape 691 : le son du moteur)
     if (me) {
@@ -824,18 +831,20 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     }
     for (const [id, tr] of boostTrails) if (!boostIds.has(id)) tr.update(null, now / 1000);
     for (const [id, h] of otherBoostSfx) if (!boostIds.has(id)) { h.stop(MOTOR_FADE_S); otherBoostSfx.delete(id); }
+    if (ended) { mark.visible = false; hpBar.style.display = 'none'; reload.style.display = 'none'; } // (étape 697 : la fin de partie — plus que les assets)
+    for (const id of dying) { const p = !ended && shown.get(id); if (p && !document.hidden) effects.emitSmoke(`heat${id}`, p.x, GROUND_Y + 7.5, p.z, dt, 10); } // (étape 697 : elle fume en surchauffant)
     // Étape 661 : les ennemis surgissent un par un pendant le décompte
     if (mineList.some((m) => (m.spawnAt ?? 0) <= clock()) && visibleMines().length !== minesShown) {
       if (visibleMines().length > minesShown && clock() < level.at) playSfx(SFX_POPS[Math.floor(Math.random() * SFX_POPS.length)], { volume: 0.6 }); // (étape 690 : un ennemi apparaît)
       pushArmies(true);
     }
-    updateFoeZones(clock()); // (étape 676)
+    if (!ended) updateFoeZones(clock()); else for (const z of foeZones.values()) z.node.visible = false; // (étape 676 ; étape 697 : plus à la fin de partie)
     const fights = []; // (étape 696 : les armées qui attaquent — leur son)
     for (const w of mineList) { // (étape 672 : une armée qui frappe une tourelle lui fait face ; étape 674 : une tourelle ennemie la vise)
       if (!w.engaged || w.target == null) continue;
       const o = shown.get(w.target);
       if (o) armies.aimTurret(w.id, o.x, o.z);
-      if (!SFX_FIGHT[w.kind] || pausedAt !== null || (w.spawnAt ?? 0) > clock()) continue;
+      if (!SFX_FIGHT[w.kind] || pausedAt !== null || ended || (w.spawnAt ?? 0) > clock()) continue;
       const p = armyPosAt(w, clock());
       // (étape 696 : au corps à corps — guerriers, pilleurs —, des éclats gris autour de l'armée et de la tourelle frappée, comme
       // dans la Guerre ; les canonniers : seulement leurs salves)
@@ -879,6 +888,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       syncClock(msg.serverTime);
       if (msg.mines || msg.warriors) mineList = enemiesOf(msg);
       for (const a of msg.armies ?? []) if (a.boosting && a.owner !== myId) boostSeen.set(a.id, performance.now()); // (étape 695 : le boost des autres)
+      for (const a of msg.armies ?? []) if (a.dyingAt != null && !dying.has(a.id)) { dying.add(a.id); armies.overheat(a.id, Math.max(1, 2000 - (clock() - a.dyingAt))); } // (étape 697 : une reconnexion)
       if (msg.pickups) pickups.set(msg.pickups);
       if (msg.gears && myId) gears = msg.gears[myId] ?? 0; // (étape 669 : montré par setList — et ci-dessous, ma tourelle détruite)
       if (msg.cleared && cleared === null && !ended) showNext(level.n + 1); // (étape 671 : une reconnexion, niveau gagné)
@@ -933,7 +943,15 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         if (!document.hidden) effects.fireball(msg.x, msg.z, 3.2, 0.45);
         playSfx(SFX_MINE_BOOM, { volume: t?.owner === myId ? 0.85 : 0.5 });
       }
+      if (msg?.type === 'turret_dying') { // (étape 697 : à 0 PV — elle surchauffe, puis explose)
+        dying.add(msg.id);
+        armies.overheat(msg.id, msg.ms ?? 2000);
+        const t = armyList.find((a) => a.id === msg.id);
+        if (t) t.hp = 0;
+        if (msg.owner === myId) held.clear();
+      }
       if (msg?.type === 'turret_down') { // une tourelle détruite
+        dying.delete(msg.id);
         armies.die('ancient', msg.x, msg.z, { id: msg.id }); // (étape 670 : celle-là — pas une alliée tout près ; étape 674 : la tourelle ancienne)
         armyList = armyList.filter((a) => a.id !== msg.id);
         shown.delete(msg.id);
@@ -962,10 +980,12 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         if (t) t.hp = msg.hp;
       }
       if (msg?.type === 'level_clear') showNext(msg.next ?? msg.level + 1); // (étape 671 : l'hôte lance le suivant ; étape 681 : sans « Niveau N terminé »)
+      if (msg?.type === 'level_start' || msg?.type === 'game_retry') dying.clear(); // (étape 697)
       if (msg?.type === 'level_start' || msg?.type === 'game_retry') { // (étape 664 : la console — « niveau N » —, ou « Réessayer » : les ennemis restants détruits)
         syncClock(msg.serverTime);
         if (msg.type === 'game_retry') { // (étape 671 : « Réessayer » — les ennemis disparaissent d'un coup, sans leur mort animée)
-          ended = false; over.hidden = true; held.clear(); showGears(0);
+          ended = false; endedAt = null; over.hidden = true; held.clear(); showGears(0);
+          fadeEffects(1, 0); // (étape 697)
           mineList = []; pickups.set([]); pushArmies();
         } else {
           for (const k of msg.killed ?? []) armies.die(k.kind, k.x, k.z, { id: k.id });
@@ -1053,6 +1073,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       boostSfx?.stop(0); boostSfx = null; // (étape 693)
       for (const h of otherBoostSfx.values()) h.stop(0); otherBoostSfx.clear(); // (étape 695)
       for (const h of fightSfx.values()) h.stop(0); fightSfx.clear(); // (étape 696)
+      fadeEffects(1, 0); // (étape 697)
       duckMusic(1, 0); // (étape 689 : la musique des autres jeux, à son volume ; le salon l'arrête)
       cancelAnimationFrame(raf);
       clearTimeout(bannerTimer); clearTimeout(levelTimer);

@@ -624,7 +624,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
   let contact = new Set();
   const contactRingGeo = new THREE.RingGeometry(2.1, 2.5, 40).rotateX(-Math.PI / 2);
   const contactRingMat = new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, opacity: 0.8, depthWrite: false });
-  const _gold = new THREE.Color('#ffc861'), _black = new THREE.Color(0), _zap = new THREE.Color('#9fd8ff'), _heal = new THREE.Color('#3dff6a'), _ghost = new THREE.Color('#8a5cff'); // (étape 479 : _heal — soignée par l'orage ; étape 480 : _ghost — invisible) // (étape 314 : _zap — l'électrocution)
+  const _gold = new THREE.Color('#ffc861'), _black = new THREE.Color(0), _zap = new THREE.Color('#9fd8ff'), _heal = new THREE.Color('#3dff6a'), _heat = new THREE.Color('#ff2a08'), _ghost = new THREE.Color('#8a5cff'); // (étape 479 : _heal — soignée par l'orage ; étape 480 : _ghost — invisible) // (étape 314 : _zap — l'électrocution)
   const items = new Map(); // id d'armée -> { node, materials, age, owner, data, badge }
   let selectedIds = new Set(), selectedColor = null; // (étape 485 : pour la surbrillance des armées invisibles sélectionnées)
   // Étape 256 : morts animées — la tourelle se disloque (ses morceaux tombent puis s'effacent), le géant tombe à terre.
@@ -1241,6 +1241,8 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
     /** Étape 314 : une armée électrocutée (tonnerre du chaos) — ses matériaux crépitent de blanc bleuté pendant `ms`. */
     electrify(id, ms = 1500) { const it = items.get(id); if (it) it.electricUntil = performance.now() + ms; },
     /** Étape 479 : soignée par l'orage (Childéric) — l'armée luit en vert pendant `ms`. */
+    /** Étape 697 : la SURCHAUFFE (Tourelle shoot) — elle rougit pendant `ms` avant d'exploser ; ms = 0 : finie (couleurs rendues). */
+    overheat(id, ms = 2000) { const it = items.get(id); if (!it) return; if (ms > 0) { it.heatFrom = performance.now(); it.heatMs = ms; } else if (it.heatMs) { it.heatMs = 0; for (const m of Object.values(it.materials)) if (m.emissive) { m.emissive.copy(m.userData.emi0 ?? _black); delete m.userData.emi0; restoreGlow(m); } } },
     healGlow(id, ms = 2500) { const it = items.get(id); if (it) { it.healUntil = performance.now() + ms; it.healMs = ms; } },
     /** Étape 303 : les jauges de vie dans les bannières (paramètre « Jauges de vie sur la carte »). */
     setHpBars(on) { showHpBars = !!on; for (const it of items.values()) if (it.hpBar && !it.doomed) it.hpBar.back.visible = it.hpBar.fill.visible = showHpBars; },
@@ -1281,6 +1283,12 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
             const k = Math.min(1, left / 900) * (0.75 + 0.15 * Math.sin(performance.now() / 90));
             for (const m of Object.values(it.materials)) if (m.emissive) m.emissive.copy(_heal).multiplyScalar(k);
           }
+        }
+        if (it.heatMs) { // (étape 697 : de plus en plus rouge, avec un léger tremblement de la lueur)
+          for (const m of Object.values(it.materials)) if (m.emissive && !m.userData.emi0) m.userData.emi0 = m.emissive.clone();
+          const k = Math.min(1, (performance.now() - it.heatFrom) / it.heatMs);
+          const g = (0.35 + 1.15 * k) * (0.88 + 0.12 * Math.sin(performance.now() / (60 - 35 * k)));
+          for (const m of Object.values(it.materials)) if (m.emissive) m.emissive.copy(_heat).multiplyScalar(g);
         }
         if (it.electricUntil) {
           const left = it.electricUntil - performance.now();

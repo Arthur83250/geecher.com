@@ -317,6 +317,7 @@ export function startLevel(game, n, now, def = LEVELS[Math.max(0, Math.min(LEVEL
   delete game.cleared; // (étape 671 : le niveau d'avant, gagné)
   // (étape 663 : les tourelles détruites reviennent ; toutes repartent de leur zone de départ)
   // (étape 673 : les PV ne sont plus remis au maximum — chacune garde les siens ; une détruite revient avec RESPAWN_HP)
+  for (const t of game.armies.filter((a) => a.dyingAt != null)) { delete t.dyingAt; game.armies = game.armies.filter((a) => a !== t); (game.fallen ??= {})[t.owner] = t; } // (étape 697 : elle surchauffait — détruite)
   for (const t of Object.values(game.fallen ?? {})) if (game.starts.some((z) => z.owner === t.owner)) { t.hp = RESPAWN_HP; game.armies.push(t); }
   game.fallen = {};
   for (const t of game.armies) {
@@ -387,8 +388,21 @@ export function startLevel(game, n, now, def = LEVELS[Math.max(0, Math.min(LEVEL
 
 /** Étape 663 : la tourelle `t` perd `dmg` PV — détruite à 0 (gardée pour le niveau suivant), peut-être la fin de partie. */
 function hurt(game, t, dmg, events, now) {
+  if (t.dyingAt != null) return; // (étape 697 : elle surchauffe déjà)
   t.hp = Math.max(0, t.hp - dmg);
   if (t.hp > 0) return;
+  // (étape 697 : à 0 PV, elle SURCHAUFFE pendant DYING_MS — plus d'action, plus une cible — puis elle explose : destroy)
+  t.dyingAt = now;
+  t.boosting = false;
+  events.push({ type: 'turret_dying', id: t.id, owner: t.owner, x: t.x, z: t.z, ms: DYING_MS, serverTime: now });
+}
+/** Étape 697 : la surchauffe d'une tourelle à 0 PV, avant qu'elle n'explose (ms) ; le jeu continue pendant ce temps. */
+export const DYING_MS = 2000;
+/** Étape 697 : une tourelle encore en jeu (pas en train de surchauffer). */
+const alive = (a) => a.dyingAt == null;
+/** La tourelle `t` explose (sa surchauffe finie) : détruite, gardée pour le niveau suivant ; peut-être la fin de partie. */
+function destroy(game, t, events, now) {
+  delete t.dyingAt;
   game.armies = game.armies.filter((a) => a !== t);
   (game.fallen ??= {})[t.owner] = t;
   events.push({ type: 'turret_down', id: t.id, owner: t.owner, x: t.x, z: t.z, serverTime: now });
@@ -453,6 +467,8 @@ function waypoint(game, map, x, z) {
 export function step(game, now) {
   const events = [];
   if (game.over) return events;
+  for (const t of game.armies.filter((a) => a.dyingAt != null && now - a.dyingAt >= DYING_MS)) destroy(game, t, events, now); // (étape 697)
+  if (game.over) return events;
   // (étape 663 : un niveau gagné ; étape 671 : on attend que l'hôte lance le suivant — nextLevel ; les bonus restent à ramasser)
   if (game.cleared) return events; // (étape 680 : plus rien sur la carte — le joueur répartit ses points)
   if (now < (game.levelAt ?? 0)) return events;
@@ -469,7 +485,7 @@ export function step(game, now) {
       if (!q) break;
       p = minePos(m, now);
     }
-    const t = game.armies.find((a) => a.kind === 'turret' && Math.hypot(a.x - p.x, a.z - p.z) <= MINE.touch);
+    const t = game.armies.find((a) => a.kind === 'turret' && alive(a) && Math.hypot(a.x - p.x, a.z - p.z) <= MINE.touch);
     if (!t) continue;
     game.mines = game.mines.filter((o) => o !== m);
     const drop = dropOf(game, m, p.x, p.z);
@@ -481,7 +497,7 @@ export function step(game, now) {
     if (game.over) break;
     const p = armyPosAt(w, now);
     let t = null, best = Infinity;
-    for (const a of game.armies) { const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < best) { best = d; t = a; } }
+    for (const a of game.armies) { if (!alive(a)) continue; const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < best) { best = d; t = a; } } // (étape 697 : pas une tourelle qui surchauffe)
     if (w.kind === 'turret') { foeStep(game, map, w, p, t, best, events, now); continue; } // (étape 674 : une tourelle ennemie)
     if (!t) { if (w.path?.length) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: false }); game.dirty = true; } continue; }
     if (w.kind === 'archer' && best <= GUNNER.range) { // (étape 685 : une tourelle dans la zone d'un canonnier — il s'arrête et tire)
@@ -516,7 +532,7 @@ export function step(game, now) {
       line(game, map, w, p, keep ? w.dir : null, now);
     }
   }
-  if (!game.over) for (const t of game.armies) events.push(...collect(game, t, now)); // (étape 662 : un bonus tombé sous une tourelle)
+  if (!game.over) for (const t of game.armies) if (alive(t)) events.push(...collect(game, t, now)); // (étape 662 : un bonus tombé sous une tourelle)
   // (étape 663 : plus aucun ennemi : le niveau est gagné)
   if (!game.over && !game.mines.length && !(game.warriors ?? []).length) {
     if (game.level < LEVELS.length) {
@@ -588,7 +604,7 @@ export function drive(game, playerId, msg, now) {
   const { x, z, aim } = msg ?? {};
   if (![x, z, aim].every((v) => typeof v === 'number' && Number.isFinite(v)) || Math.abs(x) > 1000 || Math.abs(z) > 1000) return fail('bad_message');
   const t = game.armies.find((a) => a.owner === playerId);
-  if (!t || game.over || game.cleared) return fail('bad_phase', { silent: true }); // (étape 680 : niveau gagné — plus de tourelle sur la carte)
+  if (!t || game.over || game.cleared || t.dyingAt != null) return fail('bad_phase', { silent: true }); // (étape 697 : elle surchauffe) // (étape 680 : niveau gagné — plus de tourelle sur la carte)
   if (now < (game.levelAt ?? 0) && (t.x !== x || t.z !== z)) return fail('countdown', { silent: true, fix: { id: t.id, x: t.x, z: t.z } }); // (le décompte : pas encore)
   // (étape 662 : le boost — la réserve se vide du temps écoulé depuis le message précédent ; la vitesse permise double, et le
   // reste un instant après, le temps que la tourelle ralentisse)
@@ -615,7 +631,7 @@ export function fire(game, playerId, msg, now) {
   const aim = msg?.aim;
   if (typeof aim !== 'number' || !Number.isFinite(aim)) return fail('bad_message');
   const t = game.armies.find((a) => a.owner === playerId);
-  if (!t || game.over || game.cleared) return fail('bad_phase', { silent: true }); // (étape 680)
+  if (!t || game.over || game.cleared || t.dyingAt != null) return fail('bad_phase', { silent: true }); // (étape 697 : elle surchauffe) // (étape 680)
   if (now < (game.levelAt ?? 0)) return fail('countdown', { silent: true });
   const st = turretStats(t.stats);
   if (now - (t.shotAt ?? -Infinity) < st.reloadMs * 0.9) return fail('reloading', { silent: true }); // (un peu de marge pour le réseau)
@@ -666,7 +682,7 @@ export function upgradeStat(game, playerId, msg) {
   if (!PASSIVE_STATS.includes(stat)) return fail('bad_message');
   if (game.over) return fail('bad_phase');
   const t = game.armies.find((a) => a.owner === playerId) ?? game.fallen?.[playerId];
-  if (!t) return fail('bad_phase');
+  if (!t || t.dyingAt != null) return fail('bad_phase'); // (étape 697 : pendant sa surchauffe, plus d'action)
   const have = game.gears?.[playerId] ?? 0, lv = t.stats?.[stat] ?? 1;
   if (have < UPGRADE_COST) return fail('not_enough_gears');
   if (lv >= STAT_MAX_LEVEL) return fail('max_level');
@@ -682,7 +698,7 @@ export function upgradeStat(game, playerId, msg) {
  * s'arrêtent d'exploser ; plus de conduite ni de tir.
  */
 export function checkOver(game, now) {
-  if (game.over || game.armies.some((a) => a.kind === 'turret')) return null;
+  if (game.over || game.cleared || game.armies.some((a) => a.kind === 'turret')) return null; // (étape 697 : niveau gagné — elle reviendra au suivant)
   game.over = { reason: 'defeat', level: game.level, durationMs: Math.max(0, now - (game.startAt ?? now)) };
   return { type: 'game_over', ...game.over, serverTime: now };
 }
@@ -717,7 +733,7 @@ export function shiftTimes(game, d) {
   if (Number.isFinite(game.levelFrom)) game.levelFrom += d;
   if (Number.isFinite(game.levelAt)) game.levelAt += d;
   for (const e of [...(game.mines ?? []), ...(game.warriors ?? [])]) for (const k of ['at', 'spawnAt', 'shotAt', 'hitAt', 'followAt']) if (Number.isFinite(e[k])) e[k] += d;
-  for (const t of [...game.armies, ...Object.values(game.fallen ?? {})]) for (const k of ['at', 'movedAt', 'drivenAt', 'shotAt', 'boostedAt']) if (Number.isFinite(t[k])) t[k] += d;
+  for (const t of [...game.armies, ...Object.values(game.fallen ?? {})]) for (const k of ['at', 'movedAt', 'drivenAt', 'shotAt', 'boostedAt', 'dyingAt']) if (Number.isFinite(t[k])) t[k] += d;
   game.dirty = true;
 }
 
@@ -739,6 +755,7 @@ export function gotoLevel(game, n, now, def) { // (étape 685 : def — d'autres
  * caractéristiques remises à leurs valeurs de départ. Rend l'événement pour tous : { type: 'game_retry', …level_start }.
  */
 export function retry(game, now) {
+  for (const t of game.armies) delete t.dyingAt; // (étape 697)
   for (const t of Object.values(game.fallen ?? {})) if (game.starts.some((z) => z.owner === t.owner)) game.armies.push(t);
   game.fallen = {};
   for (const t of game.armies) { t.stats = baseLevels(); t.level = 1; t.hp = t.maxHp = turretStats(t.stats).hp; } // (étape 673 : tous les PV — une nouvelle partie)
@@ -758,7 +775,7 @@ export function removePlayer(game, playerId) {
 /** Le message envoyé à tous : les tourelles (positions, têtes). */
 export const armiesMessage = (game, now) => ({
   type: 'turrets',
-  armies: game.armies.map(({ id, owner, kind, level, stats, hp, maxHp, boost, boostMax, x, z, aim, boosting }) => ({ id, owner, kind, level, stats, hp, maxHp, boost: round2(boost ?? 0), boostMax, x, z, aim, boosting: !!boosting, path: [], at: now })), // (étape 695 : boosting — son dernier déplacement, en boost)
+  armies: game.armies.map(({ id, owner, kind, level, stats, hp, maxHp, boost, boostMax, x, z, aim, boosting, dyingAt }) => ({ id, owner, kind, level, stats, hp, maxHp, boost: round2(boost ?? 0), boostMax, x, z, aim, boosting: !!boosting, dyingAt: dyingAt ?? null, path: [], at: now })), // (étape 697 : dyingAt — elle surchauffe) // (étape 695 : boosting — son dernier déplacement, en boost)
   pickups: game.pickups ?? [], // (étape 662)
   gears: game.gears ?? {}, // (étape 669 : les roues crantées de chacun)
   mines: (game.mines ?? []).map(({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt }) => ({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt })), // (étape 659)

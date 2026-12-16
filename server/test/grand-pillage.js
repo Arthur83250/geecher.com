@@ -196,7 +196,17 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
       assert.equal(ev[0].type, 'mine_boom');
       assert.equal(ev[0].hp, hp);
       assert.equal(tur.hp, hp);
-      if (!hp) { assert.equal(ev[1].type, 'turret_down'); assert.equal(ev[2].type, 'game_over', 'seul : fin de partie'); }
+      if (!hp) { // (étape 697 : elle surchauffe 2 s — encore là, sans action ni cible —, puis elle explose)
+        assert.deepEqual([ev[1].type, ev[1].ms, g.armies.length, g.over], ['turret_dying', 2000, 1, undefined]);
+        assert.equal(pill.drive(g, 'a', { x: tur.x + 0.5, z: tur.z, aim: 0 }, now + 100).code, 'bad_phase', 'plus de conduite');
+        assert.equal(pill.fire(g, 'a', { aim: 0 }, now + 100).code, 'bad_phase', 'ni de tir');
+        g.gears.a = 10;
+        assert.equal(pill.upgradeStat(g, 'a', { stat: 'hp' }).code, 'bad_phase', 'ni de points');
+        assert.equal(pill.armiesMessage(g, now + 100).armies[0].dyingAt, now);
+        assert.ok(!pill.step(g, now + 1900).some((e) => e.type === 'turret_down' || e.type === 'mine_boom'), 'le jeu continue ; plus une cible');
+        const end = pill.step(g, now + 2000);
+        assert.deepEqual(end.map((e) => e.type), ['turret_down', 'game_over'], 'seul : fin de partie');
+      }
     }
     assert.equal(g.mines.length, 3);
     assert.equal(g.armies.length, 0, 'la tourelle détruite');
@@ -206,7 +216,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     const g = level3([{ id: 'a', color: 0 }, { id: 'b', color: 1 }], 777);
     g.warriors = [];
     const now = g.levelAt + 1000;
-    const kill = (t) => { const evs = []; for (let k = 0; k < 4 && g.armies.includes(t); k++) { g.pickups = []; for (const q of g.mines) delete q.drop; const p = pill.minePos(g.mines[0], now); Object.assign(t, { x: p.x, z: p.z }); evs.push(...pill.step(g, now)); } return evs; };
+    const kill = (t) => { const evs = []; for (let k = 0; k < 4 && t.hp > 0; k++) { g.pickups = []; for (const q of g.mines) delete q.drop; const p = pill.minePos(g.mines[0], now); Object.assign(t, { x: p.x, z: p.z }); evs.push(...pill.step(g, now)); } evs.push(...pill.step(g, now + pill.DYING_MS)); return evs; }; // (étape 697 : sa surchauffe)
     const [ta, tb] = g.armies;
     let evs = kill(ta);
     assert.ok(evs.some((e) => e.type === 'turret_down' && e.owner === 'a'));
@@ -502,6 +512,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
       Object.assign(w, { x: tur.x, z: tur.z, path: [], at: t, hitAt: undefined });
       tur.hp = 1; manager.tick(t); t += 60;
     }
+    t += pill.DYING_MS; manager.tick(t); // (étape 697 : leur surchauffe)
     assert.deepEqual(g.armies.map((q) => q.owner), [ps[2].id]);
     assert.ok(!g.over);
     g.mines = []; g.warriors = []; manager.tick(t); // (niveau gagné par C)
@@ -741,7 +752,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     const g = room.game;
     assert.ok(g?.pillage, 'lancée');
     let t = g.levelAt + 1000;
-    const kill = (owner) => { for (let k = 0; k < 8; k++) { g.pickups = []; const turret = g.armies.find((q) => q.owner === owner); if (!turret) return; Object.assign(g.warriors[0], { x: turret.x, z: turret.z, path: [], at: t, hitAt: undefined }); manager.tick(t); t += 60; } }; // (étape 683 : un guerrier sur la tourelle)
+    const kill = (owner) => { for (let k = 0; k < 80; k++) { g.pickups = []; const turret = g.armies.find((q) => q.owner === owner); if (!turret) return; Object.assign(g.warriors[0], { x: turret.x, z: turret.z, path: [], at: t, hitAt: undefined }); manager.tick(t); t += 60; } }; // (étape 683 : un guerrier sur la tourelle)
     kill(pa.id);
     assert.ok(wb.sent.some((m) => m.type === 'turret_down' && m.owner === pa.id), 'annoncé à Bob');
     assert.ok(!wa.sent.some((m) => m.type === 'game_over'), 'Bob joue encore');
