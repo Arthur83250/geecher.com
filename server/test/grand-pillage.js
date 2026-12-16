@@ -742,6 +742,64 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.deepEqual([res.shot.hits[0].id, res.shot.hits[0].hp, res.shot.gain, g.gears.a], [w.id, 0, 8, 8]);
   });
 
+  await step('étape 723 : les armées à 50 PV — autant de soldats, autant de dégâts, 5 PV par soldat ; 5 fois plus de roues', async () => {
+    const g = pill.newGame([{ id: 'a', color: 0 }], 0, 67);
+    pill.gotoLevel(g, 1, 0, { n: 1, warriors50: 2, pillagers50: 1, gunners50: 1, warriors: 1, men: 10 }); spawned(g);
+    const big = g.warriors.filter((w) => w.maxHp === 50);
+    assert.deepEqual(big.map((w) => w.kind).sort(), ['archer', 'infantry', 'infantry', 'saboteur']);
+    for (const w of big) assert.deepEqual([w.men, w.hp, w.unitHp], [10, 50, 5]);
+    assert.equal(g.warriors.find((w) => w.maxHp === 10).unitHp, undefined);
+    assert.equal(pill.gearsOf(big.find((w) => w.kind === 'infantry')), 10);
+    // (un tir : 10 dégâts — 2 soldats de moins)
+    const t = g.armies[0], w = big.find((q) => q.kind === 'infantry'), aim = 0.4, at = g.levelAt + 1;
+    g.warriors = [w];
+    Object.assign(w, { x: Math.round((t.x + Math.sin(aim) * 8) * 100) / 100, z: Math.round((t.z + Math.cos(aim) * 8) * 100) / 100, path: [], at });
+    const res = pill.fire(g, 'a', { aim, dist: 8 }, at);
+    assert.deepEqual([res.shot.hits[0].hp, res.shot.hits[0].men], [40, 8]);
+    // (au contact : 25 dégâts, comme une armée de 10 PV)
+    t.hp = t.maxHp = 1000;
+    Object.assign(w, { x: t.x, z: t.z, path: [], at: at + 10, hitAt: undefined });
+    const ev = pill.step(g, at + 10).find((e) => e.type === 'warrior_hit');
+    assert.equal(ev.dmg, 25);
+  });
+
+  await step('étape 723 : les géants — zone de 22,5 m ; tout droit au hasard ; une tourelle dans la zone : séisme (25 PV/s à toutes celles de la zone) tant qu\'elle y reste', async () => {
+    assert.equal(pill.GIANT.range, 1.5 * pill.FOE_TURRET.range);
+    assert.equal(pill.GIANT.dps, 25);
+    const g = pill.newGame([{ id: 'a', color: 0 }, { id: 'b', color: 1 }], 0, 68);
+    pill.gotoLevel(g, 1, 0, { n: 1, giants: 1, men: 10 }); spawned(g);
+    const w = g.warriors[0], [ta, tb] = g.armies;
+    assert.deepEqual([w.kind, w.hp, w.speed], ['troll', pill.GIANT.hp, pill.WARRIOR.speed]);
+    assert.equal(pill.gearsOf(w), 50);
+    // (loin de tout : il marche tout droit)
+    ta.hp = ta.maxHp = tb.hp = tb.maxHp = 1000;
+    Object.assign(ta, { x: 500, z: 500 }); Object.assign(tb, { x: 500, z: 510 });
+    let now = g.levelAt;
+    pill.step(g, now);
+    assert.equal(w.path.length, 1, 'une ligne droite');
+    // (les deux tourelles dans sa zone : il s'arrête ; 25 PV/s chacune)
+    now += 1000;
+    const p = zsPos(w, now);
+    Object.assign(ta, { x: p.x + 20, z: p.z }); Object.assign(tb, { x: p.x - 5, z: p.z });
+    pill.step(g, now);
+    assert.ok(w.engaged && !w.path.length, 'il s\'arrête');
+    let hits = [];
+    for (let k = 1; k <= 20; k++) hits.push(...pill.step(g, now + k * 50).filter((e) => e.type === 'quake_hit'));
+    assert.deepEqual([ta.hp, tb.hp], [975, 975], '25 PV en 1 s');
+    assert.ok(hits.every((e) => e.id === w.id && e.dmg === 5));
+    assert.ok(pill.armiesMessage(g, now).warriors[0].engaged, 'le séisme se voit');
+    // (elles sortent de la zone : il reprend sa route)
+    Object.assign(ta, { x: 500, z: 500 }); Object.assign(tb, { x: 500, z: 510 });
+    pill.step(g, now + 1100);
+    assert.ok(!w.engaged && w.path.length === 1, 'reparti');
+    assert.equal(pill.step(g, now + 2000).filter((e) => e.type === 'quake_hit').length, 0);
+    // (le tir le touche ; 200 PV — 20 tirs ; détruit : 50 roues)
+    Object.assign(ta, { x: p.x + 60, z: p.z, shotAt: undefined });
+    Object.assign(w, { x: Math.round((ta.x + Math.sin(0.4) * 8) * 100) / 100, z: Math.round((ta.z + Math.cos(0.4) * 8) * 100) / 100, path: [], at: now + 3000, hp: 10 });
+    const res = pill.fire(g, 'a', { aim: 0.4, dist: 8 }, now + 3000);
+    assert.deepEqual([res.shot.hits[0]?.id, res.shot.hits[0]?.hp, res.shot.gain], [w.id, 0, 50]);
+  });
+
   await step('le collider des mines épouse leur contour : un tir les touche si son souffle atteint l\'araignée', async () => {
     assert.equal(pill.MINE_HIT, pill.MINE.radius + pill.SHOT_BLAST);
     assert.ok(pill.MINE.radius >= 1.9 && pill.MINE_HIT > 2.5, 'un peu plus large qu\'avant (2,5 m)');

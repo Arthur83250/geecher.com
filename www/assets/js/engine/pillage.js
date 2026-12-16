@@ -95,7 +95,7 @@ export const GEARS_PER_KILL = 10; // (l'ancien barème — étape 719 : GEARS, p
 export const GEARS = Object.freeze({ infantry: 2, saboteur: 5, archer: 8, mine: 10, turret: 20, giant: 50 });
 export const GEARS_BASE_HP = 10; // (les PV d'une armée de base : 10 soldats d'1 PV)
 export function gearsOf(e) {
-  const base = GEARS[e?.kind] ?? GEARS_PER_KILL;
+  const base = GEARS[e?.kind === 'troll' ? 'giant' : e?.kind] ?? GEARS_PER_KILL; // (étape 723 : le géant, kind 'troll')
   const k = e?.men !== undefined ? (e.maxHp ?? GEARS_BASE_HP) / GEARS_BASE_HP : 1; // (les armées : selon leurs PV ; mines, tourelles : tel quel)
   return Math.round(base * k);
 }
@@ -188,6 +188,13 @@ export const DROP_CHANCE = Object.freeze({ heal: 0.1, boost: 0.5 });
  * (`damage` toutes les `cadence` s, toujours touchée), puis reprennent leur direction quand elle en sort.
  */
 export const GUNNER = Object.freeze({ range: 10, damage: 25, cadence: 2 });
+/**
+ * Étape 723 : les GÉANTS (kind 'troll', le géant irradié de la Guerre, dans game.warriors) — leur zone d'influence fait 1,5 fois
+ * celle des tourelles ennemies (22,5 m) ; ils vont tout droit, au hasard, comme les guerriers. Une tourelle de joueur dans leur
+ * zone : ils s'arrêtent et déclenchent un SÉISME, tant qu'elle y reste — `dps` dégâts par seconde à toutes les tourelles de la
+ * zone (par coups de `tickMs` ms) ; puis ils reprennent leur route. `hp` (pas encore décidé : 200), `radius` (le tir les touche).
+ */
+export const GIANT = Object.freeze({ range: 22.5, dps: 25, tickMs: 200, hp: 200, radius: 2.5, speed: armySpeedOf('infantry', 2) });
 export const PILLAGER = Object.freeze({ speed: 4 * armySpeedOf('infantry', 2) }); // (étape 705 : deux fois la vitesse des guerriers — et plus de poursuite ; étape 707 : quatre fois)
 export const WARRIOR = Object.freeze({ hp: 1, damage: 25, cadence: 2, speed: armySpeedOf('infantry', 2), edge: 1, minRun: 8 }); // (étape 683 : edge — la marge au bord ; minRun — le plus court trajet voulu) // (étape 679 : damage — 25 par coup, pour l'armée entière, comme une mine)
 /** Le rayon (m) d'une armée de `men` soldats (sa formation : le soldat le plus éloigné du centre, et sa carrure — army.js). */
@@ -388,25 +395,23 @@ export function startLevel(game, n, now, def = LEVELS[Math.max(0, Math.min(LEVEL
     if (q) m.path = [q];
     game.mines.push(m); all.push(m);
   }
-  for (let k = 0; k < (def.warriors ?? 0); k++) { // (étape 663)
+  // (étape 663 : les guerriers ; 684 : les pilleurs ; 685 : les canonniers ; étape 723 : leurs variantes à 50 PV — `warriors50`… —,
+  // autant de soldats, autant de dégâts, mais chaque soldat a 5 PV ; et les géants)
+  const army = (kind, speed, unitHp) => {
     const p = spot(GAP);
-    if (!p) break;
-    const men = def.men ?? 10, hp = men * WARRIOR.hp;
-    const w = { id: game.nextMineId++, kind: 'infantry', owner: 'enemy', men, hp, maxHp: hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: WARRIOR.speed };
+    if (!p) return;
+    const men = def.men ?? 10, hp = men * unitHp;
+    const w = { id: game.nextMineId++, kind, owner: 'enemy', men, hp, maxHp: hp, ...(unitHp !== WARRIOR.hp && { unitHp }), x: p[0], z: p[1], path: [], at: game.levelAt, speed };
     game.warriors.push(w); all.push(w);
+  };
+  for (const [key, kind, speed] of [['warriors', 'infantry', WARRIOR.speed], ['pillagers', 'saboteur', PILLAGER.speed], ['gunners', 'archer', WARRIOR.speed]]) {
+    for (let k = 0; k < (def[key] ?? 0); k++) army(kind, speed, WARRIOR.hp);
+    for (let k = 0; k < (def[`${key}50`] ?? 0); k++) army(kind, speed, 50 / (def.men ?? 10)); // (étape 723 : 50 PV)
   }
-  for (let k = 0; k < (def.pillagers ?? 0); k++) { // (étape 684 : les pilleurs)
-    const p = spot(GAP);
+  for (let k = 0; k < (def.giants ?? 0); k++) { // (étape 723 : les géants)
+    const p = spot(GAP + 4);
     if (!p) break;
-    const men = def.men ?? 10, hp = men * WARRIOR.hp;
-    const w = { id: game.nextMineId++, kind: 'saboteur', owner: 'enemy', men, hp, maxHp: hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: PILLAGER.speed };
-    game.warriors.push(w); all.push(w);
-  }
-  for (let k = 0; k < (def.gunners ?? 0); k++) { // (étape 685 : les canonniers)
-    const p = spot(GAP);
-    if (!p) break;
-    const men = def.men ?? 10, hp = men * WARRIOR.hp;
-    const w = { id: game.nextMineId++, kind: 'archer', owner: 'enemy', men, hp, maxHp: hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: WARRIOR.speed };
+    const w = { id: game.nextMineId++, kind: 'troll', owner: 'enemy', hp: GIANT.hp, maxHp: GIANT.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: GIANT.speed };
     game.warriors.push(w); all.push(w);
   }
   for (let k = 0; k < (def.turrets ?? 0); k++) { // (étape 674 : les tourelles mobiles ennemies)
@@ -554,6 +559,7 @@ export function step(game, now) {
     for (const a of game.armies) { if (!alive(a)) continue; const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < best) { best = d; t = a; } } // (étape 697 : pas une tourelle qui surchauffe)
     if (w.kind === 'turret') { foeStep(game, map, w, p, t, best, events, now); continue; } // (étape 674 : une tourelle ennemie)
     if (!t) { if (w.path?.length) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: false }); game.dirty = true; } continue; }
+    if (w.kind === 'troll') { giantStep(game, map, w, p, events, now); continue; } // (étape 723)
     if (w.kind === 'archer' && best <= GUNNER.range) { // (étape 685 : une tourelle dans la zone d'un canonnier — il s'arrête et tire)
       if (w.path?.length || !w.engaged || w.target !== t.id) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: true, target: t.id }); game.dirty = true; }
       if (now - (w.hitAt ?? -Infinity) >= GUNNER.cadence * 1000) {
@@ -621,7 +627,7 @@ function follow(game, map, m, p, t, now) {
  * l'île (son contour à WARRIOR.edge m du vide). Une direction trop courte (déjà au bord) : on en tire une autre.
  */
 function line(game, map, w, p, dir, now) {
-  const edge = armyRadius(w.men) * 0.5 + WARRIOR.edge;
+  const edge = (w.kind === 'troll' ? GIANT.radius : armyRadius(w.men) * 0.5) + WARRIOR.edge; // (étape 723 : le géant)
   let best = null;
   for (let k = 0; k < 24; k++) {
     const a = k === 0 && dir !== null ? dir : rand(game) * Math.PI * 2, ux = Math.sin(a), uz = Math.cos(a);
@@ -633,6 +639,31 @@ function line(game, map, w, p, dir, now) {
   const path = best && best.d > 0.5 ? [[round2(p.x + best.ux * best.d), round2(p.z + best.uz * best.d)]] : [];
   Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path, dir: best ? round2(best.a) : w.dir, engaged: false });
   game.dirty = true;
+}
+
+/**
+ * Étape 723 : le pas d'un géant `w` (en p) — des tourelles de joueurs dans sa zone (GIANT.range) : il s'arrête, et son séisme les
+ * frappe toutes (GIANT.dps, par coups de GIANT.tickMs : 'quake_hit') ; personne : il reprend sa route tout droit (line).
+ */
+function giantStep(game, map, w, p, events, now) {
+  const inZone = game.armies.filter((a) => alive(a) && Math.hypot(a.x - p.x, a.z - p.z) <= GIANT.range);
+  if (inZone.length) {
+    if (!w.engaged || w.path?.length) { Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: true, target: inZone[0].id }); w.hitAt = now; game.dirty = true; }
+    const ticks = Math.floor((now - (w.hitAt ?? now)) / GIANT.tickMs);
+    if (ticks > 0) {
+      w.hitAt += ticks * GIANT.tickMs;
+      const dmg = Math.round(GIANT.dps * GIANT.tickMs / 1000) * ticks;
+      for (const t of inZone) {
+        events.push({ type: 'quake_hit', id: w.id, target: t.id, dmg, hp: game.god ? t.hp : Math.max(0, t.hp - dmg), serverTime: now });
+        hurt(game, t, dmg, events, now);
+      }
+    }
+    return;
+  }
+  if (w.engaged || !w.path?.length || p.arrived) {
+    const keep = w.engaged && Number.isFinite(w.dir);
+    line(game, map, w, p, keep ? w.dir : null, now);
+  }
 }
 
 /**
@@ -707,7 +738,7 @@ export function fire(game, playerId, msg, now) {
   for (const w of game.warriors ?? []) {
     if ((w.spawnAt ?? 0) > now) continue;
     const p = armyPosAt(w, now), d = Math.hypot(p.x - tx, p.z - tz);
-    if (d <= (w.kind === 'turret' ? TURRET_R : armyRadius(w.men)) + SHOT_BLAST && d < bestD) { best = { e: w, p, mine: false }; bestD = d; } // (étape 674 : une tourelle ennemie, sa boule)
+    if (d <= (w.kind === 'turret' ? TURRET_R : w.kind === 'troll' ? GIANT.radius : armyRadius(w.men)) + SHOT_BLAST && d < bestD) { best = { e: w, p, mine: false }; bestD = d; } // (étape 674 : une tourelle ennemie, sa boule)
   }
   if (best?.mine) {
     const { e: m, p } = best;
@@ -717,9 +748,9 @@ export function fire(game, playerId, msg, now) {
   } else if (best) { // (étape 663 : une armée de guerriers perd des PV, donc des soldats)
     const { e: w, p } = best;
     w.hp = Math.max(0, w.hp - st.damage);
-    if (w.kind === 'turret') hits.push({ id: w.id, x: round2(p.x), z: round2(p.z), hp: w.hp }); // (étape 674 : une tourelle ennemie)
+    if (w.kind === 'turret' || w.kind === 'troll') hits.push({ id: w.id, x: round2(p.x), z: round2(p.z), hp: w.hp }); // (étape 674 : une tourelle ennemie ; étape 723 : un géant)
     else {
-      w.men = Math.ceil(w.hp / WARRIOR.hp);
+      w.men = Math.ceil(w.hp / (w.unitHp ?? WARRIOR.hp)); // (étape 723 : un soldat d'une armée de 50 PV en a 5)
       hits.push({ id: w.id, x: round2(p.x), z: round2(p.z), hp: w.hp, men: w.men });
     }
     if (w.hp <= 0) { game.warriors = game.warriors.filter((o) => o !== w); const d = dropOf(game, w, p.x, p.z); if (d) drops.push(d); }

@@ -30,7 +30,7 @@
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY } from '../../engine/pillage.js';
+import { GIANT, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -79,6 +79,7 @@ const SFX_FIGHT = {
   infantry: new URL('../../../audio/abondance/effets/guerrier-attaque.mp3', import.meta.url).href,
   saboteur: new URL('../../../audio/abondance/effets/saboteur-attaque.mp3', import.meta.url).href,
   archer: new URL('../../../audio/abondance/effets/canonnier-tir.mp3', import.meta.url).href,
+  troll: new URL('../../../audio/abondance/effets/seisme.mp3', import.meta.url).href, // (étape 723 : le séisme d'un géant)
 };
 const FIGHT_MAX = 3;
 const SFX_SHOTS = ['tourelle-mobile-tir', 'tourelle-ancienne-tir'].map((f) => new URL(`../../../audio/tourelle-shoot/effets/${f}.mp3`, import.meta.url).href);
@@ -190,7 +191,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   preloadMusic(MUSIC);
   duckMusic(1, 0);
   playMusic(MUSIC); // (étape 689 : dès l'entrée dans la partie)
-  preloadSfx([SFX_BOOST, ...SFX_MOTORS, ...SFX_POPS, SFX_PICKUP, ...SFX_SHOTS, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN]);
+  preloadSfx([SFX_BOOST, ...SFX_MOTORS, ...SFX_POPS, SFX_PICKUP, ...SFX_SHOTS, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN, ...Object.values(SFX_FIGHT)]); // (étape 723 : les sons des attaques, le séisme compris)
 
   // ----- Caméra : toute l'île à l'écran (zoom 1) ; la molette zoome un peu, la caméra suit alors ma tourelle -----
   let box = terrain.landBounds();
@@ -248,12 +249,12 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   // Étape 669 : en haut à droite, mes roues crantées (à la place de la liste des joueurs) — la roue dorée en 3D, et leur nombre
   const side = document.createElement('div');
   side.className = 'gp-gears';
-  side.title = 'Roues crantées — par ennemi détruit : guerrier 2, pilleur 5, canonnier 8, mine 10, tourelle 20 ; 10 pour augmenter une capacité passive'; // (étape 719)
+  side.title = 'Roues crantées — par ennemi détruit : guerrier 2, pilleur 5, canonnier 8, mine 10, tourelle 20, géant 50 (× les PV de l’armée / 10) ; 10 pour augmenter une capacité passive'; // (étape 719)
   side.style.cssText = 'position:absolute;top:.9rem;right:1rem;z-index:12;display:flex;align-items:center;gap:.1rem;color:#ffe7a6;pointer-events:none'; // (la roue est dessinée dans le canvas, dessous : rien ne doit la couvrir — le fond est sous le nombre seul)
   const gearSlot = document.createElement('div');
   gearSlot.style.cssText = 'width:3.4rem;height:3.4rem;flex:none';
   const gearCount = document.createElement('strong');
-  gearCount.style.cssText = 'font-size:1.6rem;font-weight:800;line-height:1;min-width:1.5ch;padding:.4rem .9rem;border-radius:999px;background:rgba(10,12,24,.62);border:1px solid rgba(255,214,120,.45);box-shadow:0 3px 12px rgba(0,0,0,.4);text-shadow:0 1px 3px rgba(0,0,0,.6);font-variant-numeric:tabular-nums';
+  gearCount.style.cssText = 'font-size:1.15rem;font-weight:800;line-height:1;min-width:1.5ch;padding:.6rem 1.15rem;border-radius:999px;background:rgba(10,12,24,.62);border:1px solid rgba(255,214,120,.45);box-shadow:0 3px 12px rgba(0,0,0,.4);text-shadow:0 1px 3px rgba(0,0,0,.6);font-variant-numeric:tabular-nums';
   gearCount.textContent = '0';
   // Étape 722 : le niveau en cours, juste à droite des roues crantées
   const levelTag = document.createElement('strong');
@@ -457,11 +458,13 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   container.append(hpBar);
   // Étape 720 : la jauge de vie des tourelles mobiles ENNEMIES (au-dessus de chacune, comme la mienne)
   const FOE_BAR_Y = 6.2; // m : au-dessus de leur tête
+  const ARMY_BAR_Y = 4.2, GIANT_BAR_Y = 12; // (étape 723 : au-dessus d'une armée, d'un géant)
   const foeBars = new Map(); // id -> { bar, fill }
   function updateFoeBars(now) {
     const seen = new Set();
     if (!ended && cleared === null) for (const w of mineList) {
-      if (w.kind !== 'turret' || (w.spawnAt ?? 0) > now) continue;
+      const big = (w.kind === 'infantry' || w.kind === 'saboteur' || w.kind === 'archer') && (w.maxHp ?? 0) > 10; // (étape 723 : les armées de plus de 10 PV)
+      if ((w.kind !== 'turret' && w.kind !== 'troll' && !big) || (w.spawnAt ?? 0) > now) continue;
       seen.add(w.id);
       let b = foeBars.get(w.id);
       if (!b) {
@@ -471,7 +474,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         foeBars.set(w.id, (b = { bar, fill }));
       }
       const p = armyPosAt(w, now), k = Math.max(0, Math.min(1, (w.hp ?? 1) / Math.max(1, w.maxHp ?? w.hp ?? 1)));
-      _foeBar.set(p.x, GROUND_Y + FOE_BAR_Y, p.z).project(camera);
+      _foeBar.set(p.x, GROUND_Y + (w.kind === 'troll' ? GIANT_BAR_Y : big ? ARMY_BAR_Y : FOE_BAR_Y), p.z).project(camera);
       b.bar.style.display = _foeBar.z < 1 ? 'block' : 'none';
       b.bar.style.transform = `translate(${((_foeBar.x + 1) / 2) * container.clientWidth}px, ${((1 - _foeBar.y) / 2) * container.clientHeight}px)`;
       b.fill.style.width = `${k * 100}%`;
@@ -653,7 +656,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const asAncient = (a) => { let o = ancientOf.get(a); if (!o) { o = { ...a, kind: 'ancient' }; ancientOf.set(a, o); } return o; };
   const pushArmies = (animate = false) => {
     for (const m of mineList) m.popFull = true;
-    const vis = visibleMines();
+    const vis = visibleMines().map((w) => (w.kind === 'troll' && w.engaged ? { ...w, quakeUntil: Infinity } : w)); // (étape 723 : le géant frappe le sol)
     minesShown = vis.length;
     armies.set((cleared === null ? armyList : []).map(asAncient).concat(vis), colorOf, animate); // (étape 680 : niveau gagné — plus de tourelles sur la carte)
   };
@@ -749,17 +752,20 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   // Étape 685 : celle des canonniers aussi (GUNNER.range), plus discrète encore
   const gunZoneGeo = new THREE.RingGeometry(GUNNER.range - 0.08, GUNNER.range + 0.08, 112).rotateX(-Math.PI / 2);
   const gunFillGeo = new THREE.CircleGeometry(GUNNER.range, 112).rotateX(-Math.PI / 2);
+  const giantZoneGeo = new THREE.RingGeometry(GIANT.range - 0.12, GIANT.range + 0.12, 144).rotateX(-Math.PI / 2); // (étape 723)
+  const giantFillGeo = new THREE.CircleGeometry(GIANT.range, 144).rotateX(-Math.PI / 2);
   const gunLine = foeMat(0.22), gunLineHot = foeMat(0.55), gunFill = foeMat(0.025), gunFillHot = foeMat(0.06);
   const foeZones = new Map(); // id de la tourelle ennemie (étape 685 : ou des canonniers) -> { node, line, fill }
   function updateFoeZones(now) {
     const seen = new Set();
     for (const w of mineList) {
-      if ((w.kind !== 'turret' && w.kind !== 'archer' && w.kind !== 'mine') || (w.spawnAt ?? 0) > now) continue;
+      if ((w.kind !== 'turret' && w.kind !== 'archer' && w.kind !== 'mine' && w.kind !== 'troll') || (w.spawnAt ?? 0) > now) continue;
       seen.add(w.id);
       const gun = w.kind === 'archer' || w.kind === 'mine'; // (étape 710 : les mines, la même zone que les canonniers)
+      const giant = w.kind === 'troll'; // (étape 723 : la zone du géant, 22,5 m)
       let z = foeZones.get(w.id);
       if (!z) {
-        const node = new THREE.Group(), line = new THREE.Mesh(gun ? gunZoneGeo : foeZoneGeo, gun ? gunLine : foeLine), fill = new THREE.Mesh(gun ? gunFillGeo : foeFillGeo, gun ? gunFill : foeFill);
+        const node = new THREE.Group(), line = new THREE.Mesh(giant ? giantZoneGeo : gun ? gunZoneGeo : foeZoneGeo, gun ? gunLine : foeLine), fill = new THREE.Mesh(giant ? giantFillGeo : gun ? gunFillGeo : foeFillGeo, gun ? gunFill : foeFill);
         line.renderOrder = fill.renderOrder = 1;
         line.position.y = 0.1; fill.position.y = 0.09;
         node.add(fill, line);
@@ -1003,7 +1009,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       const p = armyPosAt(w, clock());
       // (étape 696 : au corps à corps — guerriers, pilleurs —, des éclats gris autour de l'armée et de la tourelle frappée, comme
       // dans la Guerre ; les canonniers : seulement leurs salves)
-      if (w.kind !== 'archer' && !document.hidden) {
+      if (w.kind === 'troll') { if (!document.hidden) effects.emitQuake(`q${w.id}`, p.x, p.z, GIANT.range, dt); } // (étape 723 : la poussière du séisme, dans toute sa zone)
+      else if (w.kind !== 'archer' && !document.hidden) {
         effects.emitCombat(`a${w.id}`, p.x, p.z, dt, 40, 2.4);
         if (o) effects.emitCombat(`t${w.id}`, o.x, o.z, dt, 30, 2);
       }
@@ -1131,7 +1138,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
           effects.fireball(msg.tx, msg.tz, 1.8, 0.3);
         }
       }
-      if (msg?.type === 'warrior_hit') { // (étape 663 : des guerriers frappent une tourelle)
+      if (msg?.type === 'warrior_hit' || msg?.type === 'quake_hit') { // (étape 663 : des guerriers frappent une tourelle ; étape 723 : le séisme d'un géant)
         const t = armyList.find((a) => a.id === msg.target);
         if (t) t.hp = msg.hp;
       }
@@ -1184,6 +1191,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
           list.push({ id: 40 + i, owner: 'w', kind: 'archer', men, hp: men, maxHp: 10, x: X + 20 + i * 10, z: Z + 60, path: [[X + 20 + i * 10, Z + 100]], at: 0, speed: 3 }); // (étape 685 : les canonniers)
           list.push({ id: 30 + i, owner: 'w', kind: 'saboteur', men, hp: men, maxHp: 10, x: X + 20 + i * 10, z: Z + 45, path: [[X + 20 + i * 10, Z + 90]], at: 0, speed: 5 }); // (étape 684 : les pilleurs)
         });
+        list.push({ id: 60, owner: 'w', kind: 'troll', hp: 200, maxHp: 200, x: X + 80, z: Z + 30, path: [[X + 80, Z + 90]], at: 0, speed: 3 }); // (étape 723 : le géant…)
+        list.push({ id: 61, owner: 'w', kind: 'troll', hp: 200, maxHp: 200, x: X + 100, z: Z + 30, path: [], at: 0, speed: 3, quakeUntil: Infinity }); // (… et son séisme)
+        list.push({ id: 62, owner: 'w', kind: 'infantry', men: 10, hp: 50, maxHp: 50, unitHp: 5, x: X + 120, z: Z + 30, path: [], at: 0, speed: 3 });
         for (const a of list) a.popFull = true;
         warm.set(list, () => ENEMY_COLOR, true);
         warm.update(0.016, 100, 800, 600);
@@ -1203,6 +1213,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         fx?.fireball(X + 20, Z + 100, 1.8);
         warm.turretShot(1, X, Z + 20, false); warm.turretShot(3, X - 12, Z + 20, false);
         fx?.emitCombat?.('warm-a', X + 20, Z + 30, 0.1, 40, 2.4);
+        fx?.emitQuake?.('warm-q', X + 100, Z + 30, GIANT.range, 0.1); // (étape 723)
         fx?.emitSmoke?.('warm-s', X - 12, 7.5, Z, 0.1, 10);
         const pipes = warm.exhaustsOf?.(3);
         for (const [k, q] of (pipes ?? []).entries()) fx?.emitExhaust?.(`warm-e${k}`, q[0], q[1], q[2], q[3], q[4], q[5], 0.1);
@@ -1263,7 +1274,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       island.dispose(); scenery.dispose(); ocean?.dispose(); falls?.dispose();
       markMat.dispose(); zoneGeo.dispose();
       spawnFillGeo.dispose(); spawnRingGeo.dispose(); spawnFillMat.dispose(); spawnRingMat.dispose(); spawnFill.dispose(); spawnRing.dispose(); // (étape 714)
-      foeZoneGeo.dispose(); foeFillGeo.dispose(); for (const m of [foeLine, foeLineHot, foeFill, foeFillHot]) m.dispose(); // (étape 676) // (la forme de l'arc est partagée : sel-ring.js)
+      foeZoneGeo.dispose(); foeFillGeo.dispose(); giantZoneGeo.dispose(); giantFillGeo.dispose(); for (const m of [foeLine, foeLineHot, foeFill, foeFillHot]) m.dispose(); // (étape 676) // (la forme de l'arc est partagée : sel-ring.js)
       for (const m of zoneMeshes.values()) m.material.dispose();
       setGameSettings(null); keySettings.dispose();
       container.style.userSelect = container.style.webkitUserSelect = prevSelect;

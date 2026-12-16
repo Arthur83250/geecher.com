@@ -869,6 +869,7 @@ function handleMessage(msg) {
     case 'pickup':      // … étape 662 : un bonus ramassé
     case 'warrior_hit': // … étape 663 : des guerriers frappent une tourelle
     case 'foe_shot':    // … étape 674 : une tourelle ennemie tire
+    case 'quake_hit': // … étape 723 : le séisme d'un géant
     case 'gunner_shot': // … étape 685 : des canonniers tirent
     case 'level_clear': // … un niveau gagné
     case 'level_start': // … le suivant commence
