@@ -29,7 +29,7 @@
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER } from '../../engine/pillage.js';
+import { pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -38,7 +38,8 @@ import { createArmies } from '../../biomes/abondance/army.js';
 import { createEffects } from '../../biomes/abondance/effects.js';
 import { loadKeys, createKeySettings } from './keys.js';
 import { createPickups, BOOST_COLOR, BOOST_ICON } from './pickups.js';
-import { createBoostTrail } from './boost-trail.js'; // (étape 694 : la traînée de feu du boost)
+import { createBoostTrail } from './boost-trail.js';
+import { rockPatches, createScenery } from './scenery.js'; // (étape 699 : le décor de l'île) // (étape 694 : la traînée de feu du boost)
 import { selRingGeometry, SEL_RING_SPIN, SEL_RING_WIDTH } from '../../biomes/abondance/sel-ring.js';
 import { setGameSettings } from '../../sound-settings.js';
 import { createGearIcon } from './gear-icon.js'; // (étape 669 : la roue crantée, en 3D)
@@ -117,6 +118,10 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   let mapRadius = levelRadius(game.level ?? 1);
   let map = pillageMap(game.seed ?? 1, mapRadius);
   let terrain = terrainOf(map);
+  // (étape 699 : le décor — des taches de sol rocheux, dessinées par le sol de l'île ; puis champignons et cailloux, plus bas)
+  const decorOf = (m) => { const zones = startZones(m); return { zones, patches: rockPatches(game.seed ?? 1, mapRadius, zones, START_ZONE_R) }; };
+  let decor = decorOf(map);
+  terrain.ROCKS = decor.patches;
 
   // ----- Rendu -----
   const canvas = document.createElement('canvas');
@@ -137,6 +142,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
 
   const scene = new THREE.Scene();
   let island = createIsland(terrain);
+  let scenery = createScenery({ seed: game.seed ?? 1, radius: mapRadius, starts: decor.zones, startR: START_ZONE_R, groundY: GROUND_Y, patches: decor.patches });
+  scene.add(scenery.group);
   const hasWater = (map.LAKES?.length ?? 0) + (map.RIVERS?.length ?? 0) > 0; // (étape 654 : l'île du Grand Pillage n'en a plus)
   const ocean = hasWater ? createOcean({ outline: terrain.smooth(map.WATER_OUTER), holes: (map.WATER_HOLES ?? []).map((h) => terrain.smooth(h)), terrain }) : null;
   const falls = hasWater ? createFalls(terrain) : null;
@@ -187,10 +194,12 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     mapRadius = radius;
     map = pillageMap(game.seed ?? 1, radius);
     terrain = terrainOf(map);
-    scene.remove(island.group, island.under);
-    island.dispose();
+    decor = decorOf(map); terrain.ROCKS = decor.patches; // (étape 699)
+    scene.remove(island.group, island.under, scenery.group);
+    island.dispose(); scenery.dispose();
     island = createIsland(terrain);
-    scene.add(island.group, island.under);
+    scenery = createScenery({ seed: game.seed ?? 1, radius: mapRadius, starts: decor.zones, startR: START_ZONE_R, groundY: GROUND_Y, patches: decor.patches });
+    scene.add(island.group, island.under, scenery.group);
     box = terrain.landBounds();
     cx = (box.minX + box.maxX) / 2; cz = (box.minZ + box.maxZ) / 2;
     focus.set(cx, cz);
@@ -1088,7 +1097,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       canvas.removeEventListener('contextmenu', noMenu);
       if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); }
       try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); armies.dispose(); effects.dispose(); for (const tr of boostTrails.values()) tr.dispose(); pickups.dispose(); } catch (err) { console.error(err); }
-      island.dispose(); ocean?.dispose(); falls?.dispose();
+      island.dispose(); scenery.dispose(); ocean?.dispose(); falls?.dispose();
       markMat.dispose(); zoneGeo.dispose();
       foeZoneGeo.dispose(); foeFillGeo.dispose(); for (const m of [foeLine, foeLineHot, foeFill, foeFillHot]) m.dispose(); // (étape 676) // (la forme de l'arc est partagée : sel-ring.js)
       for (const m of zoneMeshes.values()) m.material.dispose();
