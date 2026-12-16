@@ -67,6 +67,8 @@ const SFX_POPS = ['pop_00', 'pop_01', 'pop_02'].map((f) => new URL(`../../../aud
 // hasard à chaque déplacement ; une touche relâchée : il s'éteint en fondu rapide (MOTOR_FADE_S)
 const SFX_MOTORS = ['tourelle-mecanique', 'tourelle-mecanique-2'].map((f) => new URL(`../../../audio/tourelle-shoot/effets/${f}.mp3`, import.meta.url).href);
 const MOTOR_FADE_S = 0.18;
+// Étape 693 : le boost — en boucle tant qu'il agit (touche tenue, réserve non vide), puis le même fondu rapide
+const SFX_BOOST = new URL('../../../audio/tourelle-shoot/effets/boost_00.mp3', import.meta.url).href;
 // Étape 692 : le tir — un des deux sons, tiré au hasard à chaque tir (assets/audio/tourelle-shoot/effets/)
 const SFX_SHOTS = ['tourelle-mobile-tir', 'tourelle-ancienne-tir'].map((f) => new URL(`../../../audio/tourelle-shoot/effets/${f}.mp3`, import.meta.url).href);
 const SFX_LEVEL = new URL('../../../audio/abondance/ui/annonce-phase.mp3', import.meta.url).href;          // (étape 659 : comme une phase de la Guerre)
@@ -141,7 +143,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   preloadMusic(MUSIC);
   duckMusic(1, 0);
   playMusic(MUSIC); // (étape 689 : dès l'entrée dans la partie)
-  preloadSfx([...SFX_MOTORS, ...SFX_POPS, SFX_PICKUP, ...SFX_SHOTS, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN]);
+  preloadSfx([SFX_BOOST, ...SFX_MOTORS, ...SFX_POPS, SFX_PICKUP, ...SFX_SHOTS, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN]);
 
   // ----- Caméra : toute l'île à l'écran (zoom 1) ; la molette zoome un peu, la caméra suit alors ma tourelle -----
   let box = terrain.landBounds();
@@ -546,6 +548,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const shown = new Map();
   const myTurret = () => armyList.find((a) => a.owner === myId) ?? null;
   let st = turretStats(); // (les valeurs de ma tourelle, selon ses niveaux)
+  let boostSfx = null; // (étape 693 : le son du boost)
   let motor = null; // (étape 691 : le son du moteur de ma tourelle, tant qu'elle roule)
   let fuel = 0, fuelMax = 0, tapUntil = 0, boosting = false; // (étape 662 : ma réserve de boost, en s)
   let aimDist = st.range, aimDir = -1; // le cercle de visée : sa distance, et le sens où F le fait aller (−1 : vers moi)
@@ -790,6 +793,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     }
     if (driving && !motor) motor = playSfxHandle(SFX_MOTORS[Math.floor(Math.random() * SFX_MOTORS.length)], { loop: true, volume: 0.55, fadeIn: 0.06 }); // (étape 691)
     else if (!driving && motor) { motor.stop(MOTOR_FADE_S); motor = null; }
+    const boostOn = !!me && boosting; // (étape 693)
+    if (boostOn && !boostSfx) boostSfx = playSfxHandle(SFX_BOOST, { loop: true, volume: 0.6, fadeIn: 0.06 });
+    else if (!boostOn && boostSfx) { boostSfx.stop(MOTOR_FADE_S); boostSfx = null; }
     // Étape 661 : les ennemis surgissent un par un pendant le décompte
     if (mineList.some((m) => (m.spawnAt ?? 0) <= clock()) && visibleMines().length !== minesShown) {
       if (visibleMines().length > minesShown && clock() < level.at) playSfx(SFX_POPS[Math.floor(Math.random() * SFX_POPS.length)], { volume: 0.6 }); // (étape 690 : un ennemi apparaît)
@@ -1000,6 +1006,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       disposed = true;
       setAudioPaused(false);
       motor?.stop(0); motor = null; // (étape 691)
+      boostSfx?.stop(0); boostSfx = null; // (étape 693)
       duckMusic(1, 0); // (étape 689 : la musique des autres jeux, à son volume ; le salon l'arrête)
       cancelAnimationFrame(raf);
       clearTimeout(bannerTimer); clearTimeout(levelTimer);
