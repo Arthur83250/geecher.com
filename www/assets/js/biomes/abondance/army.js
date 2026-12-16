@@ -956,6 +956,14 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
         return g;
       });
     }
+    // (étape 738 : army.size — une armée plus grande, tout son asset (le boss final de Tourelle shoot : le géant obscur × 4) ; dans
+    // un groupe intérieur — node.scale reste à l'apparition et à la mort)
+    if (army.size > 1) {
+      const sized = new THREE.Group();
+      sized.scale.setScalar(army.size);
+      for (const c of [...node.children]) sized.add(c);
+      node.add(sized);
+    }
     // (étape 636 : une mine qui sort de terre — pas d'animation d'apparition, elle garde sa taille ; elle regarde comme les bâtiments)
     if (army.kind === 'mine' && army.unburied) animate = false;
     if (army.kind === 'mine') node.rotation.y = BUILDING_YAW;

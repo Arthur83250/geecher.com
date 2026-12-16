@@ -881,6 +881,8 @@ function handleMessage(msg) {
     case 'shield_hit':  // … étape 730 : un bouclier touché (brisé)
     case 'meteor_warn': // … étape 736 : une météorite annoncée (sa zone d'impact)
     case 'meteor_hit':  // … étape 736 : son impact
+    case 'boss_bolt':   // … étape 738 : la foudre du boss annoncée
+    case 'bolt_hit':    // … étape 738 : elle frappe
       gameHandle?.onEvent?.(msg);
       return;
 

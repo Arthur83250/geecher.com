@@ -30,7 +30,7 @@
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY, METEOR } from '../../engine/pillage.js';
+import { BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY, METEOR, BOSS } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -99,6 +99,7 @@ const SHIELD_R = 5, SHIELD_H = 9;
 // Étape 731 : le mitraillage — son propre son, en boucle tant qu'il tire (clic maintenu, jauge non vide), avec un fondu à l'entrée
 // et à la sortie ; ses tirs ne jouent plus le son d'un tir normal
 const SFX_METEOR = new URL('../../../audio/abondance/effets/meteore-impact.mp3', import.meta.url).href; // (étape 736 : l'impact d'une météorite)
+const SFX_BOLT = new URL('../../../audio/abondance/effets/foudre-radioactive.mp3', import.meta.url).href; // (étape 738 : la foudre radioactive du boss)
 const SFX_GATLING = new URL('../../../audio/tourelle-shoot/effets/mitraillage.mp3', import.meta.url).href;
 const GATLING_FADE_IN_S = 0.12, GATLING_FADE_OUT_S = 0.3; // m : le dôme autour de la tourelle
 const SFX_STAT_UP = new URL('../../../audio/abondance/ui/notification.mp3', import.meta.url).href; // (étape 669 : une capacité augmentée)
@@ -213,7 +214,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   shieldRoot.position.y = GROUND_Y;
   scene.add(shieldRoot);
   const shieldFx = createShieldBubbles({ scene: shieldRoot });
-  preloadSfx([SFX_METEOR, SFX_GATLING, SFX_SHIELD_ON, SFX_SHIELD_BREAK, SFX_ANTIBOLT, SFX_BOOST, ...SFX_MOTORS, ...SFX_POPS, SFX_PICKUP, ...SFX_SHOTS, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN, ...Object.values(SFX_FIGHT)]); // (étape 723 : les sons des attaques, le séisme compris)
+  preloadSfx([SFX_BOLT, SFX_METEOR, SFX_GATLING, SFX_SHIELD_ON, SFX_SHIELD_BREAK, SFX_ANTIBOLT, SFX_BOOST, ...SFX_MOTORS, ...SFX_POPS, SFX_PICKUP, ...SFX_SHOTS, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN, ...Object.values(SFX_FIGHT)]); // (étape 723 : les sons des attaques, le séisme compris)
 
   // ----- Caméra : toute l'île à l'écran (zoom 1) ; la molette zoome un peu, la caméra suit alors ma tourelle -----
   let box = terrain.landBounds();
@@ -529,12 +530,13 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       let b = foeBars.get(w.id);
       if (!b) {
         const bar = hpBar.cloneNode(false), fill = hpFill.cloneNode(false);
-        bar.style.width = '44px'; bar.style.marginLeft = '-22px'; bar.style.zIndex = '10';
+        bar.style.width = w.boss ? '140px' : '44px'; bar.style.marginLeft = w.boss ? '-70px' : '-22px'; bar.style.zIndex = '10'; // (étape 738 : le boss, une grande barre)
+        if (w.boss) bar.style.height = '10px';
         bar.append(fill); container.append(bar);
         foeBars.set(w.id, (b = { bar, fill }));
       }
       const p = armyPosAt(w, now), k = Math.max(0, Math.min(1, (w.hp ?? 1) / Math.max(1, w.maxHp ?? w.hp ?? 1)));
-      _foeBar.set(p.x, GROUND_Y + (w.kind === 'troll' ? GIANT_BAR_Y : big ? ARMY_BAR_Y : FOE_BAR_Y), p.z).project(camera);
+      _foeBar.set(p.x, GROUND_Y + (w.kind === 'troll' ? GIANT_BAR_Y * (w.size ?? 1) : big ? ARMY_BAR_Y : FOE_BAR_Y), p.z).project(camera);
       b.bar.style.display = _foeBar.z < 1 ? 'block' : 'none';
       b.bar.style.transform = `translate(${((_foeBar.x + 1) / 2) * container.clientWidth}px, ${((1 - _foeBar.y) / 2) * container.clientHeight}px)`;
       b.fill.style.width = `${k * 100}%`;
@@ -636,7 +638,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   function showNext(n) {
     const was = cleared;
     cleared = n;
-    if (n !== null && was === null) { held.clear(); pickups.set([]); clearMeteors(); pushArmies(); } // (étape 680 : niveau gagné — tourelles et bonus disparaissent ; place à la répartition des points)
+    if (n !== null && was === null) { held.clear(); pickups.set([]); clearMeteors(); clearBolts(); pushArmies(); } // (étape 680 : niveau gagné — tourelles et bonus disparaissent ; place à la répartition des points)
     const host = myId !== null && myId === hostId;
     nextBox.hidden = n === null || ended;
     nextBtn.hidden = !host; nextWait.hidden = host;
@@ -680,7 +682,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     const wait = from - clock();
     if (wait > 50) levelTimer = setTimeout(() => playSfx(SFX_LEVEL), wait); else playSfx(SFX_LEVEL); // (étape 682 : le niveau s'annonce par le décompte, au centre)
     shown.clear(); // (toutes les tourelles sont replacées à leur zone : setList les reprend là)
-    clearMeteors(); // (étape 736)
+    clearMeteors(); clearBolts(); // (étape 736 ; étape 738)
     sent = null; lastShot = -Infinity;
     if (!ended) spectator.hidden = true;
   }
@@ -818,6 +820,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const gunFillGeo = new THREE.CircleGeometry(GUNNER.range, 112).rotateX(-Math.PI / 2);
   const giantZoneGeo = new THREE.RingGeometry(GIANT.range - 0.12, GIANT.range + 0.12, 144).rotateX(-Math.PI / 2); // (étape 723)
   const giantFillGeo = new THREE.CircleGeometry(GIANT.range, 144).rotateX(-Math.PI / 2);
+  const bossZoneGeo = new THREE.RingGeometry(BOSS.range - 0.16, BOSS.range + 0.16, 160).rotateX(-Math.PI / 2); // (étape 738 : la zone du boss)
+  const bossFillGeo = new THREE.CircleGeometry(BOSS.range, 160).rotateX(-Math.PI / 2);
   const gunLine = foeMat(0.22), gunLineHot = foeMat(0.55), gunFill = foeMat(0.025), gunFillHot = foeMat(0.06);
   const foeZones = new Map(); // id de la tourelle ennemie (étape 685 : ou des canonniers) -> { node, line, fill }
   function updateFoeZones(now) {
@@ -829,7 +833,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       const giant = w.kind === 'troll'; // (étape 723 : la zone du géant, 22,5 m)
       let z = foeZones.get(w.id);
       if (!z) {
-        const node = new THREE.Group(), line = new THREE.Mesh(giant ? giantZoneGeo : gun ? gunZoneGeo : foeZoneGeo, gun ? gunLine : foeLine), fill = new THREE.Mesh(giant ? giantFillGeo : gun ? gunFillGeo : foeFillGeo, gun ? gunFill : foeFill);
+        const node = new THREE.Group(), line = new THREE.Mesh(w.boss ? bossZoneGeo : giant ? giantZoneGeo : gun ? gunZoneGeo : foeZoneGeo, gun ? gunLine : foeLine), fill = new THREE.Mesh(w.boss ? bossFillGeo : giant ? giantFillGeo : gun ? gunFillGeo : foeFillGeo, gun ? gunFill : foeFill);
         line.renderOrder = fill.renderOrder = 1;
         line.position.y = 0.1; fill.position.y = 0.09;
         node.add(fill, line);
@@ -940,6 +944,104 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       o.fill.scale.setScalar(Math.max(0.01, o.m.r * p)); // (le disque se remplit jusqu'à l'impact)
     }
     sky.update(now);
+  }
+  // Étape 738 : la FOUDRE RADIOACTIVE du boss — sa zone annoncée (comme une météorite : un cercle en pointillé qui tourne, un disque
+  // qui se remplit, le symbole de l'éclair qui tourne, en vert radioactif) BOSS.bolt.warnMs avant ; puis, pendant BOSS.bolt.ms, la
+  // zone pleine et des éclairs verts qui s'abattent au hasard dedans (6 à 10 par seconde), comme la foudre de la Guerre des Dieux-Rois.
+  const BOLT_COLOR = '#8cff32';
+  const boltRingGeo = dashedRingGeometry(BOSS.bolt.radius, 0.45, 28, 0.55);
+  const boltEdgeGeo = new THREE.RingGeometry(BOSS.bolt.radius - 0.18, BOSS.bolt.radius + 0.18, 96).rotateX(-Math.PI / 2);
+  const boltRingMat = foeMat(0.9), boltFillMat = foeMat(0.2), boltLiveMat = foeMat(0.22), boltEdgeMat = foeMat(0.9);
+  for (const m of [boltRingMat, boltFillMat, boltLiveMat, boltEdgeMat]) m.color.set(BOLT_COLOR);
+  const boltIconTex = (() => { // (le symbole : un éclair vert cerclé de blanc)
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d');
+    g.lineJoin = 'round';
+    const path = () => { g.beginPath(); g.moveTo(74, 8); g.lineTo(30, 70); g.lineTo(60, 70); g.lineTo(46, 120); g.lineTo(98, 52); g.lineTo(66, 52); g.closePath(); };
+    g.strokeStyle = '#ffffff'; g.lineWidth = 12; path(); g.stroke();
+    g.fillStyle = BOLT_COLOR; path(); g.fill();
+    g.strokeStyle = '#3f7d12'; g.lineWidth = 3; path(); g.stroke();
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+  const boltIconMat = noFog(new THREE.SpriteMaterial({ map: boltIconTex, transparent: true, depthTest: false, depthWrite: false }));
+  const boltZigMat = new THREE.MeshBasicMaterial({ color: '#b6ff5a', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const zigPool = [];
+  const boltLight = new THREE.PointLight(BOLT_COLOR, 0, 80, 1.4);
+  scene.add(boltLight);
+  const _right = new THREE.Vector3();
+  /** Un éclair (un ruban en zigzag tourné vers la caméra) du ciel en (x, z), sa lumière, une petite explosion au sol. */
+  function zap(root, x, z, groundY = GROUND_Y, fx = effects) {
+    let b = zigPool.find((q) => q.life <= 0 && q.root === root);
+    if (!b) { b = { root, mesh: new THREE.Mesh(new THREE.BufferGeometry(), boltZigMat.clone()), life: 0 }; b.mesh.frustumCulled = false; b.mesh.renderOrder = 6; root.add(b.mesh); zigPool.push(b); }
+    _right.set(1, 0, 0).applyQuaternion(camera.quaternion);
+    const pts = [], n = 9, top = 42;
+    let ox = 0, oz = 0;
+    for (let k = 0; k <= n; k++) {
+      if (k > 0 && k < n) { ox += (Math.random() - 0.5) * 4.5; oz += (Math.random() - 0.5) * 4.5; } else if (k === n) { ox = 0; oz = 0; }
+      pts.push(new THREE.Vector3(x + ox, groundY + top * (1 - k / n), z + oz));
+    }
+    const pos = [];
+    for (let k = 0; k < n; k++) {
+      const w0 = 0.55 * (1 - k / n) + 0.25, w1 = 0.55 * (1 - (k + 1) / n) + 0.25, a = pts[k], c = pts[k + 1];
+      const a0 = a.clone().addScaledVector(_right, -w0), a1 = a.clone().addScaledVector(_right, w0), c0 = c.clone().addScaledVector(_right, -w1), c1 = c.clone().addScaledVector(_right, w1);
+      pos.push(...a0.toArray(), ...a1.toArray(), ...c1.toArray(), ...a0.toArray(), ...c1.toArray(), ...c0.toArray());
+    }
+    b.mesh.geometry.dispose();
+    b.mesh.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    b.mesh.visible = true;
+    b.life = 0.16 + Math.random() * 0.1;
+    if (root === scene) { boltLight.position.set(x, GROUND_Y + 12, z); boltLight.intensity = 60; }
+    fx.explode(x, z, 0.55 + Math.random() * 0.35);
+  }
+  /** Une zone de foudre (dans `root`) : l'alerte (cercle en pointillé, disque, symbole) et la zone qui frappe (bord, disque). */
+  function boltMark(root) {
+    const node = new THREE.Group(), warn = new THREE.Group(), live = new THREE.Group();
+    const ring = new THREE.Mesh(boltRingGeo, boltRingMat), fill = new THREE.Mesh(meteorFillGeo, boltFillMat), icon = new THREE.Sprite(boltIconMat);
+    ring.position.y = 0.12; fill.position.y = 0.11; icon.position.y = 1.8;
+    icon.scale.setScalar(4.6);
+    const edge = new THREE.Mesh(boltEdgeGeo, boltEdgeMat), disc = new THREE.Mesh(meteorFillGeo, boltLiveMat);
+    edge.position.y = 0.12; disc.position.y = 0.11; disc.scale.setScalar(BOSS.bolt.radius);
+    for (const o of [ring, fill, edge, disc]) o.renderOrder = 2;
+    icon.renderOrder = 3;
+    warn.add(fill, ring, icon); live.add(disc, edge);
+    node.add(warn, live);
+    node.traverse((o) => { o.frustumCulled = false; });
+    root.add(node);
+    return { node, warn, live, ring, fill };
+  }
+  const bolts = new Map(); // id -> { b (du serveur), node, warn, live, fill, next, sfx }
+  function addBolt(b) {
+    const known = bolts.get(b.id);
+    if (known) { known.b = b; return; } // (une pause : ses heures décalées)
+    if (!(b.until > clock())) return;
+    const mk = boltMark(scene);
+    mk.node.position.set(b.x, GROUND_Y, b.z);
+    bolts.set(b.id, { b, ...mk, next: 0, sfx: false });
+  }
+  function dropBolt(id) { const o = bolts.get(id); if (o) { scene.remove(o.node); bolts.delete(id); } }
+  const clearBolts = () => { for (const id of [...bolts.keys()]) dropBolt(id); };
+  function updateBolts(now, dt) {
+    const on = !ended && cleared === null, still = pausedAt !== null || ended;
+    boltIconMat.rotation = -(performance.now() / 1000) * METEOR_SPIN;
+    const k = 0.5 + 0.5 * Math.sin(performance.now() / 160);
+    boltRingMat.opacity = 0.6 + 0.35 * k;
+    boltLiveMat.opacity = 0.16 + 0.1 * k;
+    for (const [id, o] of bolts) {
+      if (now >= o.b.until) { dropBolt(id); continue; }
+      o.node.visible = on;
+      const striking = now >= o.b.at;
+      o.warn.visible = !striking; o.live.visible = striking;
+      if (!striking) { const p = Math.max(0, Math.min(1, (now - o.b.warnAt) / Math.max(1, o.b.at - o.b.warnAt))); o.fill.scale.setScalar(Math.max(0.01, o.b.r * p)); continue; }
+      if (!on || still || document.hidden) continue;
+      if (!o.sfx) { o.sfx = true; const me = myTurret() && shown.get(myTurret().id), d = me ? Math.hypot(me.x - o.b.x, me.z - o.b.z) : 0; playSfx(SFX_BOLT, { volume: 0.95 * Math.max(0.35, 1 - d / 120) }); }
+      o.next -= dt;
+      while (o.next <= 0) { const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * o.b.r * 0.95; zap(scene, o.b.x + Math.cos(a) * d, o.b.z + Math.sin(a) * d); o.next += 0.1 + Math.random() * 0.07; }
+    }
+    for (const b of zigPool) { if (b.life <= 0) continue; b.life -= dt; b.mesh.material.opacity = Math.max(0, Math.min(1, b.life / 0.12)); if (b.life <= 0) b.mesh.visible = false; }
+    boltLight.intensity = Math.max(0, boltLight.intensity - dt * 400);
   }
   const locked = () => clock() < level.at; // (le décompte : ni conduite ni tir)
   setList(game.armies);
@@ -1163,6 +1265,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     }
     updateSpawnMarks(clock()); // (étape 714)
     updateMeteors(clock()); // (étape 736)
+    updateBolts(clock(), dt); // (étape 738)
     updateFoeBars(clock()); // (étape 720)
     if (!ended) updateFoeZones(clock()); else for (const z of foeZones.values()) z.node.visible = false; // (étape 676 ; étape 697 : plus à la fin de partie)
     const fights = []; // (étape 696 : les armées qui attaquent — leur son)
@@ -1174,7 +1277,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       const p = armyPosAt(w, clock());
       // (étape 696 : au corps à corps — guerriers, pilleurs —, des éclats gris autour de l'armée et de la tourelle frappée, comme
       // dans la Guerre ; les canonniers : seulement leurs salves)
-      if (w.kind === 'troll') { if (!document.hidden) effects.emitQuake(`q${w.id}`, p.x, p.z, GIANT.range, dt); } // (étape 723 : la poussière du séisme, dans toute sa zone)
+      if (w.kind === 'troll') { if (!document.hidden) effects.emitQuake(`q${w.id}`, p.x, p.z, w.boss ? BOSS.range : GIANT.range, dt); } // (étape 723 : la poussière du séisme, dans toute sa zone)
       else if (w.kind !== 'archer' && !document.hidden) {
         effects.emitCombat(`a${w.id}`, p.x, p.z, dt, 40, 2.4);
         if (o) effects.emitCombat(`t${w.id}`, o.x, o.z, dt, 30, 2);
@@ -1200,7 +1303,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     if (cleared === null && !ended) for (const w of mineList) {
       if (!((w.stunUntil ?? 0) > nowS) || (w.spawnAt ?? 0) > nowS) continue;
       const p = armyPosAt(w, nowS);
-      const [r, h] = w.kind === 'mine' ? [2.2, 2.4] : w.kind === 'troll' ? [3.4, 11] : w.kind === 'turret' ? [2.6, 6] : [(w.men ?? 10) > 10 ? 4.2 : 3.2, 3.4];
+      const [r, h] = w.kind === 'mine' ? [2.2, 2.4] : w.kind === 'troll' ? [3.4 * (w.size ?? 1), 11 * (w.size ?? 1)] : w.kind === 'turret' ? [2.6, 6] : [(w.men ?? 10) > 10 ? 4.2 : 3.2, 3.4];
       stunList.push({ key: w.id, x: p.x, z: p.z, r, h });
     }
     stunAura.sync(stunList, s);
@@ -1235,6 +1338,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       for (const a of msg.armies ?? []) if (a.boosting && a.owner !== myId) boostSeen.set(a.id, performance.now()); // (étape 695 : le boost des autres)
       for (const a of msg.armies ?? []) if (a.dyingAt != null && !dying.has(a.id)) { dying.add(a.id); armies.overheat(a.id, Math.max(1, 2000 - (clock() - a.dyingAt))); } // (étape 697 : une reconnexion)
       if (msg.pickups) pickups.set(msg.pickups);
+      if (msg.bolts) { const ids = new Set(msg.bolts.map((b) => b.id)); for (const id of [...bolts.keys()]) if (!ids.has(id)) dropBolt(id); for (const b of msg.bolts) addBolt(b); } // (étape 738)
       if (msg.meteors) { const ids = new Set(msg.meteors.map((m) => m.id)); for (const id of [...meteors.keys()]) if (!ids.has(id)) dropMeteor(id); for (const m of msg.meteors) addMeteor(m); } // (étape 736 : une reconnexion, une reprise)
       if (msg.gears && myId) gears = msg.gears[myId] ?? 0; // (étape 669 : montré par setList — et ci-dessous, ma tourelle détruite)
       if (msg.cleared && cleared === null && !ended) showNext(level.n + 1); // (étape 671 : une reconnexion, niveau gagné)
@@ -1312,6 +1416,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         effects.mineBlast(msg.x, msg.z, msg.r ?? 10); // (étape 710 : l'explosion de la Guerre des Dieux-Rois — la boule couvre sa zone)
         playSfx(SFX_MINE_BOOM, { volume: mine ? 0.85 : 0.5 });
       }
+      if (msg?.type === 'boss_bolt') { syncClock(msg.serverTime); addBolt(msg); } // (étape 738 : la foudre du boss annoncée)
+      if (msg?.type === 'bolt_hit') for (const h of msg.hits ?? []) { const t = armyList.find((a) => a.id === h.id); if (t) t.hp = h.hp; } // (… qui frappe)
       if (msg?.type === 'meteor_warn') { syncClock(msg.serverTime); addMeteor(msg); } // (étape 736 : une météorite annoncée — sa zone d'impact)
       if (msg?.type === 'meteor_hit') { // (… son impact : les tourelles touchées)
         for (const h of msg.hits ?? []) { const t = armyList.find((a) => a.id === h.id); if (t) t.hp = h.hp; }
@@ -1404,6 +1510,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         });
         list.push({ id: 60, owner: 'w', kind: 'troll', hp: 200, maxHp: 200, x: X + 80, z: Z + 30, path: [[X + 80, Z + 90]], at: 0, speed: 3 }); // (étape 723 : le géant…)
         list.push({ id: 61, owner: 'w', kind: 'troll', hp: 200, maxHp: 200, x: X + 100, z: Z + 30, path: [], at: 0, speed: 3, quakeUntil: Infinity }); // (… et son séisme)
+        list.push({ id: 63, owner: 'w', kind: 'troll', dark: true, boss: true, size: BOSS.size, hp: 1000, maxHp: 1000, x: X + 140, z: Z + 30, path: [], at: 0, speed: 3, quakeUntil: Infinity }); // (étape 738 : le boss)
         list.push({ id: 62, owner: 'w', kind: 'infantry', men: 20, hp: 50, maxHp: 50, unitHp: 2.5, x: X + 120, z: Z + 30, path: [], at: 0, speed: 3 });
         for (const a of list) a.popFull = true;
         warm.set(list, () => ENEMY_COLOR, true);
@@ -1429,6 +1536,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
           const sk = createSky({ scene: root, groundY, effects: fx, strike: () => {} });
           sk.add([{ kind: 'meteor', x: X + 60, z: Z + 20, r: METEOR.radius, at: 1000, fallMs: 1800 }, { kind: 'meteor', x: X + 80, z: Z + 20, r: METEOR.radius, at: 400, fallMs: 1800 }], 0, 0);
           sk.update(0); sk.update(500);
+          const bm = boltMark(root); bm.node.position.set(X + 100, groundY, Z + 20); // (étape 738 : la foudre du boss — l'alerte, la zone, les éclairs)
+          const bm2 = boltMark(root); bm2.node.position.set(X + 120, groundY, Z + 20); bm2.warn.visible = false;
+          for (let k = 0; k < 4; k++) zap(root, X + 120 + k, Z + 20, groundY, fx);
         }
         const gm = warm.gunnerShot(40, X + 20, Z + 100);
         fx?.volley(gm ?? [[X + 20, 1.5, Z + 60]], X + 20, Z + 100);
@@ -1494,11 +1604,11 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', noMenu);
       if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); }
-      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); markGeo.dispose(); ruler.geometry.dispose(); rulerMat.dispose(); armies.dispose(); effects.dispose(); for (const tr of boostTrails.values()) tr.dispose(); pickups.dispose(); shieldFx.dispose(); stunAura.dispose(); sky.dispose(); meteorRingGeo.dispose(); meteorFillGeo.dispose(); meteorRingMat.dispose(); meteorFillMat.dispose(); meteorIconMat.dispose(); meteorIconTex.dispose(); } catch (err) { console.error(err); }
+      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); markGeo.dispose(); ruler.geometry.dispose(); rulerMat.dispose(); armies.dispose(); effects.dispose(); for (const tr of boostTrails.values()) tr.dispose(); pickups.dispose(); shieldFx.dispose(); stunAura.dispose(); sky.dispose(); boltRingGeo.dispose(); boltEdgeGeo.dispose(); for (const m of [boltRingMat, boltFillMat, boltLiveMat, boltEdgeMat, boltIconMat, boltZigMat]) m.dispose(); boltIconTex.dispose(); for (const b of zigPool) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); } meteorRingGeo.dispose(); meteorFillGeo.dispose(); meteorRingMat.dispose(); meteorFillMat.dispose(); meteorIconMat.dispose(); meteorIconTex.dispose(); } catch (err) { console.error(err); }
       island.dispose(); scenery.dispose(); ocean?.dispose(); falls?.dispose();
       markMat.dispose(); zoneGeo.dispose();
       spawnFillGeo.dispose(); spawnRingGeo.dispose(); spawnFillMat.dispose(); spawnRingMat.dispose(); spawnFill.dispose(); spawnRing.dispose(); // (étape 714)
-      foeZoneGeo.dispose(); foeFillGeo.dispose(); giantZoneGeo.dispose(); giantFillGeo.dispose(); for (const m of [foeLine, foeLineHot, foeFill, foeFillHot]) m.dispose(); // (étape 676) // (la forme de l'arc est partagée : sel-ring.js)
+      foeZoneGeo.dispose(); foeFillGeo.dispose(); giantZoneGeo.dispose(); giantFillGeo.dispose(); bossZoneGeo.dispose(); bossFillGeo.dispose(); for (const m of [foeLine, foeLineHot, foeFill, foeFillHot]) m.dispose(); // (étape 676) // (la forme de l'arc est partagée : sel-ring.js)
       for (const m of zoneMeshes.values()) m.material.dispose();
       setGameSettings(null); keySettings.dispose();
       container.style.userSelect = container.style.webkitUserSelect = prevSelect;
