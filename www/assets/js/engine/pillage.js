@@ -130,6 +130,12 @@ export const SPAWN_MS = 20000;
 export const SHOT_BLAST = 1;           // m : le souffle d'un tir autour de l'impact (étape 660 : il doit atteindre le contour d'une mine)
 export const TURRET_R = 2;             // m : la boule de la tourelle (army-models.js : TURRET_BALL_R 1,94)
 /**
+ * Étape 725 : la COLLISION entre les tourelles des joueurs — deux boules ne se chevauchent pas (TURRET_GAP : de centre à centre).
+ * Chez soi, sa tourelle est repoussée et glisse le long de l'autre (separateTurret) ; le serveur ne refuse une position que si
+ * elle s'enfonce de plus de TURRET_GAP_TOL dans une autre en s'en rapprochant (le retard du réseau : pas d'à-coups).
+ */
+export const TURRET_GAP = 2 * TURRET_R, TURRET_GAP_TOL = 1.5;
+/**
  * Étape 659 : la mine — ses PV, ses dégâts (en touchant une tourelle), sa vitesse. Étape 660 : `radius`, son contour (le corps et
  * ses six pattes : ~1,96 m au modèle) ; `touch`, la distance (centre à centre) où elle touche une tourelle.
  */
@@ -690,6 +696,25 @@ function foeStep(game, map, f, p, t, best, events, now) {
   hurt(game, t, dmg, events, now);
 }
 
+/**
+ * Étape 725 : la position `s` ({ x, z, vx, vz, … }) de ma tourelle, sortie des autres tourelles (`others` : [{ x, z }]) — poussée
+ * au bord de chacune, sa vitesse vers elle retirée (elle glisse le long) ; si la poussée la mettait hors de l'île : `prev`, arrêtée.
+ */
+export function separateTurret(map, s, prev, others) {
+  const out = { ...s };
+  for (let pass = 0; pass < 2; pass++) for (const o of others) {
+    let dx = out.x - o.x, dz = out.z - o.z, d = Math.hypot(dx, dz);
+    if (d >= TURRET_GAP) continue;
+    if (d < 1e-3) { dx = (prev?.x ?? out.x + 1) - o.x || 1; dz = (prev?.z ?? out.z) - o.z; d = Math.hypot(dx, dz) || 1; }
+    const nx = dx / d, nz = dz / d;
+    out.x = o.x + nx * TURRET_GAP; out.z = o.z + nz * TURRET_GAP;
+    const vn = (out.vx ?? 0) * nx + (out.vz ?? 0) * nz;
+    if (vn < 0) { out.vx -= vn * nx; out.vz -= vn * nz; }
+  }
+  if (map && !walkableAt(map, out.x, out.z)) return { ...s, x: prev?.x ?? s.x, z: prev?.z ?? s.z, vx: 0, vz: 0 };
+  return out;
+}
+
 /** Ma tourelle a bougé (ou tourné la tête) : msg = { x, z, aim }. Refusé (avec la bonne position) si c'est impossible. */
 export function drive(game, playerId, msg, now) {
   const { x, z, aim } = msg ?? {};
@@ -706,6 +731,12 @@ export function drive(game, playerId, msg, now) {
   const mult = now - (t.boostedAt ?? -Infinity) < 1500 ? BOOST_MULT : 1;
   const reach = turretStats(t.stats).speed * mult * Math.max(0, now - (t.movedAt ?? t.at)) / 1000 * 1.5 + 2; // (de la marge : le réseau groupe parfois deux messages)
   if (Math.hypot(x - t.x, z - t.z) > reach || !walkableAt(mapOf(game), x, z)) return fail('bad_position', { silent: true, fix: { id: t.id, x: t.x, z: t.z } });
+  // (étape 725 : pas à travers une autre tourelle — refusé seulement si elle s'y enfonce trop, en s'en rapprochant)
+  for (const o of game.armies) {
+    if (o === t) continue;
+    const dNew = Math.hypot(x - o.x, z - o.z);
+    if (dNew < TURRET_GAP - TURRET_GAP_TOL && dNew < Math.hypot(t.x - o.x, t.z - o.z) - 0.01) return fail('bad_position', { silent: true, fix: { id: t.id, x: t.x, z: t.z } });
+  }
   if (t.x !== x || t.z !== z) t.movedAt = now;
   t.x = round2(x);
   t.z = round2(z);

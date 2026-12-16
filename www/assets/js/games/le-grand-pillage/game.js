@@ -30,7 +30,7 @@
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { GIANT, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY } from '../../engine/pillage.js';
+import { GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -898,7 +898,12 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       if (frozen) { mx = mz = 0; me.vx = me.vz = 0; }
       boosting = !frozen && fuel > 0 && (held.has(keys.boost) || now < tapUntil);
       if (boosting) fuel = Math.max(0, fuel - dt);
+      const prev = { x: me.x, z: me.z };
       Object.assign(me, stepTurret(map, me, Math.sign(mx), Math.sign(mz), dt, boosting ? boosted(st) : st));
+      // (étape 725 : les tourelles des autres joueurs — la mienne ne les traverse pas, elle glisse le long)
+      const others = [];
+      for (const a of armyList) if (a.id !== t.id) { const o = shown.get(a.id); if (o) others.push(o); }
+      if (others.length) Object.assign(me, separateTurret(map, me, prev, others));
       driving = !!(mx || mz);
       // F maintenue : le cercle de visée va et vient entre le plus court et la portée
       if (held.has(keys.aim)) {

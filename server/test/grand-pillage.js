@@ -802,6 +802,26 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.deepEqual([res.shot.hits[0]?.id, res.shot.hits[0]?.hp, res.shot.gain], [w.id, 0, 50]);
   });
 
+  await step('étape 725 : les tourelles des joueurs ne se traversent pas — repoussée et elle glisse le long ; le serveur garde une tolérance', async () => {
+    assert.deepEqual([pill.TURRET_GAP, pill.TURRET_GAP_TOL], [4, 1.5]);
+    // (chez soi : poussée au bord de l'autre, sa vitesse vers elle retirée, celle le long gardée)
+    const o = { x: 0, z: 0 };
+    let s2 = pill.separateTurret(null, { x: 3, z: 0, vx: -4, vz: 2 }, { x: 3.2, z: 0 }, [o]);
+    assert.ok(Math.abs(Math.hypot(s2.x, s2.z) - 4) < 1e-9, 'au contact');
+    assert.deepEqual([s2.vx, s2.vz], [0, 2], 'elle glisse');
+    s2 = pill.separateTurret(null, { x: 5, z: 0, vx: -4, vz: 0 }, { x: 5.2, z: 0 }, [o]);
+    assert.deepEqual([s2.x, s2.vx], [5, -4], 'loin : rien');
+    // (le serveur)
+    const g = pill.newGame([{ id: 'a', color: 0 }, { id: 'b', color: 1 }], 0, 69);
+    const [ta, tb] = g.armies, now = g.levelAt + 1000;
+    Object.assign(ta, { x: 0, z: 0, movedAt: now - 1000 }); Object.assign(tb, { x: 6, z: 0 });
+    assert.ok(pill.drive(g, 'a', { x: 2.8, z: 0, aim: 0 }, now).ok, 'un léger chevauchement (le réseau) : accepté');
+    ta.movedAt = now;
+    const r = pill.drive(g, 'a', { x: 4, z: 0, aim: 0 }, now + 500);
+    assert.deepEqual([!!r.ok, r.code, ta.x], [false, 'bad_position', 2.8], 'trop enfoncée : refusée, remise en place');
+    assert.ok(pill.drive(g, 'a', { x: 2.5, z: 0, aim: 0 }, now + 600).ok, 'en s\'éloignant : toujours permis');
+  });
+
   await step('le collider des mines épouse leur contour : un tir les touche si son souffle atteint l\'araignée', async () => {
     assert.equal(pill.MINE_HIT, pill.MINE.radius + pill.SHOT_BLAST);
     assert.ok(pill.MINE.radius >= 1.9 && pill.MINE_HIT > 2.5, 'un peu plus large qu\'avant (2,5 m)');
