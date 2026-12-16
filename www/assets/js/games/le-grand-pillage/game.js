@@ -100,6 +100,15 @@ const AIM_SWEEP_S = 1.2; // s pour aller d'un bout à l'autre
 const AIM_WIDTH = SEL_RING_WIDTH * 2, AIM_SPIN = SEL_RING_SPIN * 2; // (étape 659 : le trait deux fois plus épais, deux fois plus vite)
 // Étape 656 : les caractéristiques montrées (dans cet ordre) : leur nom, leurs couleurs (le dégradé), leur icône, la valeur réelle
 const svg = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+/** Étape 706 : la roue crantée en 2D (le contour de gear-icon.js : 10 dents), dorée — pour l'infobulle des boutons « +1 ». */
+const GEAR_SVG = (() => {
+  const teeth = 10, step = (Math.PI * 2) / teeth, rOut = 11, rIn = 8.6, pts = [];
+  for (let i = 0; i < teeth; i++) {
+    const a = i * step;
+    for (const [t, r] of [[a, rIn], [a + step * 0.12, rOut], [a + step * 0.42, rOut], [a + step * 0.54, rIn], [a + step * 0.77, rIn]]) pts.push(`${(12 + Math.cos(t) * r).toFixed(2)},${(12 + Math.sin(t) * r).toFixed(2)}`);
+  }
+  return `<svg viewBox="0 0 24 24" width="18" height="18" style="display:block"><path fill-rule="evenodd" fill="#ffc63a" stroke="#8a5a14" stroke-width=".8" stroke-linejoin="round" d="M${pts.join('L')}Z M15.3,12a3.3,3.3 0 1,0 -6.6,0a3.3,3.3 0 1,0 6.6,0Z"/></svg>`;
+})();
 const STAT_UI = [
   { key: 'range', label: 'Portée', c1: '#ea580c', c2: '#fbbf24', icon: svg('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/>'), real: (v) => `${fr(v)} m` },
   { key: 'reload', label: 'Recharge', c1: '#6d28d9', c2: '#c084fc', icon: svg('<path d="M7 3h10M7 21h10"/><path d="M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/>'), real: (v) => `${fr(v, 2)} s entre deux tirs` },
@@ -233,6 +242,27 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const gearIcon = createGearIcon({ renderer, slot: gearSlot });
 
   // En haut à gauche : plein écran, volume, puis la sortie et les paramètres du salon (rendus à leur place à la fin)
+  // Étape 706 : l'infobulle des boutons « +1 » / « +10 » — seulement le prix, et l'icône de la roue crantée (une infobulle du
+  // navigateur ne montre pas d'image) ; celle de la case (title) se tait pendant ce temps
+  const costTip = document.createElement('div');
+  costTip.style.cssText = 'position:fixed;z-index:50;pointer-events:none;display:none;align-items:center;gap:.3rem;padding:.25rem .55rem;border-radius:8px;background:rgba(10,12,24,.88);border:1px solid rgba(255,214,120,.45);color:#fff;font-weight:800;font-size:.95rem;line-height:1;box-shadow:0 3px 12px rgba(0,0,0,.4);font-variant-numeric:tabular-nums;white-space:nowrap';
+  container.append(costTip);
+  let costTipFor = null;
+  function showCostTip(btn, box) {
+    costTipFor = btn;
+    if (box.title) { box.dataset.tip = box.title; box.title = ''; }
+    if (btn.dataset.max) costTip.textContent = 'Niveau maximum';
+    else costTip.innerHTML = `<span>${UPGRADE_COST}</span>${GEAR_SVG}`;
+    const r = btn.getBoundingClientRect();
+    costTip.style.display = 'flex';
+    costTip.style.left = `${r.right + 8}px`;
+    costTip.style.top = `${r.top + r.height / 2 - costTip.offsetHeight / 2}px`;
+  }
+  function hideCostTip(box) {
+    costTipFor = null;
+    costTip.style.display = 'none';
+    if (box && box.dataset.tip) { box.title = box.dataset.tip; delete box.dataset.tip; }
+  }
   const topLeft = document.createElement('div');
   topLeft.className = 'dn-topleft';
   const topRow = document.createElement('div');
@@ -298,7 +328,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       plus.textContent = u.key === 'hp' ? '+10' : '+1'; // (étape 671 : sans le prix dessous — il est dans l'infobulle ; étape 688 : les PV, +10 d'un coup)
       plus.style.cssText = 'flex:none;pointer-events:auto;display:flex;align-items:center;justify-content:center;font-size:1rem;font-weight:800;line-height:1;width:2.6rem;height:2.4rem;padding:0;border-radius:9px;cursor:pointer;color:#fff;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.55);text-shadow:0 1px 2px rgba(0,0,0,.5);transition:transform .08s,background .15s,opacity .15s';
       plus.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
-      plus.addEventListener('click', (e) => { e.preventDefault(); if (plus.disabled) return; plus.style.transform = 'scale(.9)'; setTimeout(() => { plus.style.transform = ''; }, 90); onUpgradeStat?.(u.key); });
+      plus.addEventListener('pointerenter', () => showCostTip(plus, box)); // (étape 706 : le prix seul, avec la roue crantée)
+      plus.addEventListener('pointerleave', () => hideCostTip(box));
+      plus.addEventListener('click', (e) => { e.preventDefault(); if (plus.dataset.off) return; plus.style.transform = 'scale(.9)'; setTimeout(() => { plus.style.transform = ''; }, 90); onUpgradeStat?.(u.key); });
       box.append(plus);
     }
     stats.append(box);
@@ -317,7 +349,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       shownLevels[u.key] = lv;
       value.textContent = u.gauge ? '' : u.raw ? fr(statValue(u.key, lv), 0) : String(lv); // (étape 661 : les PV et les dégâts, tels quels ; 663 : le boost, sa jauge seule)
       if (!u.gauge) fill.style.width = `${(lv / STAT_MAX_LEVEL) * 100}%`; // (le boost : sa jauge montre la réserve)
-      box.title = `${u.label} : niveau ${lv} sur ${STAT_MAX_LEVEL} — ${u.real(statValue(u.key, lv))}`;
+      const tip = `${u.label} : niveau ${lv} sur ${STAT_MAX_LEVEL} — ${u.real(statValue(u.key, lv))}`;
+      if (box.dataset.tip) box.dataset.tip = tip; else box.title = tip; // (étape 706 : sous l'infobulle d'un « +1 », mise de côté)
     }
   }
   const shownLevels = {};
@@ -328,10 +361,13 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     for (const { u, plus } of statBoxes) {
       if (!plus) continue;
       const max = (shownLevels[u.key] ?? 1) >= STAT_MAX_LEVEL;
-      plus.disabled = ended || max || gears < UPGRADE_COST;
-      plus.style.opacity = plus.disabled ? '.45' : '1';
-      plus.style.cursor = plus.disabled ? 'default' : 'pointer';
-      plus.title = max ? 'Niveau maximum' : `${u.key === 'hp' ? '+10 PV' : '+1 niveau'} — ${UPGRADE_COST} roues crantées`;
+      const off = ended || max || gears < UPGRADE_COST; // (étape 706 : pas l’attribut disabled — le bouton garde son survol, pour l’infobulle)
+      if (off) plus.dataset.off = '1'; else delete plus.dataset.off;
+      plus.setAttribute('aria-disabled', off ? 'true' : 'false');
+      plus.style.opacity = off ? '.45' : '1';
+      plus.style.cursor = off ? 'default' : 'pointer';
+      if (max) plus.dataset.max = '1'; else delete plus.dataset.max; // (étape 706 : l'infobulle maison — showCostTip)
+      if (costTipFor === plus) showCostTip(plus, plus.parentElement);
     }
   }
   showStats(baseLevels());

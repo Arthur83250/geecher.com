@@ -11,7 +11,7 @@ import { mergeColored } from '../../biomes/abondance/rivers.js';
 import { MUSHROOMS } from '../../biomes/abondance/mushroom-model.js';
 
 const ROCK_PATCHES = [1.6, 2.6, 3.8]; // m : le rayon de chaque tache de sol rocheux (3 tailles ; étape 700 : plus petites — 4, 7, 11 avant)
-const MUSHROOM_COUNT = 30;        // (étape 700 : 10 avant)
+const MUSHROOM_COUNT = 20;        // (étape 700 : 10 avant ; étape 706 : 30 → 20)
 const MUSHROOM_SCALE = 0.72;      // (l'asset fait ~2,85 m : ici ~1,6 à 2,5 m ; étape 702 : × 2)
 const PEBBLE_PILES = 20;          // (étape 700 : 10 avant)
 const EDGE = 6;                   // m : la marge au bord de l'île
