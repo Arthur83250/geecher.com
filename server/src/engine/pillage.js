@@ -146,18 +146,16 @@ export const MINE = Object.freeze({ hp: 10, damage: 50, speedMult: 0.5, radius: 
 /** Étape 660 : la distance (de l'impact au centre d'une mine) à laquelle un tir la touche. */
 export const MINE_HIT = MINE.radius + SHOT_BLAST;
 /** Les niveaux : leurs ennemis. */
-// (étape 724 : les niveaux du nouveau tableau niveaux.xlsx — les armées de 10 PV, puis celles de 50 PV aux niveaux 9 et 10)
+// (étape 724 : les niveaux du tableau niveaux.xlsx ; étape 728 : le nouveau tableau — 8 niveaux, les armées de 50 PV aux niveaux 7 et 8)
 export const LEVELS = Object.freeze([
-  Object.freeze({ n: 1, warriors: 10, men: 10 }),
-  Object.freeze({ n: 2, pillagers: 10, men: 10 }),
-  Object.freeze({ n: 3, gunners: 10, men: 10 }),
-  Object.freeze({ n: 4, warriors: 10, pillagers: 10, men: 10 }),
-  Object.freeze({ n: 5, pillagers: 10, gunners: 10, men: 10 }),
-  Object.freeze({ n: 6, warriors: 8, pillagers: 8, gunners: 8, men: 10 }),
-  Object.freeze({ n: 7, pillagers: 20, men: 10 }),
-  Object.freeze({ n: 8, gunners: 20, men: 10 }),
-  Object.freeze({ n: 9, warriors50: 5, pillagers50: 5, men: 10 }),
-  Object.freeze({ n: 10, warriors50: 5, pillagers50: 5, gunners50: 5, men: 10 }),
+  Object.freeze({ n: 1, warriors: 20, men: 10 }),
+  Object.freeze({ n: 2, warriors: 10, pillagers: 10, men: 10 }),
+  Object.freeze({ n: 3, warriors: 10, gunners: 10, men: 10 }),
+  Object.freeze({ n: 4, pillagers: 10, gunners: 10, men: 10 }),
+  Object.freeze({ n: 5, pillagers: 25, men: 10 }),
+  Object.freeze({ n: 6, gunners: 25, men: 10 }),
+  Object.freeze({ n: 7, warriors50: 10, pillagers50: 10, gunners50: 10, men: 10 }),
+  Object.freeze({ n: 8, pillagers50: 15, gunners50: 15, men: 10 }),
 ]);
 /** Étape 683 : l'île GRANDIT au fil des niveaux — étape 684 : 30 m de rayon au niveau 1, 10 m de plus à chaque niveau. */
 export const RADIUS_BASE = MAP_OPTIONS.radius, RADIUS_STEP = 0; // (étape 687 : 5 m de plus par niveau ; étape 698 : finalement la même île à tous les niveaux — 150 m de diamètre)
