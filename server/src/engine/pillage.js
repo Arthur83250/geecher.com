@@ -113,7 +113,9 @@ export const HEAD_STIFFNESS = 7;       // la tête : un ressort amorti (pulsatio
 export const SHOT_MIN = 4;             // m : le tir le plus court (hors du cercle de sélection de la tourelle)
 export const START_ZONE_COUNT = 5;     // les zones de départ (et donc les joueurs, au plus)
 export const START_ZONE_R = 6;         // m : le rayon d'une zone de départ
-export const LEVEL_COUNTDOWN_MS = 10000; // ms : le décompte au début d'un niveau (ni conduite ni tir) — étape 690 : 10 s (5 avant)
+export const LEVEL_COUNTDOWN_MS = 5000; // ms : le décompte au début d'un niveau (ni conduite ni tir) — étape 690 : 10 s (5 avant) ; étape 712 : 5 s, et rien sur la carte
+/** Étape 712 : après le décompte, les ennemis apparaissent un par un, étalés sur SPAWN_MS (quel que soit le niveau) ; chacun n'agit qu'à son heure. */
+export const SPAWN_MS = 20000;
 export const SHOT_BLAST = 1;           // m : le souffle d'un tir autour de l'impact (étape 660 : il doit atteindre le contour d'une mine)
 export const TURRET_R = 2;             // m : la boule de la tourelle (army-models.js : TURRET_BALL_R 1,94)
 /**
@@ -401,13 +403,15 @@ export function startLevel(game, n, now, def = LEVELS[Math.max(0, Math.min(LEVEL
   }
   const order = [...all]; // (étape 661 : l'heure où chacun apparaît, un par un jusqu'à la fin du décompte — dans un ordre mélangé)
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rand(game) * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-  order.forEach((e, i) => { e.spawnAt = Math.round(game.levelFrom + ((i + 1) / (order.length + 1)) * LEVEL_COUNTDOWN_MS); });
+  // (étape 712 : APRÈS le décompte — le premier à sa fin, le dernier SPAWN_MS plus tard ; chacun part de là à son heure)
+  order.forEach((e, i) => { e.spawnAt = Math.round(game.levelAt + (order.length > 1 ? i / (order.length - 1) : 0) * SPAWN_MS); e.at = e.spawnAt; });
   game.dirty = true;
 }
 
 /** Étape 663 : la tourelle `t` perd `dmg` PV — détruite à 0 (gardée pour le niveau suivant), peut-être la fin de partie. */
 function hurt(game, t, dmg, events, now) {
   if (t.dyingAt != null) return; // (étape 697 : elle surchauffe déjà)
+  if (game.god) return; // (étape 712 : la commande « god » — les tourelles des joueurs ne perdent plus de PV)
   t.hp = Math.max(0, t.hp - dmg);
   if (t.hp > 0) return;
   // (étape 697 : à 0 PV, elle SURCHAUFFE pendant DYING_MS — plus d'action, plus une cible — puis elle explose : destroy)
@@ -495,6 +499,7 @@ export function step(game, now) {
   const map = mapOf(game);
   for (const m of [...game.mines]) {
     if (game.over) break;
+    if ((m.spawnAt ?? 0) > now) continue; // (étape 712 : pas encore apparue)
     let p = minePos(m, now);
     // (étape 710 : la tourelle la plus proche — dans sa zone : elle explose ; sinon elle la poursuit)
     let t = null, best = Infinity;
@@ -524,6 +529,7 @@ export function step(game, now) {
   }
   for (const w of game.warriors ?? []) { // (étape 663 : les guerriers frappent la tourelle qu'ils touchent ; étape 683 : ils vont tout droit, d'un bord de l'île à l'autre)
     if (game.over) break;
+    if ((w.spawnAt ?? 0) > now) continue; // (étape 712 : pas encore apparu)
     const p = armyPosAt(w, now);
     let t = null, best = Infinity;
     for (const a of game.armies) { if (!alive(a)) continue; const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < best) { best = d; t = a; } } // (étape 697 : pas une tourelle qui surchauffe)

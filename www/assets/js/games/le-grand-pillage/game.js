@@ -22,6 +22,7 @@
 // partie » (tout le monde revient au salon) ; à plusieurs, un joueur sans tourelle regarde les autres finir le niveau (spectateur).
 // Étape 661 : les PV et les dégâts s'affichent tels quels (50, 10) — les autres caractéristiques, en niveaux ; pendant le
 // décompte, les ennemis surgissent un par un (de l'échelle 0 à 1), chacun à son heure (spawnAt), jusqu'à la fin du décompte.
+// Étape 712 : le décompte (5 s) ne montre rien ; les ennemis surgissent APRÈS, étalés sur 20 s, pendant que l'on joue déjà.
 // Étape 662 : le BOOST — Espace (maintenu, ou un appui bref) : la tourelle va deux fois plus vite et sa réserve (la jauge de la
 // case « Boost », à gauche) se vide ; des mines lâchent en mourant un bonus (pickups.js : l'icône en hologramme) qui la remplit.
 // Ma tourelle bouge tout de suite, ici (mêmes règles que le serveur : engine/pillage.js), et le serveur vérifie sa position.
@@ -615,6 +616,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   // (étape 661 : une mine n'est montrée qu'à son heure — spawnAt — et surgit de rien)
   const visibleMines = () => { const now = clock(); return mineList.filter((m) => (m.spawnAt ?? 0) <= now); };
   let minesShown = 0;
+  let popFrom = null; // (étape 712 : l'heure du dernier coup d'œil — un ennemi apparu depuis : son « pop »)
   // (étape 674 : la tourelle de chaque joueur a l'asset de la tourelle ancienne d'Atlasien — ses règles restent celles de la tourelle ;
   // la tourelle mécanique, la boule, est celle des tourelles ennemies)
   const ancientOf = new WeakMap();
@@ -896,10 +898,13 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     for (const [id, h] of otherBoostSfx) if (!boostIds.has(id)) { h.stop(MOTOR_FADE_S); otherBoostSfx.delete(id); }
     if (ended) { mark.visible = false; hpBar.style.display = 'none'; reload.style.display = 'none'; } // (étape 697 : la fin de partie — plus que les assets)
     for (const id of dying) { const p = !ended && shown.get(id); if (p && !document.hidden) effects.emitSmoke(`heat${id}`, p.x, GROUND_Y + 7.5, p.z, dt, 10); } // (étape 697 : elle fume en surchauffant)
-    // Étape 661 : les ennemis surgissent un par un pendant le décompte
-    if (mineList.some((m) => (m.spawnAt ?? 0) <= clock()) && visibleMines().length !== minesShown) {
-      if (visibleMines().length > minesShown && clock() < level.at) playSfx(SFX_POPS[Math.floor(Math.random() * SFX_POPS.length)], { volume: 0.6 }); // (étape 690 : un ennemi apparaît)
-      pushArmies(true);
+    // Étape 661 : les ennemis surgissent un par un (étape 712 : après le décompte, étalés sur 20 s — pendant que l'on joue)
+    {
+      const nowC = clock();
+      const popped = !ended && popFrom !== null && mineList.some((m) => (m.spawnAt ?? 0) > popFrom && (m.spawnAt ?? 0) <= nowC);
+      popFrom = nowC;
+      if (popped) playSfx(SFX_POPS[Math.floor(Math.random() * SFX_POPS.length)], { volume: 0.6 }); // (étape 690 : un ennemi apparaît)
+      if (popped || (mineList.some((m) => (m.spawnAt ?? 0) <= nowC) && visibleMines().length !== minesShown)) pushArmies(true);
     }
     if (!ended) updateFoeZones(clock()); else for (const z of foeZones.values()) z.node.visible = false; // (étape 676 ; étape 697 : plus à la fin de partie)
     const fights = []; // (étape 696 : les armées qui attaquent — leur son)

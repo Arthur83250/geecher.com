@@ -1523,12 +1523,17 @@ class RoomManager {
     return { ok: true };
   }
 
-  /** Étape 664 : Le Grand Pillage — les commandes de la console : « niveau N » (aller au niveau N). */
+  /** Étape 664 : Le Grand Pillage — les commandes de la console : « niveau N » (aller au niveau N) ; étape 712 : « god » (invincibles). */
   #pillageCheat(room, player, text, reply, now) {
     const game = room.game;
     if (room.phase !== 'playing' || game.over) return reply(false, 'Aucune partie en cours.');
     const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(' ');
-    if (words.length !== 2 || words[0] !== 'niveau') return reply(false, 'Commande inconnue (niveau N).');
+    if (words.length === 1 && words[0] === 'god') { // (étape 712 : les tourelles des joueurs invincibles — la même commande l'enlève)
+      game.god = !game.god;
+      this.log('cheat', room.code, player.id, 'god', game.god);
+      return reply(true, game.god ? 'Mode dieu : les tourelles ne perdent plus de PV.' : 'Mode dieu désactivé.');
+    }
+    if (words.length !== 2 || words[0] !== 'niveau') return reply(false, 'Commande inconnue (niveau N, god).');
     const n = Number(words[1]), max = pillage.LEVELS.length;
     if (!/^\d{1,3}$/.test(words[1]) || n < 1 || n > max) return reply(false, `Usage : niveau N (N de 1 à ${max}).`);
     this.log('cheat', room.code, player.id, 'niveau', n);
