@@ -89,11 +89,11 @@ export const PASSIVE_STATS = Object.freeze(['range', 'reload', 'speed', 'hp', 'd
 export const TURRET_DAMAGE = TURRET_STATS.damage.base; // (étape 753 : les dégâts au niveau 1 — une caractéristique de nouveau)
 export const STARTUP_S = 1;
 export const UPGRADE_COST = 10;
-export const GEARS_PER_KILL = 6; // (étape 759 : 6 roues par ennemi, à chaque joueur)
+export const GEARS_PER_KILL = 5; // (étape 759 : partagées, à chaque joueur ; étape 761 : 5 roues par ennemi)
 /**
  * Étape 719 : les roues crantées d'un ennemi détruit, par sorte. Étape 758 : tous les ennemis en rapportent autant, quels que
- * soient leurs PV ; un boss, BOSS_GEARS. Étape 759 : 6 par ennemi, PARTAGÉES — chaque joueur les gagne, pas seulement le tireur
- * (à 1 comme à 5 joueurs, chacun peut tout maxer vers le niveau 45).
+ * soient leurs PV ; un boss, BOSS_GEARS. Étape 759 : PARTAGÉES — chaque joueur les gagne, pas seulement le tireur ; étape 761 : 5 par ennemi
+ * (à 1 comme à 5 joueurs, chacun gagne autant).
  */
 export const GEARS = Object.freeze({ infantry: GEARS_PER_KILL, saboteur: GEARS_PER_KILL, archer: GEARS_PER_KILL, mine: GEARS_PER_KILL, turret: GEARS_PER_KILL, giant: GEARS_PER_KILL });
 export const BOSS_GEARS = 50; // (étape 758 : un boss détruit — à chaque joueur)
