@@ -89,12 +89,13 @@ export const PASSIVE_STATS = Object.freeze(['range', 'reload', 'speed', 'hp', 'd
 export const TURRET_DAMAGE = TURRET_STATS.damage.base; // (étape 753 : les dégâts au niveau 1 — une caractéristique de nouveau)
 export const STARTUP_S = 1;
 export const UPGRADE_COST = 10;
-export const GEARS_PER_KILL = 10; // (l'ancien barème — étape 719 : GEARS, par sorte d'ennemi)
+export const GEARS_PER_KILL = 6; // (étape 759 : 6 roues par ennemi, à chaque joueur)
 /**
- * Étape 719 : les roues crantées d'un ennemi détruit, par sorte. Étape 758 : tous les ennemis en rapportent 10 — quels que soient
- * leurs PV (une armée de 50 PV aussi) — au seul tireur ; un boss en fait gagner BOSS_GEARS à tous les joueurs.
+ * Étape 719 : les roues crantées d'un ennemi détruit, par sorte. Étape 758 : tous les ennemis en rapportent autant, quels que
+ * soient leurs PV ; un boss, BOSS_GEARS. Étape 759 : 6 par ennemi, PARTAGÉES — chaque joueur les gagne, pas seulement le tireur
+ * (à 1 comme à 5 joueurs, chacun peut tout maxer vers le niveau 45).
  */
-export const GEARS = Object.freeze({ infantry: 10, saboteur: 10, archer: 10, mine: 10, turret: 10, giant: 10 });
+export const GEARS = Object.freeze({ infantry: GEARS_PER_KILL, saboteur: GEARS_PER_KILL, archer: GEARS_PER_KILL, mine: GEARS_PER_KILL, turret: GEARS_PER_KILL, giant: GEARS_PER_KILL });
 export const BOSS_GEARS = 50; // (étape 758 : un boss détruit — à chaque joueur)
 export const GEARS_BASE_HP = 10; // (les PV d'une armée de base : 10 soldats d'1 PV)
 export function gearsOf(e) {
@@ -1249,12 +1250,10 @@ export function fire(game, playerId, msg, now) {
     if (w.hp <= 0) { game.warriors = game.warriors.filter((o) => o !== w); const d = dropOf(game, w, p.x, p.z); if (d) drops.push(d); }
   }
   const gain = best && best.e.hp <= 0 ? gearsOf(best.e) : 0; // (étape 669 : les roues crantées gagnées ; étape 719 : selon l'ennemi)
-  const everyone = gain && (best.e.boss || best.e.giant); // (étape 758 : un boss — des roues pour tous les joueurs)
-  game.gears ??= {};
-  if (everyone) for (const id of new Set([...Object.keys(game.gears), ...game.armies.map((a) => a.owner), playerId])) game.gears[id] = (game.gears[id] ?? 0) + gain;
-  else if (gain) game.gears[playerId] = (game.gears[playerId] ?? 0) + gain;
+  game.gears ??= {}; // (étape 758 : un boss ; étape 759 : tout ennemi — des roues pour chaque joueur)
+  if (gain) for (const id of new Set([...Object.keys(game.gears), ...game.armies.map((a) => a.owner), playerId])) game.gears[id] = (game.gears[id] ?? 0) + gain;
   game.dirty = true;
-  return { ok: true, shot: { type: 'turret_shot', id: t.id, owner: playerId, x: t.x, z: t.z, aim: round2(aim), tx, tz, hits, drops, gatling: round2(t.gatling ?? 0), ...(gain && { gain, gears: game.gears[playerId] }), ...(everyone && { bossGears: { ...game.gears } }), serverTime: now } };
+  return { ok: true, shot: { type: 'turret_shot', id: t.id, owner: playerId, x: t.x, z: t.z, aim: round2(aim), tx, tz, hits, drops, gatling: round2(t.gatling ?? 0), ...(gain && { gain, gears: game.gears[playerId], allGears: { ...game.gears } }), serverTime: now } };
 }
 
 /**

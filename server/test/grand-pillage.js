@@ -605,16 +605,18 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     let res = pill.fire(g, 'a', { aim, dist: 8 }, now);
     assert.deepEqual(res.shot.hits.map((h) => [h.id, h.hp]), [[near, 0]], 'étape 670 : une seule unité touchée — la plus proche de l\'impact');
     assert.equal(g.mines.length, 4);
-    assert.deepEqual([res.shot.gain, res.shot.gears], [10, 10], 'une mine : 10 roues, au tireur');
+    assert.deepEqual([res.shot.gain, res.shot.gears, res.shot.allGears], [6, 6, { a: 6, b: 6 }], 'une mine : 6 roues, à chaque joueur (étape 759)');
     res = pill.fire(g, 'a', { aim, dist: 8 }, now + 3000);
     assert.equal(res.shot.hits.length, 1);
-    assert.deepEqual([res.shot.gain, res.shot.gears, g.gears.a ?? 0, g.gears.b ?? 0], [10, 20, 20, 0], 'la deuxième, au tir suivant');
-    assert.deepEqual(pill.armiesMessage(g, now).gears, { a: 20 });
+    assert.deepEqual([res.shot.gain, res.shot.gears, g.gears.a ?? 0, g.gears.b ?? 0], [6, 12, 12, 12], 'la deuxième, au tir suivant — partagées');
+    assert.deepEqual(pill.armiesMessage(g, now).gears, { a: 12, b: 12 });
+    g.gears.b = 9;
     assert.equal(pill.upgradeStat(g, 'b', { stat: 'range' }).code, 'not_enough_gears');
     assert.equal(pill.upgradeStat(g, 'a', { stat: 'boost' }).code, 'bad_message', 'le boost : une capacité active');
     assert.equal(pill.upgradeStat(g, 'a', { stat: 'head' }).code, 'bad_message');
     assert.ok(pill.PASSIVE_STATS.includes('damage'), 'étape 753 : les dégâts, de nouveau améliorables');
     assert.equal(pill.upgradeStat(g, 'a', { stat: 'startup' }).code, 'bad_message', 'étape 678 : ni d\'accélération');
+    g.gears.a = 20; // (étape 759 : 12 roues — deux améliorations à 10)
     let up = pill.upgradeStat(g, 'a', { stat: 'range' });
     assert.ok(up.ok);
     assert.deepEqual([up.event.type, up.event.stat, up.event.level, up.event.gears, ta.stats.range], ['stat_up', 'range', 2, 10, 2]);
@@ -750,18 +752,18 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
       assert.equal(pill.fire(g2, 'a', { aim, dist: 8 }, at).shot.hits[0]?.hp, 50 - 10 * k);
     }
     assert.ok(!g2.warriors.includes(foe));
-    assert.equal(g2.gears.a, 10); // (étape 719 : une tourelle ; étape 758 : 10 roues, comme tous)
+    assert.equal(g2.gears.a, 6); // (étape 719 : une tourelle ; étape 759 : 6 roues, comme tous)
   });
 
   await step('étape 719 : les roues crantées selon l\'ennemi détruit (guerrier 2, pilleur 5, canonnier 8, mine 10, tourelle 20, géant 50) — une armée deux fois plus grosse, le double', async () => {
     // (étape 758 : tous les ennemis — 10 roues, quels que soient leurs PV)
-    assert.deepEqual({ ...pill.GEARS }, { infantry: 10, saboteur: 10, archer: 10, mine: 10, turret: 10, giant: 10 });
-    assert.equal(pill.gearsOf({ kind: 'infantry', men: 10, maxHp: 10 }), 10);
-    assert.equal(pill.gearsOf({ kind: 'infantry', men: 20, maxHp: 50 }), 10, '50 PV : 10 roues aussi');
-    assert.equal(pill.gearsOf({ kind: 'saboteur', men: 3, maxHp: 10 }), 10);
-    assert.equal(pill.gearsOf({ kind: 'archer', men: 10, maxHp: 10, dark: true }), 10, 'obscur : 10 aussi');
-    assert.equal(pill.gearsOf({ kind: 'mine', maxHp: 10 }), 10);
-    assert.equal(pill.gearsOf({ kind: 'turret', maxHp: 50 }), 10);
+    assert.deepEqual({ ...pill.GEARS }, { infantry: 6, saboteur: 6, archer: 6, mine: 6, turret: 6, giant: 6 }); // (étape 759 : 6)
+    assert.equal(pill.gearsOf({ kind: 'infantry', men: 10, maxHp: 10 }), 6);
+    assert.equal(pill.gearsOf({ kind: 'infantry', men: 20, maxHp: 50 }), 6, '50 PV : 6 roues aussi');
+    assert.equal(pill.gearsOf({ kind: 'saboteur', men: 3, maxHp: 10 }), 6);
+    assert.equal(pill.gearsOf({ kind: 'archer', men: 10, maxHp: 10, dark: true }), 6, 'obscur : 6 aussi');
+    assert.equal(pill.gearsOf({ kind: 'mine', maxHp: 10 }), 6);
+    assert.equal(pill.gearsOf({ kind: 'turret', maxHp: 50 }), 6);
     // (un vrai tir : un canonnier de 10 PV, détruit — 10 roues)
     const g = pill.newGame([{ id: 'a', color: 0 }], 0, 66);
     pill.gotoLevel(g, 3, 0, { n: 3, gunners: 5, men: 10 }); spawned(g); g.obstacles = []; // (étape 728 : les canonniers)
@@ -769,7 +771,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     g.mines = []; g.warriors = [w, ...g.warriors.filter((q) => q !== w)];
     Object.assign(w, { x: Math.round((t.x + Math.sin(aim) * 8) * 100) / 100, z: Math.round((t.z + Math.cos(aim) * 8) * 100) / 100, path: [], at, hp: 1, men: 1 });
     const res = pill.fire(g, 'a', { aim, dist: 8 }, at);
-    assert.deepEqual([res.shot.hits[0].id, res.shot.hits[0].hp, res.shot.gain, g.gears.a, res.shot.bossGears], [w.id, 0, 10, 10, undefined]);
+    assert.deepEqual([res.shot.hits[0].id, res.shot.hits[0].hp, res.shot.gain, g.gears.a, res.shot.allGears?.b], [w.id, 0, 6, 6, undefined]);
   });
 
   await step('étape 730 : les capacités actives ramassées — le mitraillage (clic maintenu, sans recharge), le bouclier (50 dégâts absorbés), l\'éclair (5 s de paralysie)', async () => {
@@ -869,7 +871,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     for (const w of big) assert.deepEqual([w.men, w.hp, w.unitHp], [20, 50, 2.5]); // (étape 724 : 20 soldats — 9 en carré, 3 × 3)
     assert.equal(pill.armyRadius(20) > pill.armyRadius(10), true);
     assert.equal(g.warriors.find((w) => w.maxHp === 10).unitHp, undefined);
-    assert.equal(pill.gearsOf(big.find((w) => w.kind === 'infantry')), 10);
+    assert.equal(pill.gearsOf(big.find((w) => w.kind === 'infantry')), 6);
     // (un tir : 10 dégâts — 2 soldats de moins)
     const t = g.armies[0], w = big.find((q) => q.kind === 'infantry'), aim = 0.4, at = g.levelAt + 1;
     g.warriors = [w];
@@ -897,7 +899,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     pill.gotoLevel(g, 1, 0, { n: 1, giants: 1, men: 10 }); spawned(g);
     const w = g.warriors[0], [ta, tb] = g.armies;
     assert.deepEqual([w.kind, w.hp, w.speed], ['troll', pill.GIANT.hp, pill.WARRIOR.speed]);
-    assert.equal(pill.gearsOf(w), 10); // (étape 758)
+    assert.equal(pill.gearsOf(w), 6); // (étape 759)
     // (loin de tout : il marche tout droit)
     ta.hp = ta.maxHp = tb.hp = tb.maxHp = 1000;
     Object.assign(ta, { x: 500, z: 500 }); Object.assign(tb, { x: 500, z: 510 });
@@ -924,7 +926,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     Object.assign(ta, { x: p.x + 60, z: p.z, shotAt: undefined });
     Object.assign(w, { x: Math.round((ta.x + Math.sin(0.4) * 8) * 100) / 100, z: Math.round((ta.z + Math.cos(0.4) * 8) * 100) / 100, path: [], at: now + 3000, hp: 10 });
     const res = pill.fire(g, 'a', { aim: 0.4, dist: 8 }, now + 3000);
-    assert.deepEqual([res.shot.hits[0]?.id, res.shot.hits[0]?.hp, res.shot.gain], [w.id, 0, 10]); // (étape 758 : 10 roues)
+    assert.deepEqual([res.shot.hits[0]?.id, res.shot.hits[0]?.hp, res.shot.gain], [w.id, 0, 6]); // (étape 759 : 6 roues)
   });
 
   await step('étape 725 : les tourelles des joueurs ne se traversent pas — repoussée et elle glisse le long ; le serveur garde une tolérance', async () => {
@@ -1212,7 +1214,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(Math.abs(giant.speed - pill.GIANT.speed * 1.5) < 1e-9 && Math.abs(foe.speed - pill.FOE_TURRET.speed * 1.5) < 1e-9 && Math.abs(mine.speed - pill.PILLAGER.speed * pill.MINE.speedMult * 1.5) < 1e-9);
     const msg = pill.armiesMessage(g, g.levelAt);
     assert.ok(msg.warriors.find((w) => w.id === dark.id).dark && !msg.warriors.find((w) => w.id === plain.id).dark && msg.mines[0].dark, 'annoncés obscurs (leurs couleurs)');
-    assert.deepEqual([pill.gearsOf(plain), pill.gearsOf(dark), pill.gearsOf(giant), pill.gearsOf(mine)], [10, 10, 10, 10]); // (étape 758)
+    assert.deepEqual([pill.gearsOf(plain), pill.gearsOf(dark), pill.gearsOf(giant), pill.gearsOf(mine)], [6, 6, 6, 6]); // (étape 759)
     // un coup d'une armée obscure : 50 (25 × 2)
     const t = g.armies[0];
     t.hp = 500;
@@ -1571,7 +1573,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     g.mines = [m]; g.gears = { a: 3 };
     Object.assign(m, { spawnAt: 0, hp: 1, x: Math.round((ta.x + Math.sin(aim) * 8) * 100) / 100, z: Math.round((ta.z + Math.cos(aim) * 8) * 100) / 100, path: [], at });
     const shot = pill.fire(g, 'a', { aim, dist: 8 }, at).shot;
-    assert.deepEqual([shot.gain, shot.gears, shot.bossGears, g.gears], [50, 53, { a: 53, b: 50 }, { a: 53, b: 50 }]);
+    assert.deepEqual([shot.gain, shot.gears, shot.allGears, g.gears], [50, 53, { a: 53, b: 50 }, { a: 53, b: 50 }]);
   });
 
   net.close?.();
