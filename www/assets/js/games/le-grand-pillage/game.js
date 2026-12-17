@@ -1607,7 +1607,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         for (const m of muzzles) effects.muzzleFlash(m[0], m[1], m[2], tx - m[0], tz - m[2], 0.55);
         addBall(msg, muzzles); // (… et les boulets en sortent)
         const t = armyList.find((a) => a.id === msg.target);
-        playSfx(SFX_SHOTS[Math.floor(Math.random() * SFX_SHOTS.length)], { volume: t?.owner === myId ? 0.7 : 0.45 });
+        playSfx(SFX_SHOTS[0], { volume: t?.owner === myId ? 0.7 : 0.45 }); // (étape 767 : le son de la tourelle mobile)
       }
       if (msg?.type === 'ball_boom') { // (… il explose : sur la tourelle touchée, ou au bord de la zone)
         dropBall(msg.id);
