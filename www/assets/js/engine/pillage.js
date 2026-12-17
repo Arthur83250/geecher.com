@@ -71,7 +71,7 @@ export const TURRET_STATS = Object.freeze({
   reload:  Object.freeze({ base: 2,   step: -0.01,  unit: 's' }),   // temps de recharge : 2 s → 0,51 s
   speed:   Object.freeze({ base: 4,   step: 0.025,  unit: 'm/s' }), // vitesse de pointe : 4 m/s → 7,73 m/s
   hp:      Object.freeze({ base: 10,  step: 5,      unit: 'PV', max: 200 }), // points de vie : 10, +5 par niveau (étape 752 : le tableau) — au plus 200 (niveau 39)
-  damage:  Object.freeze({ base: 10,  step: 1,      unit: 'PV', max: 200 }), // dégâts d'un tir (étape 753 : de nouveau améliorables) : 10 → 159 au niveau 150 — étape 755 : au plus 200
+  damage:  Object.freeze({ base: 10,  step: 1,      unit: 'PV', max: 150 }), // dégâts d'un tir (étape 753 : de nouveau améliorables) : 10 → 159 au niveau 150 — étape 755 : au plus 200 ; étape 765 : 150 (au niveau 141)
   boost:   Object.freeze({ base: 3,   step: 0.1,    unit: 's' }),   // réserve de boost (étape 662 : pas améliorable — 3 s)
 });
 export const STAT_KEYS = Object.freeze(Object.keys(TURRET_STATS));
@@ -174,7 +174,7 @@ export const LEVELS = Object.freeze([
   Object.freeze({ n: 7, warriors: 10, pillagers50: 10, men: 10 }), // (étape 752 : le tableau d'équilibrage)
   Object.freeze({ n: 8, warriors: 10, pillagers: 10, gunners50: 10, men: 10 }), // (étape 752 : le tableau d'équilibrage)
   Object.freeze({ n: 9, warriors: 10, pillagers: 10, mines: 5, men: 10 }), // (étape 752 : le tableau d'équilibrage)
-  Object.freeze({ n: 10, mineBoss: 1, men: 10 }), // (étape 752 : le tableau d'équilibrage ; étape 756 : le boss Mine géante ; étape 758 : seul)
+  Object.freeze({ n: 10, mineBoss: 1, bossMines: 30, men: 10 }), // (étape 752 : le tableau d'équilibrage ; étape 756 : le boss Mine géante ; étape 758 : seul ; étape 765 : + 30 de ses mini-araignées)
   Object.freeze({ n: 11, warriors50: 10, mines: 10, men: 10 }), // (étape 752 : le tableau d'équilibrage)
   Object.freeze({ n: 12, pillagers50: 10, mines: 15, turrets: 5, men: 10 }),
   Object.freeze({ n: 13, mines: 30, men: 10 }),
@@ -537,6 +537,11 @@ function enemyWants(game, map, def, at) {
   });
   for (let k = 0; k < (def.mineBoss ?? 0); k++) want(2 * MINE_BOSS.radius + GAP, (p) => { // (étape 756 : la mine géante)
     const m = { id: game.nextMineId++, kind: 'mine', giant: true, size: MINE_BOSS.size, owner: 'enemy', hp: MINE_BOSS.hp, maxHp: MINE_BOSS.hp, x: p[0], z: p[1], path: [], at: at, speed: MINE_BOSS.speed };
+    game.mines.push(m); all.push(m);
+  });
+  for (let k = 0; k < (def.bossMines ?? 0); k++) want(8, (p) => { // (étape 765 : les mini-araignées de la mine géante, dès le début — comme celles qu'elle pond : tout droit, sans roues)
+    const m = { id: game.nextMineId++, kind: 'mine', straight: true, spawned: true, owner: 'enemy', hp: MINE.hp, maxHp: MINE.hp, x: p[0], z: p[1], path: [], at, speed: PILLAGER.speed * MINE.speedMult };
+    line(game, map, m, { x: m.x, z: m.z }, null, at);
     game.mines.push(m); all.push(m);
   });
   for (let k = 0; k < (def.boss ?? 0); k++) want(2 * BOSS.radius + GAP, (p) => { // (étape 738 : le boss final — un géant obscur, en grand)
@@ -1446,7 +1451,7 @@ export function gotoLevel(game, n, now, def) { // (étape 685 : def — d'autres
 export const TEST_LEVEL = 0;
 const TEST_DEF = Object.freeze({ n: TEST_LEVEL, men: 10, obstacles: 0 });
 export const SPAWN_KEYS = Object.freeze(['warriors', 'pillagers', 'gunners', 'warriors50', 'pillagers50', 'gunners50', 'mines', 'turrets', 'giants',
-  'darkWarriors', 'darkPillagers', 'darkGunners', 'darkWarriors50', 'darkPillagers50', 'darkGunners50', 'darkMines', 'darkTurrets', 'darkGiants', 'mineBoss', 'boss']);
+  'darkWarriors', 'darkPillagers', 'darkGunners', 'darkWarriors50', 'darkPillagers50', 'darkGunners50', 'darkMines', 'darkTurrets', 'darkGiants', 'mineBoss', 'bossMines', 'boss']); // (étape 765 : bossMines — une mini-araignée du boss)
 /** Un ennemi `key` (une des SPAWN_KEYS, la casse ignorée) apparaît au centre de l'île, aussitôt — seulement dans le niveau test. */
 export function spawnTest(game, key, now) {
   if (game.level !== TEST_LEVEL) return fail('not_test_level');

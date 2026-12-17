@@ -1352,9 +1352,13 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
         if (it.legs && it.kind === 'mine') { // étape 234 : l'araignée court — ses pattes s'agitent vite, en alternance (étape 632 : six pattes, deux trépieds)
           const moving = !!it.data.path?.length && !armyPosAt(it.data, nowMs).arrived;
           it.walk += ((moving ? 1 : 0) - it.walk) * Math.min(1, dt * 8);
-          if (moving) it.gait += dt * 16;
+          // (étape 765 : une araignée agrandie — la mine géante de Tourelle shoot, army.size — : des pas plus lents et un balancement
+          // plus doux et plus faible, sinon, grossie, elle semble trembler)
+          const big = (it.data.size ?? 1) > 1;
+          if (moving) it.gait += dt * (big ? 6 : 16);
           it.legs.forEach((leg) => { const ph = it.gait + leg.userData.phase; leg.rotation.y = leg.userData.yaw + Math.sin(ph) * 0.32 * it.walk; leg.rotation.z = Math.max(0, Math.cos(ph)) * 0.38 * it.walk; }); // (en avant / en arrière ; levée pendant l'aller)
-          for (const m of Object.values(it.meshes)) m.position.y = Math.abs(Math.sin(it.gait * 2)) * 0.06 * MINE_SCALE * it.walk;
+          const bob = big ? (0.5 - 0.5 * Math.cos(it.gait * 2)) * 0.02 : Math.abs(Math.sin(it.gait * 2)) * 0.06; // (étape 765 : la géante — une houle douce, sans à-coups)
+          for (const m of Object.values(it.meshes)) m.position.y = bob * MINE_SCALE * it.walk;
         } else if (it.legs && it.kind === 'messenger') { // étape 285 : le cheval galope — ses jambes battent, son corps monte et descend
           const moving = !!it.data.path?.length && !armyPosAt(it.data, nowMs).arrived;
           it.walk += ((moving ? 1 : 0) - it.walk) * Math.min(1, dt * 6);
