@@ -1034,6 +1034,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.deepEqual(pill.STAT_KEYS.map((k) => pill.statValue(k, 1)), [8, 2, 4, 10, 10, 3]); // (étape 753 : les dégâts reviennent, 10 au niveau 1 ; étape 669 : plus de « tête » ; étape 678 : ni accélération, ni dégâts)
     assert.deepEqual(pill.PASSIVE_STATS, ['range', 'reload', 'speed', 'hp', 'damage']);
     assert.deepEqual([pill.turretStats({ damage: 6 }).damage, pill.TURRET_STATS.damage.step], [15, 1], 'étape 753 : +1 dégât par niveau');
+    assert.deepEqual([pill.TURRET_STATS.damage.max, pill.statMaxLevel('damage'), pill.statValue('damage', pill.STAT_MAX_LEVEL)], [200, pill.STAT_MAX_LEVEL, 159], 'étape 755 : 200 dégâts au plus (pas encore atteints au niveau 150)');
     // (étape 678 : des dégâts fixes, 10 — et tout ennemi a 10 PV ; l'accélération suit la vitesse : pleine vitesse en 1 s)
     assert.equal(pill.TURRET_DAMAGE, 10);
     assert.deepEqual([pill.MINE.hp, pill.FOE_TURRET.hp, 10 * pill.WARRIOR.hp], [10, 50, 10]); // (étape 717 : la tourelle ennemie, 50 PV)

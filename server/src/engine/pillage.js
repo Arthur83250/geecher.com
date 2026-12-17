@@ -71,7 +71,7 @@ export const TURRET_STATS = Object.freeze({
   reload:  Object.freeze({ base: 2,   step: -0.01,  unit: 's' }),   // temps de recharge : 2 s → 0,51 s
   speed:   Object.freeze({ base: 4,   step: 0.025,  unit: 'm/s' }), // vitesse de pointe : 4 m/s → 7,73 m/s
   hp:      Object.freeze({ base: 10,  step: 5,      unit: 'PV', max: 200 }), // points de vie : 10, +5 par niveau (étape 752 : le tableau) — au plus 200 (niveau 39)
-  damage:  Object.freeze({ base: 10,  step: 1,      unit: 'PV' }),  // dégâts d'un tir (étape 753 : de nouveau améliorables) : 10 → 159 au niveau 150
+  damage:  Object.freeze({ base: 10,  step: 1,      unit: 'PV', max: 200 }), // dégâts d'un tir (étape 753 : de nouveau améliorables) : 10 → 159 au niveau 150 — étape 755 : au plus 200
   boost:   Object.freeze({ base: 3,   step: 0.1,    unit: 's' }),   // réserve de boost (étape 662 : pas améliorable — 3 s)
 });
 export const STAT_KEYS = Object.freeze(Object.keys(TURRET_STATS));
