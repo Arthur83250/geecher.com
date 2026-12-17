@@ -293,7 +293,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   // ----- Les joueurs -----
   let myId = null;
   const spawnOf = {};
-  const colorOf = (id) => (id === 'enemy' ? ENEMY_COLOR : colorFor(spawnOf[id] ?? 1));
+  const colorOf = (id) => (id === 'enemy' ? ENEMY_COLOR : colorFor(spawnOf[id] ?? 1, true)); // (étape 760 : les couleurs assombries — contraste sur l'herbe)
   // Étape 669 : en haut à droite, mes roues crantées (à la place de la liste des joueurs) — la roue dorée en 3D, et leur nombre
   const side = document.createElement('div');
   side.className = 'gp-gears';

@@ -25,6 +25,7 @@ const SOLO = salon.dataset.solo === '1';
 // Étape 115 : la Guerre des Dieux-Rois se joue sur 6 places ; l'hôte peut mettre une IA dans une place libre
 const SLOTTED = gameId === 'guerre-des-dieux-rois' || gameId === 'le-grand-pillage'; // salon à 6 places : couleurs, IA (étape 652 : aussi Le Grand Pillage)
 const HEROES = gameId === 'guerre-des-dieux-rois'; // les Dieux-rois (équipes, portrait) : seulement la Guerre
+const DEEP = gameId === 'le-grand-pillage'; // (étape 760 : Tourelle shoot — les couleurs assombries, comme en jeu)
 const BOTS = gameId !== 'le-grand-pillage'; // (étape 655 : Le Grand Pillage — pas d'IA dans le salon : le jeu a ses niveaux)
 // Étape 665 : l'écran de chargement de chaque jeu (la Guerre : celui par défaut)
 const LOADING_OPTIONS = {
@@ -469,7 +470,7 @@ function leaveGame() {
 }
 
 /** Étape 384 : la couleur d'un joueur — celle qu'il a choisie, sinon celle de sa place. */
-const playerColor = (p) => colorFor((p.color ?? p.slot ?? 0) + 1);
+const playerColor = (p) => colorFor((p.color ?? p.slot ?? 0) + 1, DEEP);
 let colorMenu = null; // le petit choix de couleurs ouvert (un seul à la fois)
 function closeColorMenu() { colorMenu?.remove(); colorMenu = null; }
 document.addEventListener('pointerdown', (e) => { if (colorMenu && !colorMenu.contains(e.target) && !e.target.closest?.('.slot-dot')) closeColorMenu(); });
@@ -503,7 +504,7 @@ function colorControl(p, isHost) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'slot-color';
-      b.style.background = colorFor(i + 1);
+      b.style.background = colorFor(i + 1, DEEP);
       if ((p.color ?? p.slot) === i) b.classList.add('is-current');
       if (taken.has(i)) { b.disabled = true; b.title = 'Déjà prise'; } else b.title = 'Choisir cette couleur';
       b.addEventListener('click', () => { closeColorMenu(); net.send('set_color', { playerId: p.id, color: i }); });
