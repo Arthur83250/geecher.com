@@ -613,7 +613,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(pill.upgradeStat(g, 'b', { stat: 'range' }).code, 'not_enough_gears');
     assert.equal(pill.upgradeStat(g, 'a', { stat: 'boost' }).code, 'bad_message', 'le boost : une capacité active');
     assert.equal(pill.upgradeStat(g, 'a', { stat: 'head' }).code, 'bad_message');
-    assert.equal(pill.upgradeStat(g, 'a', { stat: 'damage' }).code, 'bad_message', 'étape 678 : plus de dégâts à augmenter');
+    assert.ok(pill.PASSIVE_STATS.includes('damage'), 'étape 753 : les dégâts, de nouveau améliorables');
     assert.equal(pill.upgradeStat(g, 'a', { stat: 'startup' }).code, 'bad_message', 'étape 678 : ni d\'accélération');
     let up = pill.upgradeStat(g, 'a', { stat: 'range' });
     assert.ok(up.ok);
@@ -1030,9 +1030,10 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
 
   await step('les caractéristiques ont des niveaux (1 à 50, plafonnés), aux valeurs rondes au niveau 1 ; la distance du tir est bornée', async () => {
     assert.equal(pill.STAT_MAX_LEVEL, 150); // (étape 722 ; étape 732 : le tableau d'équilibrage)
-    assert.deepEqual(pill.STAT_KEYS.map((k) => Math.round(pill.statValue(k, 150) * 1000) / 1000), [22.9, 0.51, 7.725, 200, 17.9] /* (étape 752 : les PV plafonnés à 200) */);
-    assert.deepEqual(pill.STAT_KEYS.map((k) => pill.statValue(k, 1)), [8, 2, 4, 10, 3]); // (étape 669 : plus de « tête » ; étape 678 : ni accélération, ni dégâts)
-    assert.deepEqual(pill.PASSIVE_STATS, ['range', 'reload', 'speed', 'hp']);
+    assert.deepEqual(pill.STAT_KEYS.map((k) => Math.round(pill.statValue(k, 150) * 1000) / 1000), [22.9, 0.51, 7.725, 200, 159, 17.9] /* (étape 752 : les PV plafonnés à 200 ; étape 753 : les dégâts) */);
+    assert.deepEqual(pill.STAT_KEYS.map((k) => pill.statValue(k, 1)), [8, 2, 4, 10, 10, 3]); // (étape 753 : les dégâts reviennent, 10 au niveau 1 ; étape 669 : plus de « tête » ; étape 678 : ni accélération, ni dégâts)
+    assert.deepEqual(pill.PASSIVE_STATS, ['range', 'reload', 'speed', 'hp', 'damage']);
+    assert.deepEqual([pill.turretStats({ damage: 6 }).damage, pill.TURRET_STATS.damage.step], [15, 1], 'étape 753 : +1 dégât par niveau');
     // (étape 678 : des dégâts fixes, 10 — et tout ennemi a 10 PV ; l'accélération suit la vitesse : pleine vitesse en 1 s)
     assert.equal(pill.TURRET_DAMAGE, 10);
     assert.deepEqual([pill.MINE.hp, pill.FOE_TURRET.hp, 10 * pill.WARRIOR.hp], [10, 50, 10]); // (étape 717 : la tourelle ennemie, 50 PV)
@@ -1408,7 +1409,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
       }
       assert.deepEqual(pill.armiesMessage(g, 0).obstacles.map((o) => o.id), g.obstacles.map((o) => o.id), 'annoncés à tous');
     }
-    assert.ok(kinds.size >= 5, `des sortes variées (${[...kinds]})`);
+    assert.ok(kinds.size === 5 && !kinds.has('arch'), `des sortes variées, sans arc de triomphe (${[...kinds]})`);
     assert.equal(pill.SPAWN_MARGIN, 12);
     // (symétrie : 7 armées sans obstacle — une au centre, six sur un anneau, à égale distance)
     const g = pill.newGame([{ id: 'a', color: 0 }], 0, 5);
@@ -1440,9 +1441,9 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(pill.drive(g, 'a', { x: o.x + Math.sign(t.x) * 3, z: o.z, aim: 0 }, g.levelAt + 60000).code, 'bad_position', 'le serveur refuse une tourelle dans un obstacle');
     // (un tir vers lui s'y arrête et le détruit)
     const aim = Math.atan2(o.x - t.x, o.z - t.z);
-    const [ix, iz] = pill.shotImpact(m, t.x, t.z, aim, 20, 20);
-    assert.ok(Math.hypot(ix - o.x, iz - o.z) <= o.r + 0.6, 'le tir s\'arrête sur l\'obstacle');
-    const shot = pill.fire(g, 'a', { aim, dist: 20 }, g.levelAt + 1000).shot;
+    const [ix, iz] = pill.shotImpact(m, t.x, t.z, aim, 15, 15);
+    assert.ok(Math.abs(Math.hypot(ix - t.x, iz - t.z) - 15) < 0.01, 'étape 753 : le cercle de visée traverse l\'obstacle');
+    const shot = pill.fire(g, 'a', { aim, dist: 9 }, g.levelAt + 1000).shot;
     assert.deepEqual(shot.hits, [{ id: 9, obstacle: true, x: o.x, z: o.z, hp: 0 }]);
     assert.equal(g.obstacles.length, 0, 'détruit');
     assert.ok(!pill.armiesMessage(g, g.levelAt + 1000).obstacles.length);
@@ -1463,6 +1464,44 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     pill.step(g, g.levelAt + 3000);
     const [gx, gz] = mine.path[0];
     assert.ok(Math.abs(gx) > 5 && Math.abs(gz) < 1, `elle passe à côté (${gx}, ${gz})`);
+  });
+
+  await step('étape 753 : de 2 à 10 obstacles, une seule statue de Guerrion ; les dégâts améliorables ; « clearing » pendant l\'attente de fin de niveau', async () => {
+    assert.deepEqual([pill.OBSTACLE.min, pill.OBSTACLE.max, pill.OBSTACLE_LIMITS.statue], [2, 10, 1]);
+    let most = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const g = pill.newGame([{ id: 'a', color: 0 }], 0, seed);
+      for (const lv of [1, 20, 45]) {
+        pill.gotoLevel(g, lv, 0);
+        const obs = g.obstacles;
+        assert.ok(obs.length >= 2 && obs.length <= 10, `${obs.length} obstacles (niveau ${lv})`);
+        assert.ok(obs.filter((o) => o.kind === 'statue').length <= 1, 'une statue au plus');
+        assert.ok(obs.every((o) => o.kind !== 'arch'));
+        assert.equal(new Set(obs.map((o) => o.id)).size, obs.length, 'des numéros uniques');
+        most = Math.max(most, obs.length);
+      }
+    }
+    assert.ok(most >= 8, `jusqu'à 10 (vu : ${most})`);
+    const g = pill.newGame([{ id: 'a', color: 0 }], 0, 3);
+    pill.gotoLevel(g, 2, 0, { n: 2, warriors: 0, mines: 1, men: 10, obstacles: 4 });
+    assert.equal(g.obstacles.length, 4, 'def.obstacles : le nombre imposé');
+    // (les dégâts : +1 par amélioration, 10 roues — un obstacle de 30 PV perd 15 PV au niveau 6)
+    const t = g.armies[0];
+    g.gears = { a: 50 };
+    for (let k = 0; k < 5; k++) assert.ok(pill.upgradeStat(g, 'a', { stat: 'damage' }).ok);
+    assert.deepEqual([t.stats.damage, g.gears.a], [6, 0]);
+    const o = { id: 5, kind: 'rock', x: t.x - Math.sign(t.x) * 8, z: t.z, r: 2.1, yaw: 0, hp: 30, maxHp: 30 };
+    g.obstacles = [o];
+    const shot = pill.fire(g, 'a', { aim: Math.atan2(o.x - t.x, o.z - t.z), dist: 8 }, g.levelAt + 1000).shot;
+    assert.equal(shot.hits[0].hp, 15);
+    // (le dernier ennemi tombé : « clearing » le temps de l'attente, puis « cleared »)
+    g.obstacles = []; g.mines = []; g.warriors = [];
+    assert.equal(pill.armiesMessage(g, g.levelAt + 2000).clearing, false);
+    pill.step(g, g.levelAt + 2000);
+    assert.equal(pill.armiesMessage(g, g.levelAt + 2000).clearing, true, 'tous vaincus : Bravo');
+    pill.step(g, g.levelAt + 2000 + pill.CLEAR_DELAY_MS + 10);
+    const msg = pill.armiesMessage(g, g.levelAt + 2000 + pill.CLEAR_DELAY_MS + 10);
+    assert.deepEqual([msg.clearing, msg.cleared], [false, true]);
   });
 
   net.close?.();

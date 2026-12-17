@@ -160,6 +160,8 @@ const STAT_UI = [
   { key: 'range', label: 'Portée', c1: '#ea580c', c2: '#fbbf24', icon: svg('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/>'), real: (v) => `${fr(v)} m` },
   { key: 'reload', label: 'Recharge', c1: '#6d28d9', c2: '#c084fc', icon: svg('<path d="M7 3h10M7 21h10"/><path d="M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/>'), real: (v) => `${fr(v, 2)} s entre deux tirs` },
   { key: 'speed', label: 'Vitesse', c1: '#0e7490', c2: '#22d3ee', icon: svg('<path d="M4 6l6 6-6 6M12 6l6 6-6 6"/>'), real: (v) => `${fr(v, 2)} m/s` },
+  // (étape 753 : les dégâts d'un tir, améliorables — en rouge ; la valeur telle quelle, comme les PV)
+  { key: 'damage', raw: true, label: 'Dégâts', c1: '#991b1b', c2: '#ef4444', icon: svg('<path d="M12 2l2.2 5.6 5.8-2.4-2.4 5.8L22 12l-4.4 1.8 2.4 5.8-5.8-2.4L12 22l-2.2-4.8-5.8 2.4 2.4-5.8L2 12l4.4-1.8-2.4-5.8 5.8 2.4z"/>'), real: (v) => `${fr(v, 0)} PV par tir` },
   { key: 'boost', gauge: true, active: true, label: 'Boost', c1: '#4338ca', c2: BOOST_COLOR, icon: svg(`<path d="${BOOST_ICON}"/><path d="M8 22h8"/>`), real: (v) => `réserve de ${fr(v, 1)} s — vitesse × ${BOOST_MULT} (Espace, ou la case tenue)` }, // (étape 732 : × BOOST_MULT)
   // (étape 730 : les capacités actives ramassées — le mitraillage (une jauge), le bouclier et l'éclair (des charges, une touche))
   { key: 'gatling', gauge: true, active: true, power: true, label: 'Mitraillage', c1: '#9a3412', c2: GATLING_COLOR, icon: svg(`<path d="${GATLING_ICON}"/>`) },
@@ -711,9 +713,22 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     greyVeil.style.clipPath = `path(evenodd, "M0 0H${w}V${h}H0Z M${x} ${y}h${gw}v${gh}h${-gw}Z")`;
   }
   let hostId = null, cleared = null; // (cleared : le numéro du niveau suivant, en attente de l'hôte)
+  // Étape 753 : tous les ennemis vaincus — pendant l'attente avant la carte grisée, « Bravo » au centre de l'écran
+  const bravo = document.createElement('div');
+  bravo.className = 'gp-bravo';
+  bravo.hidden = true;
+  bravo.textContent = 'Bravo, vous avez vaincu tous les ennemis';
+  container.append(bravo);
+  function showBravo(on) {
+    on = !!on && cleared === null && !ended;
+    if (bravo.hidden === !on) return;
+    bravo.hidden = !on;
+    if (on) { bravo.style.animation = 'none'; void bravo.offsetWidth; bravo.style.animation = ''; } // (l'apparition rejouée)
+  }
   function showNext(n) {
     const was = cleared;
     cleared = n;
+    if (n !== null) showBravo(false); // (étape 753 : la carte grisée prend le relais)
     if (n !== null && was === null) { held.clear(); pickups.set([]); clearMeteors(); clearBolts(); pushArmies(); } // (étape 680 : niveau gagné — tourelles et bonus disparaissent ; place à la répartition des points)
     const host = myId !== null && myId === hostId;
     nextBox.hidden = n === null || ended;
@@ -731,6 +746,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     if (ended) return;
     endedAt = clock(); // (étape 697 : la carte se fige — il ne reste que les assets et la musique)
     ended = true;
+    showBravo(false); // (étape 753)
     fadeEffects(0, END_FADE_S);
     for (const h of [motor, boostSfx, gatlingSfx, ...otherBoostSfx.values(), ...fightSfx.values()]) h?.stop(END_FADE_S);
     motor = boostSfx = gatlingSfx = null; otherBoostSfx.clear(); fightSfx.clear();
@@ -1440,6 +1456,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       if (msg.meteors) { const ids = new Set(msg.meteors.map((m) => m.id)); for (const id of [...meteors.keys()]) if (!ids.has(id)) dropMeteor(id); for (const m of msg.meteors) addMeteor(m); } // (étape 736 : une reconnexion, une reprise)
       if (msg.gears && myId) gears = msg.gears[myId] ?? 0; // (étape 669 : montré par setList — et ci-dessous, ma tourelle détruite)
       if (msg.cleared && cleared === null && !ended) showNext(level.n + 1); // (étape 671 : une reconnexion, niveau gagné)
+      if ('clearing' in msg) showBravo(msg.clearing); // (étape 753)
       if (msg.levelAt && msg.levelAt !== level.at) newLevel(msg.level ?? level.n, msg.levelFrom ?? level.from, msg.levelAt); // (avant la liste : ma tourelle reprend sa place)
       setList(msg.armies);
       if (msg.gears) showGears(gears);

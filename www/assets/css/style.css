@@ -8027,6 +8027,34 @@ button.dn-attack-alert:active:not(:disabled) {
   text-shadow: 0 3px 18px rgba(0, 0, 0, .85);
 }
 
+/* Étape 753 : tous les ennemis vaincus — au centre de l'écran, pendant l'attente avant la carte grisée */
+.gp-bravo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 14;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: 90%;
+  text-align: center;
+  pointer-events: none;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: clamp(1.6rem, 4vw, 2.8rem);
+  letter-spacing: .06em;
+  line-height: 1.15;
+  color: #fff6e6;
+  text-shadow: 0 3px 18px rgba(0, 0, 0, .85);
+  animation: gp-bravo-in .6s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+
+.gp-bravo[hidden] { display: none; }
+
+@keyframes gp-bravo-in {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
 .gp-next-hint {
   margin: 0;
   font-size: 1.05rem;

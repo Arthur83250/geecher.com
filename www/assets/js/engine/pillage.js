@@ -71,6 +71,7 @@ export const TURRET_STATS = Object.freeze({
   reload:  Object.freeze({ base: 2,   step: -0.01,  unit: 's' }),   // temps de recharge : 2 s → 0,51 s
   speed:   Object.freeze({ base: 4,   step: 0.025,  unit: 'm/s' }), // vitesse de pointe : 4 m/s → 7,73 m/s
   hp:      Object.freeze({ base: 10,  step: 5,      unit: 'PV', max: 200 }), // points de vie : 10, +5 par niveau (étape 752 : le tableau) — au plus 200 (niveau 39)
+  damage:  Object.freeze({ base: 10,  step: 1,      unit: 'PV' }),  // dégâts d'un tir (étape 753 : de nouveau améliorables) : 10 → 159 au niveau 150
   boost:   Object.freeze({ base: 3,   step: 0.1,    unit: 's' }),   // réserve de boost (étape 662 : pas améliorable — 3 s)
 });
 export const STAT_KEYS = Object.freeze(Object.keys(TURRET_STATS));
@@ -79,13 +80,13 @@ export const STAT_KEYS = Object.freeze(Object.keys(TURRET_STATS));
  * tout moment) ; le boost est une capacité ACTIVE (sa réserve ne s'augmente pas ici). Chaque ennemi détruit par un tir rapporte
  * GEARS_PER_KILL roues crantées au tireur. La tête tourne à HEAD_SPEED °/s (fixe : ce n'est plus une caractéristique).
  */
-export const PASSIVE_STATS = Object.freeze(['range', 'reload', 'speed', 'hp']); // (étape 678 : plus d'accélération ni de dégâts)
+export const PASSIVE_STATS = Object.freeze(['range', 'reload', 'speed', 'hp', 'damage']); // (étape 678 : plus d'accélération ni de dégâts ; étape 753 : les dégâts reviennent)
 /**
  * Étape 678 : les dégâts d'un tir de tourelle, FIXES (plus une caractéristique) — et tout ennemi a 10 PV (mine, tourelle ennemie,
  * armée de 10 soldats) : un tir le détruit. L'accélération n'est plus une caractéristique : elle fait partie de la vitesse (de
  * l'arrêt à la vitesse de pointe en STARTUP_S, quelle que soit cette vitesse).
  */
-export const TURRET_DAMAGE = 10;
+export const TURRET_DAMAGE = TURRET_STATS.damage.base; // (étape 753 : les dégâts au niveau 1 — une caractéristique de nouveau)
 export const STARTUP_S = 1;
 export const UPGRADE_COST = 10;
 export const GEARS_PER_KILL = 10; // (l'ancien barème — étape 719 : GEARS, par sorte d'ennemi)
@@ -125,7 +126,7 @@ export function turretStats(levels = {}) {
   return {
     range: v('range'), reloadMs: Math.round(v('reload') * 1000), speed, accel: speed / STARTUP_S,
     glide: speed / GLIDE_TIME, headMax: head, headK: HEAD_STIFFNESS * Math.sqrt(head / Math.PI),
-    hp: v('hp'), damage: TURRET_DAMAGE, boost: v('boost'),
+    hp: v('hp'), damage: v('damage'), boost: v('boost'), // (étape 753 : les dégâts, améliorables)
   };
 }
 export const GLIDE_TIME = 0.6;         // s : la glisse depuis la pleine vitesse quand on lâche les touches (le freinage s'y ajuste)
@@ -348,13 +349,16 @@ const mapOf = (game) => {
 
 /**
  * Étape 751 : les OBSTACLES — des monuments neutres de la Guerre des Dieux-Rois (gros rocher, réduit de moitié ; temple ; ruines ;
- * arc de triomphe ; statue de Guerrion ; forêt), posés au début de chaque niveau (entre OBSTACLE.min et OBSTACLE.max, tirés au
+ * statue de Guerrion — une seule par niveau ; forêt — étape 753 : plus d'arc de triomphe), posés au début de chaque niveau (entre OBSTACLE.min et OBSTACLE.max, tirés au
  * hasard), avant les ennemis. Un disque de rayon `r` (m) : personne ne le traverse — les tourelles glissent autour, les armées qui
- * vont tout droit y rebondissent, celles qui poursuivent le contournent ; les tirs s'y arrêtent. OBSTACLE.hp PV : seuls les tirs des
+ * vont tout droit y rebondissent, celles qui poursuivent le contournent ; un tir qui tombe dessus l'abîme (étape 753 : le cercle de
+ * visée les traverse, le tir passe par-dessus). OBSTACLE.hp PV : seuls les tirs des
  * joueurs les détruisent.
  */
-export const OBSTACLE = Object.freeze({ hp: 10, min: 1, max: 5, gap: 6, startMargin: 10, edge: 8 });
-export const OBSTACLE_KINDS = Object.freeze({ rock: 2.1, temple: 3, ruins: 5.2, arch: 5.5, statue: 4, forest: 3.7 }); // (le rayon de chacun, m)
+export const OBSTACLE = Object.freeze({ hp: 10, min: 2, max: 10, gap: 6, startMargin: 10, edge: 8 }); // (étape 753 : de 2 à 10)
+export const OBSTACLE_KINDS = Object.freeze({ rock: 2.1, temple: 3, ruins: 5.2, statue: 4, forest: 3.7 }); // (le rayon de chacun, m — étape 753 : plus d'arc de triomphe)
+/** Étape 753 : combien d'obstacles d'une sorte un niveau peut avoir au plus (absente : autant qu'on veut) — une seule statue de Guerrion. */
+export const OBSTACLE_LIMITS = Object.freeze({ statue: 1 });
 /** L'obstacle (encore debout) qui touche le disque de rayon `pad` en (x, z), ou null. */
 export const obstacleAt = (map, x, z, pad = 0) => {
   for (const o of map?.obstacles ?? []) if (o.hp > 0 && Math.hypot(x - o.x, z - o.z) < o.r + pad) return o;
@@ -419,7 +423,7 @@ export function shotImpact(map, x, z, aim, dist = SHOT_RANGE, range = SHOT_RANGE
   let d = 0;
   while (d < max) {
     const nd = Math.min(max, d + 0.5);
-    if (!onIsland(map, x + ux * nd, z + uz * nd) || obstacleAt(map, x + ux * nd, z + uz * nd)) break; // (étape 751 : le tir s'arrête sur un obstacle)
+    if (!onIsland(map, x + ux * nd, z + uz * nd)) break; // (étape 753 : le cercle de visée traverse les obstacles — il ne heurte rien)
     d = nd;
   }
   return [round2(x + ux * d), round2(z + uz * d)];
@@ -583,17 +587,30 @@ function placeObstacles(game, map, def) {
   const kinds = Object.keys(OBSTACLE_KINDS), zones = startZones(map), R = levelRadius(game.level ?? 1), out = [];
   const n = Number.isInteger(def?.obstacles) ? def.obstacles : OBSTACLE.min + Math.floor(rand(game) * (OBSTACLE.max - OBSTACLE.min + 1));
   const ground = (x, z, r) => { if (!walkableAt(map, x, z)) return false; for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; if (!walkableAt(map, x + Math.sin(a) * r, z + Math.cos(a) * r)) return false; } return true; };
-  for (let i = 0; i < n; i++) {
-    const kind = kinds[Math.floor(rand(game) * kinds.length)], r = OBSTACLE_KINDS[kind];
+  // (étape 753 : le NOMBRE d'abord, puis les sortes, selon les règles — OBSTACLE_LIMITS : une seule statue de Guerrion ; une sorte
+  // qui ne trouve pas de place laisse essayer les plus petites)
+  const count = {}, allowed = () => kinds.filter((k) => (count[k] ?? 0) < (OBSTACLE_LIMITS[k] ?? Infinity));
+  const place = (kind) => {
+    const r = OBSTACLE_KINDS[kind];
     for (let t = 0; t < 400; t++) {
       const a = rand(game) * Math.PI * 2, d = Math.sqrt(rand(game)) * Math.max(1, R - OBSTACLE.edge - r), x = Math.sin(a) * d, z = Math.cos(a) * d;
       if (!ground(x, z, r)) continue;
       if (zones.some(([zx, zz]) => Math.hypot(x - zx, z - zz) < START_ZONE_R + OBSTACLE.startMargin + r)) continue;
       if (out.some((o) => Math.hypot(x - o.x, z - o.z) < o.r + r + OBSTACLE.gap)) continue;
-      const yaw = kind === 'arch' || kind === 'temple' || kind === 'statue' ? 0.3491 : rand(game) * Math.PI * 2; // (les monuments : de face, comme dans la Guerre)
-      out.push({ id: i + 1, kind, x: round2(x), z: round2(z), r, yaw: round2(yaw), hp: OBSTACLE.hp, maxHp: OBSTACLE.hp });
-      break;
+      const yaw = kind === 'temple' || kind === 'statue' ? 0.3491 : rand(game) * Math.PI * 2; // (les monuments : de face, comme dans la Guerre)
+      out.push({ id: out.length + 1, kind, x: round2(x), z: round2(z), r, yaw: round2(yaw), hp: OBSTACLE.hp, maxHp: OBSTACLE.hp });
+      count[kind] = (count[kind] ?? 0) + 1;
+      return true;
     }
+    return false;
+  };
+  for (let i = 0; i < n; i++) {
+    const ok = allowed();
+    if (!ok.length) break;
+    const kind = ok[Math.floor(rand(game) * ok.length)];
+    if (place(kind)) continue;
+    const smaller = ok.filter((k) => OBSTACLE_KINDS[k] < OBSTACLE_KINDS[kind]).sort((a, b) => OBSTACLE_KINDS[a] - OBSTACLE_KINDS[b]);
+    if (!smaller.some(place)) break; // (plus de place sur l'île)
   }
   return out;
 }
@@ -1136,7 +1153,8 @@ export function fire(game, playerId, msg, now) {
   const map = mapOf(game);
   const [tx, tz] = shotImpact(map, t.x, t.z, aim, typeof msg.dist === 'number' ? msg.dist : st.range, st.range);
   const hits = [], drops = []; // (étape 659 : les mines dans le souffle ; étape 662 : les bonus qu'elles lâchent)
-  // (étape 751 : le tir s'est arrêté sur un OBSTACLE — c'est lui qui est touché ; détruit à 0 PV)
+  // (étape 751 : un OBSTACLE sous l'impact — c'est lui qui est touché ; détruit à 0 PV. Étape 753 : le tir passe par-dessus les
+  // autres — seul compte le point visé)
   const ob = obstacleAt(map, tx, tz, 0.6);
   if (ob) {
     ob.hp = Math.max(0, ob.hp - st.damage);
@@ -1348,5 +1366,5 @@ export const armiesMessage = (game, now) => ({
   warriors: (game.warriors ?? []).map(({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged, target, stunUntil, dark, boss, size }) => ({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged: !!engaged, target: engaged ? target : null, stunUntil: stunUntil ?? 0, ...(dark && { dark: true }), ...(boss && { boss: true, size }) })), // (étape 738 : le boss) // (étape 663)
   bolts: (game.bolts ?? []).map(({ id, x, z, r, warnAt, at, until }) => ({ id, x, z, r, warnAt, at, until })), // (étape 738 : la foudre du boss)
   meteors: game.meteors ?? [], // (étape 736 : les météorites annoncées, pas encore tombées)
-  starts: game.starts ?? [], cleared: !!game.cleared, /* (étape 671 : niveau gagné — en attente de l'hôte) */ level: game.level, levelFrom: game.levelFrom, levelAt: game.levelAt, serverTime: now,
+  starts: game.starts ?? [], cleared: !!game.cleared, clearing: game.clearAt != null, /* (étape 753 : tous les ennemis vaincus — « Bravo ») */ /* (étape 671 : niveau gagné — en attente de l'hôte) */ level: game.level, levelFrom: game.levelFrom, levelAt: game.levelAt, serverTime: now,
 });
