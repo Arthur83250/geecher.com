@@ -30,7 +30,7 @@
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { TEST_LEVEL, ballPosAt, BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, statMaxLevel, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY, METEOR, BOSS, LEVELS, mineRange } from '../../engine/pillage.js';
+import { TEST_LEVEL, BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, statMaxLevel, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY, METEOR, BOSS, LEVELS, mineRange } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -93,6 +93,7 @@ const SFX_FIGHT = {
   troll: new URL('../../../audio/abondance/effets/seisme.mp3', import.meta.url).href, // (étape 723 : le séisme d'un géant)
 };
 const FIGHT_MAX = 3;
+const SFX_BALL_BOOM = new URL('../../../audio/abondance/effets/mine-explosive.mp3', import.meta.url).href; // (étape 768 : l'impact d'un boulet de tourelle ennemie)
 const SFX_SHOTS = ['tourelle-mobile-tir', 'tourelle-ancienne-tir'].map((f) => new URL(`../../../audio/tourelle-shoot/effets/${f}.mp3`, import.meta.url).href);
 const SFX_LEVEL = new URL('../../../audio/abondance/ui/annonce-phase.mp3', import.meta.url).href;          // (étape 659 : comme une phase de la Guerre)
 const SFX_MINE_BOOM = new URL('../../../audio/abondance/effets/mine-explosion.mp3', import.meta.url).href;
@@ -1095,27 +1096,55 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   function dropBolt(id) { const o = bolts.get(id); if (o) { scene.remove(o.node); bolts.delete(id); } }
   const clearBolts = () => { for (const id of [...bolts.keys()]) dropBolt(id); };
   // Étape 764 : les BOULETS DE CANON des tourelles ennemies — étape 766 : le tir de la tourelle mobile de la Guerre des Dieux-Rois
-  // (le feu aux canons, la boule de feu à l'impact), mais ses boulets — un par canon, le gris des obus — sortent des canons et filent
-  // tout droit, lentement (ballPosAt), en descendant doucement jusqu'au sol au bord de la zone : on peut les esquiver
-  const ballGeo = new THREE.SphereGeometry(0.42, 14, 10);
+  // (le feu aux canons, la boule de feu à l'impact). Étape 768 : de chaque canon, une file de BALL_TRAIN petits boulets qui se
+  // suivent ; ils partent pile des bouches (l'heure locale de la réception : pas d'avance prise par la latence), filent tout droit
+  // à la vitesse du serveur et descendent jusqu'au SOL au bout de leur course — un tir qui touche une tourelle explose sur elle.
+  // L'explosion (boule de feu, son) quand le premier boulet arrive au point annoncé par le serveur ; les suivants s'y éteignent.
+  const BALL_TRAIN = 4, BALL_GAP = 0.75, BALL_R = 0.2;
+  const ballGeo = new THREE.SphereGeometry(BALL_R, 10, 8);
   const ballMat = new THREE.MeshLambertMaterial({ color: '#2c2c2c' });
-  const balls = new Map(); // id -> { b (du serveur), meshes: [{ mesh, x, y, z }] (un par canon — leur départ) }
+  const balls = new Map(); // id -> { b (du serveur), t0 (heure locale du départ), lanes: [{ x, y, z, meshes }], end: { s, x, z, hit } | null }
   function addBall(b, muzzles = null) {
     const known = balls.get(b.id);
-    if (known) { known.b = b; return; } // (une pause : son heure de départ décalée)
-    const starts = muzzles?.length ? muzzles : [[b.x, GROUND_Y + 4, b.z]]; // (une reconnexion : un boulet, sans ses canons)
-    const meshes = starts.map(([x, y, z]) => { const mesh = new THREE.Mesh(ballGeo, ballMat); scene.add(mesh); return { mesh, x: x - b.x, y, z: z - b.z }; });
-    balls.set(b.id, { b, meshes });
+    if (known) { if (!known.t0) known.b = b; return; } // (une pause : son heure de départ décalée)
+    const local = !!muzzles?.length;
+    const starts = local ? muzzles : [[b.x, GROUND_Y + 4, b.z]]; // (une reconnexion : depuis la tourelle, à l'heure du serveur)
+    const lanes = starts.map(([x, y, z]) => ({ x, y, z, meshes: Array.from({ length: BALL_TRAIN }, () => { const m = new THREE.Mesh(ballGeo, ballMat); m.visible = false; scene.add(m); return m; }) }));
+    balls.set(b.id, { b, t0: local ? clock() : null, lanes, end: null });
   }
-  function dropBall(id) { const o = balls.get(id); if (o) { for (const m of o.meshes) scene.remove(m.mesh); balls.delete(id); } }
+  function dropBall(id) { const o = balls.get(id); if (o) { for (const l of o.lanes) for (const m of l.meshes) scene.remove(m); balls.delete(id); } }
   const clearBalls = () => { for (const id of [...balls.keys()]) dropBall(id); };
+  /** Le serveur annonce l'explosion (en x, z) : les boulets vont jusque-là, puis s'y éteignent. */
+  function endBall(msg, hit) {
+    const o = balls.get(msg.id);
+    if (!o) { boomAt(msg.x, msg.z, hit); return; }
+    o.end = { s: Math.hypot(msg.x - o.b.x, msg.z - o.b.z), x: msg.x, z: msg.z, hit, done: false };
+  }
+  function boomAt(x, z, hit) {
+    if (!document.hidden) effects.fireball(x, z, 2.4, 0.3); // (l'impact du tir de la tourelle mobile de la Guerre)
+    const me = myTurret() && shown.get(myTurret().id), d = me ? Math.hypot(me.x - x, me.z - z) : 0;
+    playSfx(SFX_BALL_BOOM, { volume: hit ? 0.75 : 0.6 * Math.max(0.3, 1 - d / 80) });
+  }
   function updateBalls(now) {
     const on = !ended && cleared === null;
-    for (const o of balls.values()) {
-      const p = ballPosAt(o.b, now), k = p.s / o.b.range;
-      for (const m of o.meshes) { m.mesh.visible = on; m.mesh.position.set(p.x + m.x, m.y + (GROUND_Y + 0.7 - m.y) * k, p.z + m.z); }
+    for (const [id, o] of balls) {
+      const { b } = o, run = Math.max(0, (b.speed * (now - (o.t0 ?? b.at))) / 1000);
+      const stop = o.end?.s ?? b.range; // (le point d'explosion annoncé ; sinon le bord de la zone)
+      const ex = b.x + b.dx * b.range, ez = b.z + b.dz * b.range; // (le bout de la zone, au sol)
+      for (const l of o.lanes) l.meshes.forEach((m, k) => { // (de la bouche du canon au sol au bout de la zone, en ligne droite)
+        const d = run - k * BALL_GAP;
+        m.visible = on && d >= 0 && d <= stop;
+        if (!m.visible) return;
+        const f = d / b.range;
+        m.position.set(l.x + (ex - l.x) * f, l.y + (GROUND_Y + BALL_R - l.y) * f, l.z + (ez - l.z) * f);
+      });
+      if (o.end && !o.end.done && run >= stop) { o.end.done = true; boomAt(o.end.x, o.end.z, o.end.hit); } // (le premier arrive : l'impact)
+      const last = run - (BALL_TRAIN - 1) * BALL_GAP;
+      if (o.end ? last > stop : last > b.range + 8) dropBall(id); // (le dernier arrivé ; sans explosion annoncée : bien après le bout)
     }
   }
+
+
   function updateBolts(now, dt) {
     const on = !ended && cleared === null, still = pausedAt !== null || ended;
     const k = 0.5 + 0.5 * Math.sin(performance.now() / 160);
@@ -1488,7 +1517,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       for (const a of msg.armies ?? []) if (a.dyingAt != null && !dying.has(a.id)) { dying.add(a.id); armies.overheat(a.id, Math.max(1, 2000 - (clock() - a.dyingAt))); } // (étape 697 : une reconnexion)
       if (msg.pickups) pickups.set(msg.pickups);
       if (msg.obstacles) setObstacles(msg.obstacles); // (étape 751)
-      if (msg.balls) { const ids = new Set(msg.balls.map((b) => b.id)); for (const id of [...balls.keys()]) if (!ids.has(id)) dropBall(id); for (const b of msg.balls) addBall(b); } // (étape 764)
+      if (msg.balls) { const ids = new Set(msg.balls.map((b) => b.id)); for (const [id, o] of [...balls]) if (!ids.has(id) && !o.t0 && !o.end) dropBall(id); /* (étape 768 : un tir vu partir finit sa course à l'écran) */ for (const b of msg.balls) addBall(b); } // (étape 764)
       if (msg.bolts) { const ids = new Set(msg.bolts.map((b) => b.id)); for (const id of [...bolts.keys()]) if (!ids.has(id)) dropBolt(id); for (const b of msg.bolts) addBolt(b); } // (étape 738)
       if (msg.meteors) { const ids = new Set(msg.meteors.map((m) => m.id)); for (const id of [...meteors.keys()]) if (!ids.has(id)) dropMeteor(id); for (const m of msg.meteors) addMeteor(m); } // (étape 736 : une reconnexion, une reprise)
       if (msg.gears && myId) gears = msg.gears[myId] ?? 0; // (étape 669 : montré par setList — et ci-dessous, ma tourelle détruite)
@@ -1610,10 +1639,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         playSfx(SFX_SHOTS[0], { volume: t?.owner === myId ? 0.7 : 0.45 }); // (étape 767 : le son de la tourelle mobile)
       }
       if (msg?.type === 'ball_boom') { // (… il explose : sur la tourelle touchée, ou au bord de la zone)
-        dropBall(msg.id);
         const t = msg.target != null ? armyList.find((a) => a.id === msg.target) : null;
         if (t) t.hp = msg.hp;
-        if (!document.hidden) effects.fireball(msg.x, msg.z, 2.4, 0.3); // (étape 766 : l'impact du tir de la tourelle mobile de la Guerre)
+        endBall(msg, t != null); // (étape 768 : les boulets vont jusqu'au point d'explosion, puis l'impact et son son)
       }
       if (msg?.type === 'gunner_shot') { // (étape 685 : des canonniers tirent sur une tourelle dans leur zone — toujours touchée)
         const t = armyList.find((a) => a.id === msg.target);
