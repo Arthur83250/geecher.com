@@ -70,7 +70,7 @@ export const TURRET_STATS = Object.freeze({
   range:   Object.freeze({ base: 8,   step: 0.1,    unit: 'm' }),   // portée du tir : 8 m → 22,9 m au niveau 150
   reload:  Object.freeze({ base: 2,   step: -0.01,  unit: 's' }),   // temps de recharge : 2 s → 0,51 s
   speed:   Object.freeze({ base: 4,   step: 0.025,  unit: 'm/s' }), // vitesse de pointe : 4 m/s → 7,73 m/s
-  hp:      Object.freeze({ base: 25,  step: 1,      unit: 'PV' }),  // points de vie : 25 → 174
+  hp:      Object.freeze({ base: 10,  step: 5,      unit: 'PV', max: 200 }), // points de vie : 10, +5 par niveau (étape 752 : le tableau) — au plus 200 (niveau 39)
   boost:   Object.freeze({ base: 3,   step: 0.1,    unit: 's' }),   // réserve de boost (étape 662 : pas améliorable — 3 s)
 });
 export const STAT_KEYS = Object.freeze(Object.keys(TURRET_STATS));
@@ -107,7 +107,14 @@ export const clampLevel = (lv) => Math.max(1, Math.min(STAT_MAX_LEVEL, Math.floo
 /** La valeur réelle d'une caractéristique à un niveau (plafonnée). */
 export const statValue = (key, lv) => {
   const s = TURRET_STATS[key];
-  return Math.round((s.base + s.step * (clampLevel(lv) - 1)) * 1000) / 1000;
+  const v = Math.round((s.base + s.step * (clampLevel(lv) - 1)) * 1000) / 1000;
+  return Number.isFinite(s.max) ? Math.min(s.max, v) : v; // (étape 752 : un plafond — les PV, 200 au plus)
+};
+/** Étape 752 : le niveau le plus haut d'une caractéristique — STAT_MAX_LEVEL, ou plus tôt si sa valeur atteint son plafond (`max`). */
+export const statMaxLevel = (key) => {
+  const s = TURRET_STATS[key];
+  if (!s || !Number.isFinite(s.max) || !(s.step > 0)) return STAT_MAX_LEVEL;
+  return Math.min(STAT_MAX_LEVEL, 1 + Math.ceil((s.max - s.base) / s.step - 1e-9));
 };
 /** Les niveaux de départ (tout au niveau 1). */
 export const baseLevels = () => Object.fromEntries(STAT_KEYS.map((k) => [k, 1]));
@@ -154,17 +161,17 @@ export const MINE_HIT = MINE.radius + SHOT_BLAST;
 // (étape 724 : les niveaux du tableau niveaux.xlsx ; étape 728 : le nouveau tableau ; étape 730 : jusqu'au niveau 14, le tableau ;
 // les vagues de tourelles allégées (15 à 18) ; puis les géants (19 à 25) — les armées obscures viendront au niveau 26)
 export const LEVELS = Object.freeze([
-  Object.freeze({ n: 1, warriors: 20, men: 10 }),
-  Object.freeze({ n: 2, warriors: 10, pillagers: 10, men: 10 }),
-  Object.freeze({ n: 3, warriors: 10, gunners: 10, men: 10 }),
-  Object.freeze({ n: 4, pillagers: 10, gunners: 10, men: 10 }),
-  Object.freeze({ n: 5, pillagers: 25, men: 10 }),
-  Object.freeze({ n: 6, gunners: 25, men: 10 }),
-  Object.freeze({ n: 7, warriors50: 5, pillagers50: 5, gunners50: 5, mines: 5, men: 10 }),
-  Object.freeze({ n: 8, pillagers50: 10, mines: 10, men: 10 }),
-  Object.freeze({ n: 9, gunners50: 10, mines: 10, men: 10 }),
-  Object.freeze({ n: 10, warriors: 5, pillagers50: 8, mines: 10, turrets: 1, men: 10 }),
-  Object.freeze({ n: 11, mines: 20, turrets: 3, men: 10 }),
+  Object.freeze({ n: 1, warriors: 30, men: 10 }), // (étape 752 : le tableau d'équilibrage)
+  Object.freeze({ n: 2, warriors: 20, pillagers: 10, men: 10 }), // (étape 752 : le tableau d'équilibrage)
+  Object.freeze({ n: 3, warriors: 20, gunners: 10, men: 10 }), // (étape 752 : le tableau d'équilibrage)
+  Object.freeze({ n: 4, warriors: 10, pillagers: 10, gunners: 10, men: 10 }), // (étape 752 : le tableau d'équilibrage)
+  Object.freeze({ n: 5, pillagers: 30, men: 10 }), // (étape 752 : le tableau d'équilibrage)
+  Object.freeze({ n: 6, pillagers: 10, warriors50: 10, men: 10 }), // (étape 752 : le tableau d'équilibrage)
+  Object.freeze({ n: 7, warriors: 10, pillagers50: 10, men: 10 }), // (étape 752 : le tableau d'équilibrage)
+  Object.freeze({ n: 8, warriors: 10, pillagers: 10, gunners50: 10, men: 10 }), // (étape 752 : le tableau d'équilibrage)
+  Object.freeze({ n: 9, warriors: 10, pillagers: 10, mines: 5, men: 10 }), // (étape 752 : le tableau d'équilibrage)
+  Object.freeze({ n: 10, gunners: 30, men: 10 }), // (étape 752 : le tableau d'équilibrage)
+  Object.freeze({ n: 11, warriors50: 10, mines: 10, men: 10 }), // (étape 752 : le tableau d'équilibrage)
   Object.freeze({ n: 12, pillagers50: 10, mines: 15, turrets: 5, men: 10 }),
   Object.freeze({ n: 13, mines: 30, men: 10 }),
   Object.freeze({ n: 14, gunners50: 10, mines: 10, turrets: 5, men: 10 }),
@@ -1222,7 +1229,7 @@ export function upgradeStat(game, playerId, msg) {
   if (!t || t.dyingAt != null) return fail('bad_phase'); // (étape 697 : pendant sa surchauffe, plus d'action)
   const have = game.gears?.[playerId] ?? 0, lv = t.stats?.[stat] ?? 1;
   if (have < UPGRADE_COST) return fail('not_enough_gears');
-  if (lv >= STAT_MAX_LEVEL) return fail('max_level');
+  if (lv >= statMaxLevel(stat)) return fail('max_level'); // (étape 752 : les PV — plus rien au-delà de 200)
   t.stats = { ...baseLevels(), ...t.stats, [stat]: lv + 1 };
   game.gears[playerId] = have - UPGRADE_COST;
   if (stat === 'hp') { const hp = turretStats(t.stats).hp, d = hp - t.maxHp; t.maxHp = hp; if (t.hp > 0) t.hp += d; }
@@ -1237,7 +1244,7 @@ export function upgradeStat(game, playerId, msg) {
 export function maxStats(game, playerId) {
   const t = game.armies.find((a) => a.owner === playerId) ?? game.fallen?.[playerId];
   if (!t) return null;
-  t.stats = Object.fromEntries(STAT_KEYS.map((k) => [k, STAT_MAX_LEVEL]));
+  t.stats = Object.fromEntries(STAT_KEYS.map((k) => [k, statMaxLevel(k)])); // (étape 752 : chacune à son plafond)
   const st = turretStats(t.stats);
   t.maxHp = st.hp;
   if (t.dyingAt == null) t.hp = st.hp;

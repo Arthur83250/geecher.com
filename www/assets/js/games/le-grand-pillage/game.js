@@ -30,7 +30,7 @@
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY, METEOR, BOSS, LEVELS } from '../../engine/pillage.js';
+import { BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, statMaxLevel, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY, METEOR, BOSS, LEVELS } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -432,11 +432,11 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     statsKey = key;
     for (const { u, box, value, fill } of statBoxes) {
       if (u.power) continue; // (étape 730 : les capacités ramassées — updatePowers)
-      const lv = Math.max(1, Math.min(STAT_MAX_LEVEL, levels[u.key] ?? 1));
+      const lv = Math.max(1, Math.min(statMaxLevel(u.key), levels[u.key] ?? 1));
       shownLevels[u.key] = lv;
       value.textContent = u.gauge ? '' : u.raw ? fr(statValue(u.key, lv), 0) : String(lv); // (étape 661 : les PV et les dégâts, tels quels ; 663 : le boost, sa jauge seule)
-      if (!u.gauge) fill.style.width = `${(lv / STAT_MAX_LEVEL) * 100}%`; // (le boost : sa jauge montre la réserve)
-      const tip = `${u.label} : niveau ${lv} sur ${STAT_MAX_LEVEL} — ${u.real(statValue(u.key, lv))}`;
+      if (!u.gauge) fill.style.width = `${(lv / statMaxLevel(u.key)) * 100}%`; // (le boost : sa jauge montre la réserve)
+      const tip = `${u.label} : niveau ${lv} sur ${statMaxLevel(u.key)} — ${u.real(statValue(u.key, lv))}`;
       if (box.dataset.tip) box.dataset.tip = tip; else box.title = tip; // (étape 706 : sous l'infobulle d'un « +1 », mise de côté)
     }
   }
@@ -483,7 +483,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     gearCount.textContent = gears.toLocaleString('fr-FR');
     for (const { u, plus } of statBoxes) {
       if (!plus) continue;
-      const max = (shownLevels[u.key] ?? 1) >= STAT_MAX_LEVEL;
+      const max = (shownLevels[u.key] ?? 1) >= statMaxLevel(u.key); // (étape 752 : les PV — 200 au plus)
       const off = ended || max || gears < UPGRADE_COST; // (étape 706 : pas l’attribut disabled — le bouton garde son survol, pour l’infobulle)
       if (off) plus.dataset.off = '1'; else delete plus.dataset.off;
       plus.setAttribute('aria-disabled', off ? 'true' : 'false');
