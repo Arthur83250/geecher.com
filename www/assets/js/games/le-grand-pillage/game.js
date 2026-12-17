@@ -1527,7 +1527,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         if (t) t.shield = msg.shield;
         if (msg.broke) { shieldFx.shatter(`s${msg.id}`); playSfx(SFX_SHIELD_BREAK, { volume: msg.owner === myId ? 0.9 : 0.55 }); }
       }
-      if (msg?.type === 'turret_shot' && msg.gain && msg.owner === myId) { showGears(msg.gears ?? gears + msg.gain); playSfx(SFX_GEARS, { volume: 0.6 }); } // (étape 669 : des roues crantées gagnées)
+      if (msg?.type === 'turret_shot' && msg.bossGears && myId && msg.bossGears[myId] != null) { showGears(msg.bossGears[myId]); playSfx(SFX_GEARS, { volume: 0.6 }); } // (étape 758 : un boss détruit — des roues pour tous)
+      else if (msg?.type === 'turret_shot' && msg.gain && msg.owner === myId) { showGears(msg.gears ?? gears + msg.gain); playSfx(SFX_GEARS, { volume: 0.6 }); } // (étape 669 : des roues crantées gagnées)
       if (msg?.type === 'stat_up') { // (étape 669 : une capacité passive augmentée)
         const t = armyList.find((a) => a.id === msg.id);
         if (t) { t.stats = { ...(t.stats ?? {}), [msg.stat]: msg.level }; t.hp = msg.hp; t.maxHp = msg.maxHp; }

@@ -91,18 +91,16 @@ export const STARTUP_S = 1;
 export const UPGRADE_COST = 10;
 export const GEARS_PER_KILL = 10; // (l'ancien barème — étape 719 : GEARS, par sorte d'ennemi)
 /**
- * Étape 719 : les roues crantées d'un ennemi détruit, par sorte — guerrier 2, pilleur 5, canonnier 8, mine 10, tourelle 20,
- * géant 50 ; une armée plus grosse que celle de base (10 soldats : 10 PV) en rapporte autant de fois plus (20 PV : le double).
+ * Étape 719 : les roues crantées d'un ennemi détruit, par sorte. Étape 758 : tous les ennemis en rapportent 10 — quels que soient
+ * leurs PV (une armée de 50 PV aussi) — au seul tireur ; un boss en fait gagner BOSS_GEARS à tous les joueurs.
  */
-export const GEARS = Object.freeze({ infantry: 2, saboteur: 5, archer: 8, mine: 10, turret: 20, giant: 50 });
+export const GEARS = Object.freeze({ infantry: 10, saboteur: 10, archer: 10, mine: 10, turret: 10, giant: 10 });
+export const BOSS_GEARS = 50; // (étape 758 : un boss détruit — à chaque joueur)
 export const GEARS_BASE_HP = 10; // (les PV d'une armée de base : 10 soldats d'1 PV)
 export function gearsOf(e) {
-  if (e?.boss) return BOSS.gears; // (étape 738)
-  if (e?.giant) return MINE_BOSS.gears; // (étape 756 : la mine géante)
+  if (e?.boss || e?.giant) return BOSS_GEARS; // (étape 738 ; étape 756 : la mine géante ; étape 758 : à chaque joueur)
   if (e?.spawned) return 0; // (étape 756 : les mines pondues par la mine géante — rien)
-  const base = GEARS[e?.kind === 'troll' ? 'giant' : e?.kind] ?? GEARS_PER_KILL; // (étape 723 : le géant, kind 'troll')
-  const k = e?.men !== undefined ? (e.maxHp ?? GEARS_BASE_HP) / GEARS_BASE_HP : e?.dark ? DARK.hp : 1; // (les armées : selon leurs PV ; mines, tourelles : tel quel — étape 737 : obscures, × DARK.hp)
-  return Math.round(base * k);
+  return GEARS[e?.kind === 'troll' ? 'giant' : e?.kind] ?? GEARS_PER_KILL; // (étape 758 : 10, quels que soient ses PV)
 }
 export const HEAD_SPEED = 360;
 /** Un niveau valable (entier, entre 1 et le plafond). */
@@ -175,7 +173,7 @@ export const LEVELS = Object.freeze([
   Object.freeze({ n: 7, warriors: 10, pillagers50: 10, men: 10 }), // (étape 752 : le tableau d'équilibrage)
   Object.freeze({ n: 8, warriors: 10, pillagers: 10, gunners50: 10, men: 10 }), // (étape 752 : le tableau d'équilibrage)
   Object.freeze({ n: 9, warriors: 10, pillagers: 10, mines: 5, men: 10 }), // (étape 752 : le tableau d'équilibrage)
-  Object.freeze({ n: 10, gunners: 30, mineBoss: 1, men: 10 }), // (étape 752 : le tableau d'équilibrage ; étape 756 : le boss Mine géante)
+  Object.freeze({ n: 10, mineBoss: 1, men: 10 }), // (étape 752 : le tableau d'équilibrage ; étape 756 : le boss Mine géante ; étape 758 : seul)
   Object.freeze({ n: 11, warriors50: 10, mines: 10, men: 10 }), // (étape 752 : le tableau d'équilibrage)
   Object.freeze({ n: 12, pillagers50: 10, mines: 15, turrets: 5, men: 10 }),
   Object.freeze({ n: 13, mines: 30, men: 10 }),
@@ -306,7 +304,7 @@ export const GIANT = Object.freeze({ range: 22.5, dps: 25, tickMs: 200, hp: 200,
  * `bolt.tickMs`). Il rapporte `gears` roues crantées.
  */
 export const BOSS = Object.freeze({
-  hp: 1000, size: 4, radius: GIANT.radius * 4, range: 30, dps: 35, speed: GIANT.speed * DARK.speed, followMs: 500, gears: 500,
+  hp: 1000, size: 4, radius: GIANT.radius * 4, range: 30, dps: 35, speed: GIANT.speed * DARK.speed, followMs: 500, gears: BOSS_GEARS,
   bolt: Object.freeze({ everyMs: 20000, radius: 12.5, warnMs: 2000, ms: 7000, dps: 50, tickMs: 200 }), // (étape 741 : 25 m de diamètre — 15 avant)
 });
 /**
@@ -316,7 +314,7 @@ export const BOSS = Object.freeze({
  * tant qu'elle y reste —, sans disparaître ni s'abîmer. Toutes les `spawnMs` ms, elle pond une mine classique qui ne poursuit
  * personne : elle va tout droit, comme les guerriers (line) — sans bonus ni roues crantées (pas de farm). Elle rapporte `gears`.
  */
-export const MINE_BOSS = Object.freeze({ hp: 150, radius: 5, size: 2.5, range: 5 + TURRET_R, /* (étape 757 : au contact — plus de zone) */ damage: 25, cadenceMs: 2000, spawnMs: 5000, speed: armySpeedOf('infantry', 2), followMs: 500, gears: 150 });
+export const MINE_BOSS = Object.freeze({ hp: 150, radius: 5, size: 2.5, range: 5 + TURRET_R, /* (étape 757 : au contact — plus de zone) */ damage: 25, cadenceMs: 2000, spawnMs: 5000, speed: armySpeedOf('infantry', 2), followMs: 500, gears: BOSS_GEARS });
 export const PILLAGER = Object.freeze({ speed: 4 * armySpeedOf('infantry', 2) }); // (étape 705 : deux fois la vitesse des guerriers — et plus de poursuite ; étape 707 : quatre fois)
 export const WARRIOR = Object.freeze({ hp: 1, damage: 25, cadence: 2, speed: armySpeedOf('infantry', 2), edge: 1, minRun: 8 }); // (étape 683 : edge — la marge au bord ; minRun — le plus court trajet voulu) // (étape 679 : damage — 25 par coup, pour l'armée entière, comme une mine)
 /** Le rayon (m) d'une armée de `men` soldats (sa formation : le soldat le plus éloigné du centre, et sa carrure — army.js). */
@@ -1251,9 +1249,12 @@ export function fire(game, playerId, msg, now) {
     if (w.hp <= 0) { game.warriors = game.warriors.filter((o) => o !== w); const d = dropOf(game, w, p.x, p.z); if (d) drops.push(d); }
   }
   const gain = best && best.e.hp <= 0 ? gearsOf(best.e) : 0; // (étape 669 : les roues crantées gagnées ; étape 719 : selon l'ennemi)
-  if (gain) (game.gears ??= {})[playerId] = (game.gears[playerId] ?? 0) + gain;
+  const everyone = gain && (best.e.boss || best.e.giant); // (étape 758 : un boss — des roues pour tous les joueurs)
+  game.gears ??= {};
+  if (everyone) for (const id of new Set([...Object.keys(game.gears), ...game.armies.map((a) => a.owner), playerId])) game.gears[id] = (game.gears[id] ?? 0) + gain;
+  else if (gain) game.gears[playerId] = (game.gears[playerId] ?? 0) + gain;
   game.dirty = true;
-  return { ok: true, shot: { type: 'turret_shot', id: t.id, owner: playerId, x: t.x, z: t.z, aim: round2(aim), tx, tz, hits, drops, gatling: round2(t.gatling ?? 0), ...(gain && { gain, gears: game.gears[playerId] }), serverTime: now } };
+  return { ok: true, shot: { type: 'turret_shot', id: t.id, owner: playerId, x: t.x, z: t.z, aim: round2(aim), tx, tz, hits, drops, gatling: round2(t.gatling ?? 0), ...(gain && { gain, gears: game.gears[playerId] }), ...(everyone && { bossGears: { ...game.gears } }), serverTime: now } };
 }
 
 /**
