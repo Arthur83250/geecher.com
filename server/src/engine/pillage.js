@@ -98,6 +98,8 @@ export const GEARS = Object.freeze({ infantry: 2, saboteur: 5, archer: 8, mine: 
 export const GEARS_BASE_HP = 10; // (les PV d'une armée de base : 10 soldats d'1 PV)
 export function gearsOf(e) {
   if (e?.boss) return BOSS.gears; // (étape 738)
+  if (e?.giant) return MINE_BOSS.gears; // (étape 756 : la mine géante)
+  if (e?.spawned) return 0; // (étape 756 : les mines pondues par la mine géante — rien)
   const base = GEARS[e?.kind === 'troll' ? 'giant' : e?.kind] ?? GEARS_PER_KILL; // (étape 723 : le géant, kind 'troll')
   const k = e?.men !== undefined ? (e.maxHp ?? GEARS_BASE_HP) / GEARS_BASE_HP : e?.dark ? DARK.hp : 1; // (les armées : selon leurs PV ; mines, tourelles : tel quel — étape 737 : obscures, × DARK.hp)
   return Math.round(base * k);
@@ -171,7 +173,7 @@ export const LEVELS = Object.freeze([
   Object.freeze({ n: 7, warriors: 10, pillagers50: 10, men: 10 }), // (étape 752 : le tableau d'équilibrage)
   Object.freeze({ n: 8, warriors: 10, pillagers: 10, gunners50: 10, men: 10 }), // (étape 752 : le tableau d'équilibrage)
   Object.freeze({ n: 9, warriors: 10, pillagers: 10, mines: 5, men: 10 }), // (étape 752 : le tableau d'équilibrage)
-  Object.freeze({ n: 10, gunners: 30, men: 10 }), // (étape 752 : le tableau d'équilibrage)
+  Object.freeze({ n: 10, gunners: 30, mineBoss: 1, men: 10 }), // (étape 752 : le tableau d'équilibrage ; étape 756 : le boss Mine géante)
   Object.freeze({ n: 11, warriors50: 10, mines: 10, men: 10 }), // (étape 752 : le tableau d'équilibrage)
   Object.freeze({ n: 12, pillagers50: 10, mines: 15, turrets: 5, men: 10 }),
   Object.freeze({ n: 13, mines: 30, men: 10 }),
@@ -257,7 +259,7 @@ export const RESPAWN_HP = 10;
 // 25) ; toujours un seul tirage par ennemi, donc un seul bonus au plus (dans cet ordre : les plus rares d'abord).
 export const DROP_CHANCE = Object.freeze({ lightning: 0.01, gatling: 0.01, shield: 0.01, heal: 0.05, boost: 0.1 }); // (étape 732 : le tableau d'équilibrage — bien moins de bonus)
 /**
- * Étape 730 : les capacités actives ramassées. Le MITRAILLAGE — une jauge (comme le boost, `seconds` pleine) : clic gauche
+ * Étape 730 : les capacités actives ramassées. Le MITRAILLAGE — une jauge (comme le boost, `seconds` pleine) : clic DROIT (étape 756)
  * maintenu, la tourelle tire toutes les `intervalMs` ms sans attendre sa recharge ; chaque tir avant la fin de la recharge vide
  * la jauge d'autant. Le BOUCLIER — un dôme autour de la tourelle, qui absorbe `hp` dégâts avant de se briser. L'ÉCLAIR — tous
  * les ennemis déjà apparus paralysés `ms` ms (ni marche, ni attaque, ni explosion). Bouclier et éclair : des charges (au plus
@@ -305,6 +307,14 @@ export const BOSS = Object.freeze({
   hp: 1000, size: 4, radius: GIANT.radius * 4, range: 30, dps: 35, speed: GIANT.speed * DARK.speed, followMs: 500, gears: 500,
   bolt: Object.freeze({ everyMs: 20000, radius: 12.5, warnMs: 2000, ms: 7000, dps: 50, tickMs: 200 }), // (étape 741 : 25 m de diamètre — 15 avant)
 });
+/**
+ * Étape 756 : le boss du niveau 10, la MINE GÉANTE (dans game.mines, `giant: true`) — `radius` m de rayon (10 m de diamètre : le
+ * modèle de la mine × `size`), `hp` PV. Elle POURSUIT la tourelle la plus proche (sa route recalculée toutes les `followMs` ms) ;
+ * une tourelle dans sa zone (`range` m) : elle s'arrête et explose contre elle — `damage` PV, de nouveau toutes les `cadenceMs` ms
+ * tant qu'elle y reste —, sans disparaître ni s'abîmer. Toutes les `spawnMs` ms, elle pond une mine classique qui ne poursuit
+ * personne : elle va tout droit, comme les guerriers (line) — sans bonus ni roues crantées (pas de farm). Elle rapporte `gears`.
+ */
+export const MINE_BOSS = Object.freeze({ hp: 150, radius: 5, size: 2.5, range: 10, damage: 25, cadenceMs: 2000, spawnMs: 5000, speed: armySpeedOf('infantry', 2), followMs: 500, gears: 150 });
 export const PILLAGER = Object.freeze({ speed: 4 * armySpeedOf('infantry', 2) }); // (étape 705 : deux fois la vitesse des guerriers — et plus de poursuite ; étape 707 : quatre fois)
 export const WARRIOR = Object.freeze({ hp: 1, damage: 25, cadence: 2, speed: armySpeedOf('infantry', 2), edge: 1, minRun: 8 }); // (étape 683 : edge — la marge au bord ; minRun — le plus court trajet voulu) // (étape 679 : damage — 25 par coup, pour l'armée entière, comme une mine)
 /** Le rayon (m) d'une armée de `men` soldats (sa formation : le soldat le plus éloigné du centre, et sa carrure — army.js). */
@@ -554,6 +564,10 @@ export function startLevel(game, n, now, def = LEVELS[Math.max(0, Math.min(LEVEL
     const w = darken({ id: game.nextMineId++, kind: 'troll', owner: 'enemy', hp: GIANT.hp, maxHp: GIANT.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: GIANT.speed }, dark);
     game.warriors.push(w); all.push(w);
   });
+  for (let k = 0; k < (def.mineBoss ?? 0); k++) want(2 * MINE_BOSS.radius + GAP, (p) => { // (étape 756 : la mine géante)
+    const m = { id: game.nextMineId++, kind: 'mine', giant: true, size: MINE_BOSS.size, owner: 'enemy', hp: MINE_BOSS.hp, maxHp: MINE_BOSS.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: MINE_BOSS.speed };
+    game.mines.push(m); all.push(m);
+  });
   for (let k = 0; k < (def.boss ?? 0); k++) want(2 * BOSS.radius + GAP, (p) => { // (étape 738 : le boss final — un géant obscur, en grand)
     const w = { id: game.nextMineId++, kind: 'troll', boss: true, dark: true, size: BOSS.size, owner: 'enemy', hp: BOSS.hp, maxHp: BOSS.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: BOSS.speed };
     game.warriors.push(w); all.push(w);
@@ -753,6 +767,7 @@ export function step(game, now) {
     if ((m.spawnAt ?? 0) > now) continue; // (étape 712 : pas encore apparue)
     if ((m.stunUntil ?? 0) > now) continue; // (étape 730 : paralysée par l'éclair)
     let p = minePos(m, now);
+    if (m.giant) { mineBossStep(game, map, m, p, events, now); continue; } // (étape 756)
     // (étape 710 : la tourelle la plus proche — dans sa zone : elle explose ; sinon elle la poursuit)
     let t = null, best = Infinity;
     for (const a of game.armies) { if (!alive(a)) continue; const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < best) { best = d; t = a; } }
@@ -767,6 +782,7 @@ export function step(game, now) {
       game.dirty = true;
       continue;
     }
+    if (m.straight) { if (p.arrived || !m.path?.length) line(game, map, m, p, null, now); continue; } // (étape 756 : pondue par la mine géante — tout droit, comme les guerriers)
     if (t) {
       if (now - (m.followAt ?? -Infinity) >= MINE.followMs || p.arrived) follow(game, map, m, p, t, now);
       continue;
@@ -916,8 +932,45 @@ function follow(game, map, m, p, t, now) {
   game.dirty = true;
 }
 
+/**
+ * Étape 756 : le pas de la mine géante `m` (en p) — elle pond une mine toutes les MINE_BOSS.spawnMs ms ; des tourelles dans sa zone :
+ * elle s'arrête et explose contre chacune (MINE_BOSS.damage, au plus toutes les MINE_BOSS.cadenceMs ms par tourelle — 'mine_boom',
+ * `giant`), sans disparaître ; sinon elle poursuit la plus proche.
+ */
+function mineBossStep(game, map, m, p, events, now) {
+  m.layAt ??= now + MINE_BOSS.spawnMs;
+  if (now >= m.layAt) {
+    m.layAt = now + MINE_BOSS.spawnMs;
+    const c = { id: game.nextMineId++, kind: 'mine', straight: true, spawned: true, owner: 'enemy', hp: MINE.hp, maxHp: MINE.hp, x: round2(p.x), z: round2(p.z), path: [], at: now, speed: PILLAGER.speed * MINE.speedMult, spawnAt: now };
+    line(game, map, c, { x: c.x, z: c.z }, null, now);
+    game.mines.push(c);
+    events.push({ type: 'mine_laid', id: c.id, by: m.id, x: c.x, z: c.z, serverTime: now });
+    game.dirty = true;
+  }
+  const inZone = game.armies.filter((a) => alive(a) && Math.hypot(a.x - p.x, a.z - p.z) <= MINE_BOSS.range);
+  if (inZone.length) {
+    if (m.path?.length || !m.engaged) { Object.assign(m, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: true }); game.dirty = true; }
+    m.hitAt ??= {};
+    for (const t of inZone) {
+      if (now - (m.hitAt[t.id] ?? -Infinity) < MINE_BOSS.cadenceMs) continue;
+      m.hitAt[t.id] = now;
+      const boom = { type: 'mine_boom', giant: true, id: m.id, x: round2(p.x), z: round2(p.z), r: MINE_BOSS.range, target: t.id, serverTime: now };
+      events.push(boom);
+      hurt(game, t, MINE_BOSS.damage, events, now);
+      Object.assign(boom, { hp: t.hp, hits: [{ id: t.id, hp: t.hp }] });
+      game.dirty = true;
+      if (game.over) return;
+    }
+    return;
+  }
+  if (m.engaged) { m.engaged = false; game.dirty = true; }
+  let t = null, best = Infinity;
+  for (const a of game.armies) { if (!alive(a)) continue; const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < best) { best = d; t = a; } }
+  if (t && (now - (m.followAt ?? -Infinity) >= MINE_BOSS.followMs || p.arrived)) follow(game, map, m, p, t, now);
+}
+
 /** Étape 751 : le rayon d'un ennemi (son contact avec un obstacle). */
-const bodyRadius = (e) => (e.kind === 'mine' ? MINE.radius : e.kind === 'turret' ? TURRET_R : e.kind === 'troll' ? (e.boss ? BOSS.radius : GIANT.radius) : armyRadius(e.men ?? 10) * 0.6);
+const bodyRadius = (e) => (e.kind === 'mine' ? (e.giant ? MINE_BOSS.radius : MINE.radius) : e.kind === 'turret' ? TURRET_R : e.kind === 'troll' ? (e.boss ? BOSS.radius : GIANT.radius) : armyRadius(e.men ?? 10) * 0.6);
 /**
  * Étape 751 : la route de p vers `goal` coupe un obstacle (le premier sur la route, au rayon `pad` près) : un point sur le côté
  * de l'obstacle (celui où l'on est déjà), pour le contourner ; sinon `goal`.
@@ -948,7 +1001,7 @@ function detour(map, p, goal, pad) {
  * l'île (son contour à WARRIOR.edge m du vide). Une direction trop courte (déjà au bord) : on en tire une autre.
  */
 function line(game, map, w, p, dir, now) {
-  const edge = (w.kind === 'troll' ? GIANT.radius : armyRadius(w.men) * 0.5) + WARRIOR.edge; // (étape 723 : le géant)
+  const edge = (w.kind === 'troll' ? GIANT.radius : w.kind === 'mine' ? bodyRadius(w) : armyRadius(w.men) * 0.5) + WARRIOR.edge; // (étape 723 : le géant ; étape 756 : une mine pondue par la mine géante)
   const pad = bodyRadius(w); // (étape 751 : son contact avec un obstacle)
   if (dir === null && Number.isFinite(w.bounce)) dir = w.bounce; // (étape 751 : il vient de heurter un obstacle — il rebondit)
   delete w.bounce;
@@ -1142,13 +1195,16 @@ export function fire(game, playerId, msg, now) {
   if (!t || game.over || game.cleared || t.dyingAt != null) return fail('bad_phase', { silent: true }); // (étape 697 : elle surchauffe) // (étape 680)
   if (now < (game.levelAt ?? 0)) return fail('countdown', { silent: true });
   const st = turretStats(t.stats);
-  const since = now - (t.shotAt ?? -Infinity);
-  if (since < st.reloadMs * 0.9) { // (un peu de marge pour le réseau)
-    // (étape 730 : le mitraillage — sans attendre la recharge, un tir toutes les GATLING.intervalMs ms ; la jauge se vide d'autant)
-    if (!(t.gatling > 0) || since < GATLING.intervalMs * 0.8) return fail('reloading', { silent: true });
+  // (étape 756 : deux tirs distincts — le tir classique (msg.gatling absent), selon la recharge ; le MITRAILLAGE (msg.gatling,
+  // clic droit), un tir toutes les GATLING.intervalMs ms quelle que soit la recharge, qui vide TOUJOURS la jauge d'autant. Avant,
+  // un rechargement plus court que l'intervalle ne vidait jamais la jauge : un mitraillage sans fin)
+  if (msg.gatling === true) {
+    if (!(t.gatling > 0)) return fail('no_gatling', { silent: true });
+    if (now - (t.gatlingAt ?? -Infinity) < GATLING.intervalMs * 0.8) return fail('reloading', { silent: true }); // (un peu de marge pour le réseau)
     t.gatling = round2(Math.max(0, t.gatling - GATLING.intervalMs / 1000));
-  }
-  t.shotAt = now;
+    t.gatlingAt = now;
+  } else if (now - (t.shotAt ?? -Infinity) < st.reloadMs * 0.9) return fail('reloading', { silent: true });
+  t.shotAt = now; // (un tir de mitraillage relance aussi la recharge du tir classique : pas les deux à la fois)
   t.aim = round2(aim);
   const map = mapOf(game);
   const [tx, tz] = shotImpact(map, t.x, t.z, aim, typeof msg.dist === 'number' ? msg.dist : st.range, st.range);
@@ -1168,7 +1224,7 @@ export function fire(game, playerId, msg, now) {
   for (const m of game.mines ?? []) {
     if ((m.spawnAt ?? 0) > now) continue;
     const p = minePos(m, now), d = Math.hypot(p.x - tx, p.z - tz);
-    if (d <= MINE_HIT && d < bestD) { best = { e: m, p, mine: true }; bestD = d; }
+    if (d <= (m.giant ? MINE_BOSS.radius + SHOT_BLAST : MINE_HIT) && d < bestD) { best = { e: m, p, mine: true }; bestD = d; } // (étape 756 : la mine géante, plus grosse)
   }
   for (const w of game.warriors ?? []) {
     if ((w.spawnAt ?? 0) > now) continue;
@@ -1362,7 +1418,7 @@ export const armiesMessage = (game, now) => ({
   pickups: game.pickups ?? [], // (étape 662)
   obstacles: (game.obstacles ?? []).map(({ id, kind, x, z, r, yaw, hp, maxHp }) => ({ id, kind, x, z, r, yaw, hp, maxHp })), // (étape 751)
   gears: game.gears ?? {}, // (étape 669 : les roues crantées de chacun)
-  mines: (game.mines ?? []).map(({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt, stunUntil, dark }) => ({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt, stunUntil: stunUntil ?? 0, ...(dark && { dark: true }) })), // (étape 737 : obscure) // (étape 730 : stunUntil — paralysée) // (étape 659)
+  mines: (game.mines ?? []).map(({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt, stunUntil, dark, giant, size, engaged }) => ({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt, stunUntil: stunUntil ?? 0, ...(dark && { dark: true }), ...(giant && { giant: true, size, engaged: !!engaged }) /* (étape 756) */ })), // (étape 737 : obscure) // (étape 730 : stunUntil — paralysée) // (étape 659)
   warriors: (game.warriors ?? []).map(({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged, target, stunUntil, dark, boss, size }) => ({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged: !!engaged, target: engaged ? target : null, stunUntil: stunUntil ?? 0, ...(dark && { dark: true }), ...(boss && { boss: true, size }) })), // (étape 738 : le boss) // (étape 663)
   bolts: (game.bolts ?? []).map(({ id, x, z, r, warnAt, at, until }) => ({ id, x, z, r, warnAt, at, until })), // (étape 738 : la foudre du boss)
   meteors: game.meteors ?? [], // (étape 736 : les météorites annoncées, pas encore tombées)

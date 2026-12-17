@@ -400,7 +400,7 @@ async function enterGame(game) {
       onNextLevel: () => net.send('next_level'), // (étape 671 : Tourelle shoot — l'hôte lance le niveau suivant)
       onUpgradeStat: (stat) => net.send('upgrade_stat', { stat }), // (étape 669 : Tourelle shoot — une capacité passive, contre des roues crantées)
       onUsePower: (power) => net.send('use_power', { power }), // (étape 730 : Tourelle shoot — un bouclier, un éclair)
-      onFire: (aim, dist) => net.send('fire', { aim, dist }), // (étape 656 : droit devant les canons, sur le cercle de visée)
+      onFire: (aim, dist, gatling) => net.send('fire', { aim, dist, ...(gatling && { gatling: true }) }), // (étape 756 : le mitraillage, un tir à part) // (étape 656 : droit devant les canons, sur le cercle de visée)
       onMoveArmy: (id, x, z, opts = {}) => net.send('move_army', { id, x, z, ...(opts.group && { group: true }) }), // (étape 161 : en groupe, les chemins convergent)
       onMoveBarracks: (id, x, z) => net.send('move_barracks', { id, x, z }), // (étape 162 : la caserne marche)
       onRecruit: (id, qty) => net.send('recruit', { id, qty }),

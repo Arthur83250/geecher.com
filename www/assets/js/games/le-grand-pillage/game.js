@@ -30,7 +30,7 @@
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, statMaxLevel, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY, METEOR, BOSS, LEVELS } from '../../engine/pillage.js';
+import { BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, statMaxLevel, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY, METEOR, BOSS, LEVELS, MINE_BOSS, mineRange } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -73,7 +73,7 @@ const MUSIC_DUCK = 0.3;
 // Étape 744 : la musique du BOSS FINAL (le niveau du boss : LEVELS[].boss) — à la place des autres, en fondu, tant qu'on y est
 const MUSIC_BOSS = new URL('../../../audio/tourelle-shoot/musique/anvil-heartbeat.mp3', import.meta.url).href;
 const MUSIC_SWITCH_S = 1.5;
-const musicFor = (n) => (LEVELS[(n ?? 1) - 1]?.boss ? MUSIC_BOSS : MUSIC);
+const musicFor = (n) => (LEVELS[(n ?? 1) - 1]?.boss || LEVELS[(n ?? 1) - 1]?.mineBoss ? MUSIC_BOSS : MUSIC); // (étape 756 : la mine géante aussi)
 // Étape 690 : l'apparition d'un ennemi pendant le décompte — un « pop » tiré au hasard parmi ceux-ci
 const SFX_POPS = ['pop_00', 'pop_01', 'pop_02'].map((f) => new URL(`../../../audio/tourelle-shoot/effets/${f}.mp3`, import.meta.url).href);
 // Étape 691 : le moteur de ma tourelle — en boucle tant qu'elle roule (une touche de déplacement tenue), un des deux sons tiré au
@@ -167,7 +167,7 @@ const STAT_UI = [
   { key: 'gatling', gauge: true, active: true, power: true, label: 'Mitraillage', c1: '#9a3412', c2: GATLING_COLOR, icon: svg(`<path d="${GATLING_ICON}"/>`) },
   { key: 'shield', active: true, power: true, label: 'Bouclier', c1: '#155e75', c2: SHIELD_COLOR, icon: svg(`<path d="${SHIELD_ICON}"/>`) },
   { key: 'lightning', active: true, power: true, label: 'Éclair', c1: '#854d0e', c2: LIGHTNING_COLOR, icon: svg(`<path d="${LIGHTNING_ICON}"/>`) },
-  { key: 'hp', raw: true, label: 'Points de vie', c1: '#b91c1c', c2: '#f87171', icon: svg('<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/>'), real: (v) => `${fr(v, 0)} PV` },
+  { key: 'hp', raw: true, label: 'Points de vie', c1: '#15803d', c2: '#4ade80', /* (étape 756 : en vert) */ icon: svg('<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/>'), real: (v) => `${fr(v, 0)} PV` },
 ];
 
 function defaultRendererFactory(canvas) {
@@ -410,7 +410,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   // Étape 750 : les capacités actives se déclenchent aussi en appuyant sur leur case (la tablette — et l'ordinateur) : le
   // bouclier, l'éclair d'un appui ; le boost tant que la case est tenue
   for (const { u, box } of statBoxes) {
-    if (!u.active || u.key === 'gatling') continue; // (le mitraillage : le tir maintenu)
+    if (!u.active) continue; // (étape 756 : le mitraillage aussi — tenu, il tire)
     box.style.cursor = 'pointer'; box.style.pointerEvents = 'auto'; box.style.touchAction = 'none';
     box.style.userSelect = box.style.webkitUserSelect = 'none';
     const press = (on) => { box.style.transform = on ? 'scale(.96)' : ''; };
@@ -418,9 +418,10 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       e.preventDefault(); e.stopPropagation();
       press(true);
       if (u.key === 'boost') { boostPress = e.pointerId; tapUntil = performance.now() + BOOST_TAP_S * 1000; try { box.setPointerCapture?.(e.pointerId); } catch { /* (déjà relâché) */ } }
+      else if (u.key === 'gatling') { gatPress = e.pointerId; try { box.setPointerCapture?.(e.pointerId); } catch { /* (déjà relâché) */ } } // (étape 756)
       else usePower(u.key);
     });
-    const release = (e) => { press(false); if (u.key === 'boost' && boostPress === e.pointerId) boostPress = null; };
+    const release = (e) => { press(false); if (u.key === 'boost' && boostPress === e.pointerId) boostPress = null; if (u.key === 'gatling' && gatPress === e.pointerId) gatPress = null; };
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) box.addEventListener(ev, release);
     box.addEventListener('contextmenu', (e) => e.preventDefault());
   }
@@ -457,7 +458,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       let k = 0, val = '', label = u.label, tip = '', on = false;
       if (u.key === 'gatling') {
         k = gatling / GATLING.seconds; on = gatling > 0;
-        tip = `Mitraillage : clic gauche maintenu — un tir toutes les ${fr(GATLING.intervalMs / 1000, 1)} s, sans attendre la recharge, tant que la jauge n'est pas vide (${GATLING.seconds} s de tir). Un bonus (1 ennemi sur ${Math.round(1 / DROP_CHANCE.gatling)}).`;
+        tip = `Mitraillage : clic droit maintenu (ou la case tenue) — un tir toutes les ${fr(GATLING.intervalMs / 1000, 1)} s, sans attendre la recharge, tant que la jauge n'est pas vide (${GATLING.seconds} s de tir). Un bonus (1 ennemi sur ${Math.round(1 / DROP_CHANCE.gatling)}).`;
       } else {
         const n = powers[u.key] ?? 0, key = keyName(keys[u.key]);
         val = n ? `×${n}` : ''; label = touchUi ? u.label : `${u.label} (${key})`; // (étape 750 : sur tablette, on appuie sur la case)
@@ -572,14 +573,14 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       let b = foeBars.get(w.id);
       if (!b) {
         const bar = hpBar.cloneNode(false), fill = hpFill.cloneNode(false);
-        const wpx = w.boss ? 140 : mine ? 30 : 44;
+        const wpx = w.boss ? 140 : w.giant ? 100 : mine ? 30 : 44; // (étape 756 : la mine géante)
         bar.style.width = `${wpx}px`; bar.style.marginLeft = `${-wpx / 2}px`; bar.style.zIndex = '10'; // (étape 738 : le boss, une grande barre)
         if (w.boss) bar.style.height = '10px';
         bar.append(fill); container.append(bar);
         foeBars.set(w.id, (b = { bar, fill }));
       }
       const p = armyPosAt(w, now), k = Math.max(0, Math.min(1, (w.hp ?? 1) / Math.max(1, w.maxHp ?? w.hp ?? 1)));
-      _foeBar.set(p.x, GROUND_Y + (w.kind === 'troll' ? GIANT_BAR_Y * (w.size ?? 1) : army ? ARMY_BAR_Y : mine ? MINE_BAR_Y : FOE_BAR_Y), p.z).project(camera);
+      _foeBar.set(p.x, GROUND_Y + (w.kind === 'troll' ? GIANT_BAR_Y * (w.size ?? 1) : army ? ARMY_BAR_Y : mine ? MINE_BAR_Y * (w.size ?? 1) : FOE_BAR_Y), p.z).project(camera);
       b.bar.style.display = _foeBar.z < 1 ? 'block' : 'none';
       b.bar.style.transform = `translate(${((_foeBar.x + 1) / 2) * container.clientWidth}px, ${((1 - _foeBar.y) / 2) * container.clientHeight}px)`;
       b.fill.style.width = `${k * 100}%`;
@@ -948,6 +949,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       const p = armyPosAt(w, now);
       z.node.visible = true;
       z.node.position.set(p.x, GROUND_Y, p.z);
+      if (w.kind === 'mine') z.node.scale.setScalar((w.giant ? MINE_BOSS.range : mineRange(w)) / GUNNER.range); // (étape 756 : la zone réelle d'une mine — 5 m, 10 m obscure ; la mine géante, la sienne)
       z.line.material = gun ? (w.engaged ? gunLineHot : gunLine) : w.engaged ? foeLineHot : foeLine;
       z.fill.material = gun ? (w.engaged ? gunFillHot : gunFill) : w.engaged ? foeFillHot : foeFill;
     }
@@ -1123,7 +1125,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     e.preventDefault();
   };
   const onKeyUp = (e) => { held.delete(e.code); if (Object.values(keys).includes(e.code) && !typing(e)) e.preventDefault(); }; // (Espace n'appuie pas sur un bouton)
-  const onBlur = () => { held.clear(); mouseHeld = false; };
+  const onBlur = () => { held.clear(); mouseHeld = false; gatHeld = false; gatPress = null; }; // (étape 756 : le mitraillage aussi)
   /** Étape 730 : lancer un bouclier, un éclair (une charge ; le serveur l'annonce à tous : power_used). */
   function usePower(kind) {
     const t = cleared === null ? myTurret() : null;
@@ -1175,22 +1177,25 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     if (!document.hidden) effects.fireball(tx, tz, 2.4, 0.3);
     if (volume !== 0) playSfx(SFX_SHOTS[Math.floor(Math.random() * SFX_SHOTS.length)], { volume: volume ?? (id === myTurret()?.id ? 0.7 : 0.45) }); // (étape 731 : 0 — un tir du mitraillage, son propre son)
   }
-  let mouseHeld = false; // (étape 730 : le clic gauche maintenu — le mitraillage)
-  /** Un tir, si possible : la recharge finie — étape 730 : ou, avec du mitraillage, GATLING.intervalMs après le précédent. */
-  function tryFire() {
+  let mouseHeld = false; // (le clic gauche maintenu — étape 756 : le tir classique seul)
+  let gatHeld = false, gatPress = null, lastGat = -Infinity; // (étape 756 : le MITRAILLAGE — le clic droit maintenu, ou sa case tenue)
+  /**
+   * Un tir, si possible. Étape 756 : deux tirs distincts — le tir classique (`gat` faux), la recharge finie ; le mitraillage
+   * (`gat`), GATLING.intervalMs après le précédent quelle que soit la recharge, et la jauge se vide toujours d'autant.
+   */
+  function tryFire(gat = false) {
     const t = myTurret(), s = t && shown.get(t.id);
     if (!s || cleared !== null || ended || locked() || pausedAt !== null || dying.has(t.id)) return; // (étape 697 : elle surchauffe) // (le décompte, la pause)
-    const since = performance.now() - lastShot;
-    let gat = false;
-    if (since < st.reloadMs) { // (encore en recharge)
-      if (!(gatling > 0) || since < GATLING.intervalMs) return;
-      gat = true;
-    }
-    lastShot = performance.now();
-    if (gat) gatling = Math.max(0, gatling - GATLING.intervalMs / 1000);
+    const now = performance.now();
+    if (gat) {
+      if (!(gatling > 0) || now - lastGat < GATLING.intervalMs) return;
+      lastGat = now;
+      gatling = Math.max(0, gatling - GATLING.intervalMs / 1000);
+    } else if (now - lastShot < st.reloadMs) return; // (encore en recharge)
+    lastShot = now; // (un tir de mitraillage relance aussi la recharge du tir classique, comme au serveur)
     const [tx, tz] = shotImpact(map, s.x, s.z, s.a, aimDist, st.range); // (droit devant les canons, sur le cercle de visée)
     showShot(t.id, tx, tz, false, gat ? 0 : null); // (étape 731 : en rafale — le son du mitraillage, en boucle) // (tout de suite, ici ; les autres le voient par le serveur)
-    onFire?.(r2(s.a), r2(aimDist));
+    onFire?.(r2(s.a), r2(aimDist), gat);
   }
   const onDown = (e) => {
     canvas.focus({ preventScroll: true });
@@ -1204,6 +1209,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       return;
     }
     onMove(e);
+    if (e.button === 2) { gatHeld = true; tryFire(true); return; } // (étape 756 : le clic droit — le mitraillage)
     if (e.button !== 0) return;
     mouseHeld = true;
     tryFire();
@@ -1211,6 +1217,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const onUp = (e) => {
     if (e.pointerType === 'touch') { if (e.pointerId === touchId) { touchId = null; mouseHeld = false; } return; } // (étape 750 : le doigt du joystick ne compte pas)
     if (e.button === 0) mouseHeld = false;
+    if (e.button === 2) gatHeld = false; // (étape 756)
   };
   const onLeave = (e) => { if (e.pointerType !== 'touch') mouse.in = false; };
   const onWheel = (e) => {
@@ -1395,9 +1402,10 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     for (const [k, h] of fightSfx) if (!wantFights.has(k)) { h.stop(0.8); fightSfx.delete(k); }
     for (const [k, f] of wantFights) if (!fightSfx.has(k)) fightSfx.set(k, playSfxHandle(f.url, { loop: true, volume: 0.5, fadeIn: 0.6 }));
     if (boostFill) boostFill.style.width = `${fuelMax ? (fuel / fuelMax) * 100 : 0}%`;
-    // (étape 730 : le mitraillage — le clic gauche maintenu ; les boucliers ; les ennemis paralysés ; les cases)
-    if (mouseHeld && gatling > 0) tryFire();
-    const gatOn = !!me && !frozen && mouseHeld && gatling > 0; // (étape 731 : le son du mitraillage, en fondu)
+    // (étape 730 : le mitraillage — le clic droit maintenu (étape 756) ; les boucliers ; les ennemis paralysés ; les cases)
+    const gatWant = gatHeld || gatPress !== null; // (étape 756 : le clic droit, ou la case tenue)
+    if (gatWant && gatling > 0) tryFire(true);
+    const gatOn = !!me && !frozen && gatWant && gatling > 0; // (étape 731 : le son du mitraillage, en fondu)
     if (gatOn && !gatlingSfx) gatlingSfx = playSfxHandle(SFX_GATLING, { loop: true, volume: 0.7, fadeIn: GATLING_FADE_IN_S });
     else if (!gatOn && gatlingSfx) { gatlingSfx.stop(GATLING_FADE_OUT_S); gatlingSfx = null; }
     const shieldList = [];
@@ -1533,8 +1541,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       }
       if (msg?.type === 'mine_boom') { // une mine explose contre une tourelle
         syncClock(msg.serverTime);
-        mineList = mineList.filter((q) => q.id !== msg.id);
-        armies.die('mine', msg.x, msg.z, { id: msg.id });
+        if (!msg.giant) { mineList = mineList.filter((q) => q.id !== msg.id); armies.die('mine', msg.x, msg.z, { id: msg.id }); } // (étape 756 : la mine géante, elle, reste)
         const hits = msg.hits ?? [{ id: msg.target, hp: msg.hp }]; // (étape 710 : toutes les tourelles de sa zone)
         for (const h of hits) { const t = armyList.find((a) => a.id === h.id); if (t) t.hp = h.hp; }
         const mine = hits.some((h) => armyList.find((a) => a.id === h.id)?.owner === myId);
