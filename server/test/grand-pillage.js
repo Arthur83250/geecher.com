@@ -186,8 +186,8 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
       pill.gotoLevel(g2, i + 1, 0);
       assert.equal(g2.mines.length + g2.warriors.length, TOTAL[i], `niveau ${i + 1} : tous placés`);
     });
-    assert.deepEqual([pill.MINE.hp, pill.MINE.damage, pill.MINE.range, pill.MINE.darkRange], [10, 50, pill.GUNNER.range / 2, pill.GUNNER.range], 'étape 750 : la zone d\'une mine classique, la moitié ; une obscure, comme avant');
-    assert.deepEqual([pill.mineRange({}), pill.mineRange({ dark: true })], [5, 10]);
+    assert.deepEqual([pill.MINE.hp, pill.MINE.damage, pill.MINE.range, pill.MINE.darkRange], [10, 50, pill.MINE.touch, pill.GUNNER.range], 'étape 757 : une mine classique explose au contact ; étape 750 : la zone d\'une mine classique, la moitié ; une obscure, comme avant');
+    assert.deepEqual([pill.mineRange({}), pill.mineRange({ dark: true }), pill.MINE_BOSS.range], [4, 10, 5 + pill.TURRET_R]);
     assert.equal(g.mines.length, 5);
     assert.equal(g.warriors.length, 30);
     for (const q of g.mines) assert.deepEqual([q.kind, q.speed, q.at], ['mine', pill.PILLAGER.speed * 0.5, g.levelAt]);
@@ -267,7 +267,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     g.mines = [q]; delete q.drop;
     Object.assign(tb, { x: ta.x + 6, z: ta.z });
     const now = g.levelAt + 1000;
-    Object.assign(q, { x: ta.x + 3, z: ta.z + 3.5, path: [], at: now });
+    Object.assign(q, { x: ta.x + 3, z: ta.z + 2, /* (étape 757 : au contact des deux) */ path: [], at: now });
     const boom = pill.step(g, now).find((e) => e.type === 'mine_boom');
     assert.deepEqual(boom.hits.map((h) => h.id), [boom.target]);
     const [hit, spared] = boom.target === ta.id ? [ta, tb] : [tb, ta];
@@ -1536,7 +1536,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     pill.step(b, at);
     assert.ok(m.path.length, 'elle poursuit la tourelle');
     // (une tourelle dans sa zone : 25 PV, pas plus d'une fois toutes les 2 s ; elle reste)
-    Object.assign(m, { x: tb.x + 6, z: tb.z, path: [], at });
+    Object.assign(m, { x: tb.x + 6.5, z: tb.z, path: [], at }); // (étape 757 : au contact — 5 + 2 m)
     tb.hp = tb.maxHp = 200;
     let ev = pill.step(b, at += 10);
     assert.deepEqual(ev.filter((e) => e.type === 'mine_boom').map((e) => [e.giant, e.hits[0].hp]), [[true, 175]]);

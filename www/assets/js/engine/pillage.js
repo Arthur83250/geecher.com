@@ -155,7 +155,9 @@ export const TURRET_GAP = 2 * TURRET_R, TURRET_GAP_TOL = 1.5;
 // de la vitesse des pilleurs (speedMult × PILLAGER.speed) ; une tourelle dans leur zone (`range` : celle des canonniers) — elles
 // explosent, toutes les tourelles de la zone touchées (étape 736 : seulement leur cible — un seul joueur touché à la fois).
 // Étape 750 : la zone d'une mine classique réduite de moitié (`range` : 5 m) ; une mine obscure garde l'ancienne (`darkRange` : 10 m).
-export const MINE = Object.freeze({ hp: 10, damage: 50, speedMult: 0.5, radius: 2, touch: 2 + TURRET_R, range: 5, darkRange: 10, followMs: 300 });
+// Étape 757 : plus de zone pour une mine classique — elle explose au CONTACT d'une tourelle (`range` = `touch` : son contour contre la
+// boule) ; une mine obscure garde sa zone (`darkRange`).
+export const MINE = Object.freeze({ hp: 10, damage: 50, speedMult: 0.5, radius: 2, touch: 2 + TURRET_R, range: 2 + TURRET_R, darkRange: 10, followMs: 300 });
 /** Étape 750 : la zone où la mine `m` explose (m). */
 export const mineRange = (m) => (m?.dark ? MINE.darkRange : MINE.range);
 /** Étape 660 : la distance (de l'impact au centre d'une mine) à laquelle un tir la touche. */
@@ -314,7 +316,7 @@ export const BOSS = Object.freeze({
  * tant qu'elle y reste —, sans disparaître ni s'abîmer. Toutes les `spawnMs` ms, elle pond une mine classique qui ne poursuit
  * personne : elle va tout droit, comme les guerriers (line) — sans bonus ni roues crantées (pas de farm). Elle rapporte `gears`.
  */
-export const MINE_BOSS = Object.freeze({ hp: 150, radius: 5, size: 2.5, range: 10, damage: 25, cadenceMs: 2000, spawnMs: 5000, speed: armySpeedOf('infantry', 2), followMs: 500, gears: 150 });
+export const MINE_BOSS = Object.freeze({ hp: 150, radius: 5, size: 2.5, range: 5 + TURRET_R, /* (étape 757 : au contact — plus de zone) */ damage: 25, cadenceMs: 2000, spawnMs: 5000, speed: armySpeedOf('infantry', 2), followMs: 500, gears: 150 });
 export const PILLAGER = Object.freeze({ speed: 4 * armySpeedOf('infantry', 2) }); // (étape 705 : deux fois la vitesse des guerriers — et plus de poursuite ; étape 707 : quatre fois)
 export const WARRIOR = Object.freeze({ hp: 1, damage: 25, cadence: 2, speed: armySpeedOf('infantry', 2), edge: 1, minRun: 8 }); // (étape 683 : edge — la marge au bord ; minRun — le plus court trajet voulu) // (étape 679 : damage — 25 par coup, pour l'armée entière, comme une mine)
 /** Le rayon (m) d'une armée de `men` soldats (sa formation : le soldat le plus éloigné du centre, et sa carrure — army.js). */
@@ -771,7 +773,7 @@ export function step(game, now) {
     // (étape 710 : la tourelle la plus proche — dans sa zone : elle explose ; sinon elle la poursuit)
     let t = null, best = Infinity;
     for (const a of game.armies) { if (!alive(a)) continue; const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < best) { best = d; t = a; } }
-    if (t && best <= mineRange(m)) { // (étape 750 : classique 5 m, obscure 10 m)
+    if (t && best <= mineRange(m)) { // (étape 750 : obscure 10 m — étape 757 : classique, au contact)
       game.mines = game.mines.filter((o) => o !== m);
       const drop = dropOf(game, m, p.x, p.z);
       const hit = [t]; // (étape 736 : un seul joueur touché à la fois — sa cible ; seuls le séisme et les météorites en frappent plusieurs)

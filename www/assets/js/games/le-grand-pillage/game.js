@@ -30,7 +30,7 @@
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, statMaxLevel, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY, METEOR, BOSS, LEVELS, MINE_BOSS, mineRange } from '../../engine/pillage.js';
+import { BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, statMaxLevel, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY, METEOR, BOSS, LEVELS, mineRange } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -934,6 +934,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     const seen = new Set();
     for (const w of mineList) {
       if ((w.kind !== 'turret' && w.kind !== 'archer' && w.kind !== 'mine' && w.kind !== 'troll') || (w.spawnAt ?? 0) > now) continue;
+      if (w.kind === 'mine' && !w.dark) continue; // (étape 757 : une mine classique — et la mine géante — explose au contact : pas de zone)
       seen.add(w.id);
       const gun = w.kind === 'archer' || w.kind === 'mine'; // (étape 710 : les mines, la même zone que les canonniers)
       const giant = w.kind === 'troll'; // (étape 723 : la zone du géant, 22,5 m)
@@ -949,7 +950,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       const p = armyPosAt(w, now);
       z.node.visible = true;
       z.node.position.set(p.x, GROUND_Y, p.z);
-      if (w.kind === 'mine') z.node.scale.setScalar((w.giant ? MINE_BOSS.range : mineRange(w)) / GUNNER.range); // (étape 756 : la zone réelle d'une mine — 5 m, 10 m obscure ; la mine géante, la sienne)
+      if (w.kind === 'mine') z.node.scale.setScalar(mineRange(w) / GUNNER.range); // (étape 757 : seules les mines obscures ont une zone) (étape 756 : la zone réelle d'une mine — 5 m, 10 m obscure ; la mine géante, la sienne)
       z.line.material = gun ? (w.engaged ? gunLineHot : gunLine) : w.engaged ? foeLineHot : foeLine;
       z.fill.material = gun ? (w.engaged ? gunFillHot : gunFill) : w.engaged ? foeFillHot : foeFill;
     }
