@@ -39,6 +39,28 @@ function render_view(string $view, array $vars = []): never
     exit;
 }
 
+/**
+ * Étape 750 : les pastilles d'une carte de jeu — seulement les supports compatibles ('devices' dans app/games.php), chacune
+ * avec son icône.
+ */
+function device_tags(array $game): string
+{
+    static $devices = [
+        'ordinateur' => ['Ordinateur', '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>'],
+        'tablette'   => ['Tablette', '<rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M11 18.5h2"/>'],
+        'mobile'     => ['Mobile', '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/>'],
+    ];
+    $html = '';
+    foreach ($game['devices'] ?? [] as $d) {
+        if (!isset($devices[$d])) continue;
+        [$label, $icon] = $devices[$d];
+        $html .= '          <span class="tag tag-device" title="Compatible ' . e(mb_strtolower($label)) . '">'
+            . '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $icon . '</svg>'
+            . e($label) . "</span>\n";
+    }
+    return $html;
+}
+
 /** Liste des jeux du site (voir app/games.php), chargée une seule fois. */
 function games(): array
 {

@@ -14,6 +14,7 @@ declare(strict_types=1);
  *
  * L'identifiant n'utilise que a-z, 0-9 et "-" : il sert directement dans l'URL.
  * 'kind' : '3d' (scène Three.js : l'import map est ajoutée à la page du salon) ou 'blank' (page sans 3D).
+ * 'devices' : les supports compatibles, en pastilles sur les cartes — 'ordinateur', 'tablette', 'mobile' (étape 750).
  * 'solo' : true si le jeu se joue aussi seul, contre des IA, sans serveur (étape 650 : le moteur tourne dans le navigateur).
  */
 return [
@@ -22,7 +23,7 @@ return [
         'biome'   => 'abondance',
         'summary' => 'Exploitez les ressources de l\'île pour gagner en puissance et détruire vos adversaires.',
         'lead'    => 'Incarne un Dieu-Roi : exploite les ressources de l\'île pour gagner en puissance et détruire tes adversaires. Seul contre des IA, ou jusqu\'à 5 joueurs en multijoueur.',
-        'tags'    => ['3D', 'Solo', '1 à 6 joueurs', 'Chacun pour soi'], // pastilles des cartes
+        'devices' => ['ordinateur'], // pastilles des cartes : les supports compatibles (étape 750)
         'players' => 6,  // joueurs au plus (données structurées)
         'kind'    => '3d',
         'solo'    => true,
@@ -34,7 +35,7 @@ return [
         'biome'   => 'abondance',
         'summary' => 'Une île tirée au hasard, une tourelle mobile à piloter.',
         'lead'    => 'Une île nouvelle à chaque partie : pilote ta tourelle mobile au clavier, vise à la souris et tire. Seul, ou de 2 à 5 joueurs en multijoueur.',
-        'tags'    => ['3D', 'Solo', '1 à 5 joueurs'],
+        'devices' => ['ordinateur', 'tablette'], // (étape 750 : le joystick et les boutons tactiles)
         'players' => 5,
         'kind'    => '3d',
         'solo'    => true,

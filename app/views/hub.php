@@ -45,9 +45,7 @@ foreach (games() as $id => $game) if (empty($game['biome'])) $cards[$id] = $game
 <?php if (!$isBiome): ?>
         <p class="game-feature-summary"><?= e($game['summary']) ?></p>
         <div class="game-meta">
-<?php foreach ($game['tags'] ?? [] as $tag): ?>
-          <span class="tag"><?= e($tag) ?></span>
-<?php endforeach; ?>
+<?= device_tags($game) ?>
         </div>
 <?php endif; ?>
         <a class="btn game-feature-play" href="<?= e($url) ?>"><?= $action ?></a>

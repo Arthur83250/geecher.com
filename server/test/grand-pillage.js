@@ -186,7 +186,8 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
       pill.gotoLevel(g2, i + 1, 0);
       assert.equal(g2.mines.length + g2.warriors.length, TOTAL[i], `niveau ${i + 1} : tous placés`);
     });
-    assert.deepEqual([pill.MINE.hp, pill.MINE.damage, pill.MINE.range], [10, 50, pill.GUNNER.range]);
+    assert.deepEqual([pill.MINE.hp, pill.MINE.damage, pill.MINE.range, pill.MINE.darkRange], [10, 50, pill.GUNNER.range / 2, pill.GUNNER.range], 'étape 750 : la zone d\'une mine classique, la moitié ; une obscure, comme avant');
+    assert.deepEqual([pill.mineRange({}), pill.mineRange({ dark: true })], [5, 10]);
     assert.equal(g.mines.length, 5);
     assert.equal(g.warriors.length, 30);
     for (const q of g.mines) assert.deepEqual([q.kind, q.speed, q.at], ['mine', pill.PILLAGER.speed * 0.5, g.levelAt]);
@@ -213,7 +214,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
       d0 = d;
     }
     assert.ok(boom, 'elle l\'a rattrapée');
-    assert.deepEqual([boom.target, boom.hp, boom.r, tur.hp, g.mines.length], [tur.id, 950, 10, 950, 0]);
+    assert.deepEqual([boom.target, boom.hp, boom.r, tur.hp, g.mines.length], [tur.id, 950, pill.MINE.range, 950, 0]);
     assert.deepEqual(boom.hits, [{ id: tur.id, hp: 950 }]);
     // (elle suit la tourelle qui bouge)
     assert.ok(!g.cleared && g.clearAt === now + pill.CLEAR_DELAY_MS, 'étape 748 : le dernier ennemi — le niveau attend la fin des animations');
@@ -240,7 +241,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(Math.hypot(q.path[0][0] - tur.x, q.path[0][1] - tur.z) < 1, 'elle la suit');
     // (à 0 PV)
     now += 1000;
-    Object.assign(q, { x: tur.x + 9 * Math.sign(-tur.x || 1), z: tur.z, path: [], at: now });
+    Object.assign(q, { x: tur.x + (pill.MINE.range - 1) * Math.sign(-tur.x || 1), z: tur.z, path: [], at: now });
     const ev = pill.step(g, now);
     assert.equal(ev[0].type, 'mine_boom');
     assert.deepEqual([ev[0].hp, tur.hp], [0, 0]);
@@ -266,7 +267,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     g.mines = [q]; delete q.drop;
     Object.assign(tb, { x: ta.x + 6, z: ta.z });
     const now = g.levelAt + 1000;
-    Object.assign(q, { x: ta.x + 3, z: ta.z + 8, path: [], at: now });
+    Object.assign(q, { x: ta.x + 3, z: ta.z + 3.5, path: [], at: now });
     const boom = pill.step(g, now).find((e) => e.type === 'mine_boom');
     assert.deepEqual(boom.hits.map((h) => h.id), [boom.target]);
     const [hit, spared] = boom.target === ta.id ? [ta, tb] : [tb, ta];

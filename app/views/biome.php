@@ -38,9 +38,7 @@ require __DIR__ . '/partials/head.php';
         <h2><a href="<?= e($url) ?>"><?= e($game['title']) ?></a></h2>
         <p class="game-feature-summary"><?= e($game['summary']) ?></p>
         <div class="game-meta">
-<?php foreach ($game['tags'] ?? [] as $tag): ?>
-          <span class="tag"><?= e($tag) ?></span>
-<?php endforeach; ?>
+<?= device_tags($game) ?>
         </div>
         <a class="btn game-feature-play" href="<?= e($url) ?>">Jouer</a>
       </div>

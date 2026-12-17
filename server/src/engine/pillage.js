@@ -144,7 +144,10 @@ export const TURRET_GAP = 2 * TURRET_R, TURRET_GAP_TOL = 1.5;
 // Étape 710 : 50 dégâts ; elles POURSUIVENT la tourelle la plus proche (leur route recalculée toutes les `followMs` ms), à la moitié
 // de la vitesse des pilleurs (speedMult × PILLAGER.speed) ; une tourelle dans leur zone (`range` : celle des canonniers) — elles
 // explosent, toutes les tourelles de la zone touchées (étape 736 : seulement leur cible — un seul joueur touché à la fois).
-export const MINE = Object.freeze({ hp: 10, damage: 50, speedMult: 0.5, radius: 2, touch: 2 + TURRET_R, range: 10, followMs: 300 });
+// Étape 750 : la zone d'une mine classique réduite de moitié (`range` : 5 m) ; une mine obscure garde l'ancienne (`darkRange` : 10 m).
+export const MINE = Object.freeze({ hp: 10, damage: 50, speedMult: 0.5, radius: 2, touch: 2 + TURRET_R, range: 5, darkRange: 10, followMs: 300 });
+/** Étape 750 : la zone où la mine `m` explose (m). */
+export const mineRange = (m) => (m?.dark ? MINE.darkRange : MINE.range);
 /** Étape 660 : la distance (de l'impact au centre d'une mine) à laquelle un tir la touche. */
 export const MINE_HIT = MINE.radius + SHOT_BLAST;
 /** Les niveaux : leurs ennemis. */
@@ -654,11 +657,11 @@ export function step(game, now) {
     // (étape 710 : la tourelle la plus proche — dans sa zone : elle explose ; sinon elle la poursuit)
     let t = null, best = Infinity;
     for (const a of game.armies) { if (!alive(a)) continue; const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < best) { best = d; t = a; } }
-    if (t && best <= MINE.range) {
+    if (t && best <= mineRange(m)) { // (étape 750 : classique 5 m, obscure 10 m)
       game.mines = game.mines.filter((o) => o !== m);
       const drop = dropOf(game, m, p.x, p.z);
       const hit = [t]; // (étape 736 : un seul joueur touché à la fois — sa cible ; seuls le séisme et les météorites en frappent plusieurs)
-      const boom = { type: 'mine_boom', id: m.id, x: round2(p.x), z: round2(p.z), r: MINE.range, target: t.id, serverTime: now };
+      const boom = { type: 'mine_boom', id: m.id, x: round2(p.x), z: round2(p.z), r: mineRange(m), target: t.id, serverTime: now };
       events.push(boom);
       for (const a of hit) hurt(game, a, dmgOf(m, MINE.damage), events, now); // (étape 737 : obscure, × 2)
       Object.assign(boom, { hp: t.hp, hits: hit.map((a) => ({ id: a.id, hp: a.hp })), ...(drop && { drop }) }); // (étape 730 : les PV après les coups — le bouclier, le mode dieu)

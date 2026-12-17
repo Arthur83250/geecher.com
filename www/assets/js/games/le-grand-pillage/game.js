@@ -46,6 +46,8 @@ import { createBoostTrail } from './boost-trail.js';
 import { rockPatches, createScenery } from './scenery.js'; // (étape 699 : le décor de l'île) // (étape 694 : la traînée de feu du boost)
 import { SEL_RING_SPIN, SEL_RING_WIDTH } from '../../biomes/abondance/sel-ring.js';
 import { setGameSettings } from '../../sound-settings.js';
+import { createJoystick } from './joystick.js'; // (étape 750 : la tablette — rouler au doigt)
+import { isTouchDevice } from '../../device.js';
 import { createGearIcon } from './gear-icon.js'; // (étape 669 : la roue crantée, en 3D)
 import { colorFor } from '../shared/palette.js';
 import { createFullscreenButton } from '../guerre-des-dieux-rois/hud/fullscreen.js';
@@ -155,7 +157,7 @@ const STAT_UI = [
   { key: 'range', label: 'Portée', c1: '#ea580c', c2: '#fbbf24', icon: svg('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/>'), real: (v) => `${fr(v)} m` },
   { key: 'reload', label: 'Recharge', c1: '#6d28d9', c2: '#c084fc', icon: svg('<path d="M7 3h10M7 21h10"/><path d="M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/>'), real: (v) => `${fr(v, 2)} s entre deux tirs` },
   { key: 'speed', label: 'Vitesse', c1: '#0e7490', c2: '#22d3ee', icon: svg('<path d="M4 6l6 6-6 6M12 6l6 6-6 6"/>'), real: (v) => `${fr(v, 2)} m/s` },
-  { key: 'boost', gauge: true, active: true, label: 'Boost', c1: '#4338ca', c2: BOOST_COLOR, icon: svg(`<path d="${BOOST_ICON}"/><path d="M8 22h8"/>`), real: (v) => `réserve de ${fr(v, 1)} s — vitesse × ${BOOST_MULT} (Espace)` }, // (étape 732 : × BOOST_MULT)
+  { key: 'boost', gauge: true, active: true, label: 'Boost', c1: '#4338ca', c2: BOOST_COLOR, icon: svg(`<path d="${BOOST_ICON}"/><path d="M8 22h8"/>`), real: (v) => `réserve de ${fr(v, 1)} s — vitesse × ${BOOST_MULT} (Espace, ou la case tenue)` }, // (étape 732 : × BOOST_MULT)
   // (étape 730 : les capacités actives ramassées — le mitraillage (une jauge), le bouclier et l'éclair (des charges, une touche))
   { key: 'gatling', gauge: true, active: true, power: true, label: 'Mitraillage', c1: '#9a3412', c2: GATLING_COLOR, icon: svg(`<path d="${GATLING_ICON}"/>`) },
   { key: 'shield', active: true, power: true, label: 'Bouclier', c1: '#155e75', c2: SHIELD_COLOR, icon: svg(`<path d="${SHIELD_ICON}"/>`) },
@@ -183,6 +185,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   canvas.className = 'game-canvas';
   canvas.style.cursor = 'crosshair';
   canvas.tabIndex = 0; // (le clavier)
+  const touchUi = isTouchDevice(); // (étape 750 : une tablette — le joystick, et pas de touches dans les libellés)
+  canvas.style.touchAction = 'none'; // (étape 750 : au doigt, l'écran ne défile ni ne zoome — on vise, on tire)
   const renderer = rendererFactory(canvas);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -392,6 +396,23 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     stats.append(box);
     return { u, box, label, value, fill, plus };
   });
+  // Étape 750 : les capacités actives se déclenchent aussi en appuyant sur leur case (la tablette — et l'ordinateur) : le
+  // bouclier, l'éclair d'un appui ; le boost tant que la case est tenue
+  for (const { u, box } of statBoxes) {
+    if (!u.active || u.key === 'gatling') continue; // (le mitraillage : le tir maintenu)
+    box.style.cursor = 'pointer'; box.style.pointerEvents = 'auto'; box.style.touchAction = 'none';
+    box.style.userSelect = box.style.webkitUserSelect = 'none';
+    const press = (on) => { box.style.transform = on ? 'scale(.96)' : ''; };
+    box.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      press(true);
+      if (u.key === 'boost') { boostPress = e.pointerId; tapUntil = performance.now() + BOOST_TAP_S * 1000; try { box.setPointerCapture?.(e.pointerId); } catch { /* (déjà relâché) */ } }
+      else usePower(u.key);
+    });
+    const release = (e) => { press(false); if (u.key === 'boost' && boostPress === e.pointerId) boostPress = null; };
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) box.addEventListener(ev, release);
+    box.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
   const boostFill = statBoxes.find((b) => b.u.gauge)?.fill ?? null; // (étape 662 : la jauge de la réserve de boost)
   if (boostFill) boostFill.style.transition = 'width .1s linear';
   let statsKey = '';
@@ -428,14 +449,14 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         tip = `Mitraillage : clic gauche maintenu — un tir toutes les ${fr(GATLING.intervalMs / 1000, 1)} s, sans attendre la recharge, tant que la jauge n'est pas vide (${GATLING.seconds} s de tir). Un bonus (1 ennemi sur ${Math.round(1 / DROP_CHANCE.gatling)}).`;
       } else {
         const n = powers[u.key] ?? 0, key = keyName(keys[u.key]);
-        val = n ? `×${n}` : ''; label = `${u.label} (${key})`;
+        val = n ? `×${n}` : ''; label = touchUi ? u.label : `${u.label} (${key})`; // (étape 750 : sur tablette, on appuie sur la case)
         if (u.key === 'shield') {
           const left = t?.shield ?? 0;
           k = left / SHIELD.hp; on = n > 0 || left > 0;
-          tip = `Bouclier (touche ${key}) : un dôme autour de la tourelle, qui absorbe ${SHIELD.hp} dégâts avant de se briser. ${n} charge${n > 1 ? 's' : ''}. Un bonus (1 ennemi sur ${Math.round(1 / DROP_CHANCE.shield)}). Perdu si la tourelle est détruite.`;
+          tip = `Bouclier (touche ${key}, ou appuie sur la case) : un dôme autour de la tourelle, qui absorbe ${SHIELD.hp} dégâts avant de se briser. ${n} charge${n > 1 ? 's' : ''}. Un bonus (1 ennemi sur ${Math.round(1 / DROP_CHANCE.shield)}). Perdu si la tourelle est détruite.`;
         } else {
           k = Math.max(0, stunEnd - clock()) / LIGHTNING.ms; on = n > 0 || k > 0;
-          tip = `Éclair (touche ${key}) : tous les ennemis apparus sont paralysés ${LIGHTNING.ms / 1000} s. ${n} charge${n > 1 ? 's' : ''}. Un bonus (1 ennemi sur ${Math.round(1 / DROP_CHANCE.lightning)}). Perdu si la tourelle est détruite.`;
+          tip = `Éclair (touche ${key}, ou appuie sur la case) : tous les ennemis apparus sont paralysés ${LIGHTNING.ms / 1000} s. ${n} charge${n > 1 ? 's' : ''}. Un bonus (1 ennemi sur ${Math.round(1 / DROP_CHANCE.lightning)}). Perdu si la tourelle est détruite.`;
         }
       }
       const w = `${Math.max(0, Math.min(1, k)) * 100}%`;
@@ -787,6 +808,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   let gatlingSfx = null; // (étape 731 : le son du mitraillage)
   let motor = null; // (étape 691 : le son du moteur de ma tourelle, tant qu'elle roule)
   let fuel = 0, fuelMax = 0, tapUntil = 0, boosting = false; // (étape 662 : ma réserve de boost, en s)
+  let boostPress = null; // (étape 750 : le doigt — ou la souris — qui tient la case du boost)
   let aimDist = st.range, aimDir = -1; // le cercle de visée : sa distance, et le sens où F le fait aller (−1 : vers moi)
 
   /** Une nouvelle liste du serveur. La mienne garde la position de ma conduite (le serveur la suit, avec un peu de retard). */
@@ -1092,14 +1114,31 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -GROUND_Y);
   const mouse = { x: 0, y: 0, in: false }, aimPoint = new THREE.Vector3();
   let hasAim = false;
+  // Étape 750 : au doigt, la visée est un point de l'île (là où l'on a touché) — gardé quand le doigt se lève
+  let touchAim = false, touchId = null, touchShotAt = null;
   const updateAimPoint = () => { // (à chaque image : la caméra peut bouger sous un curseur immobile)
+    if (touchAim) { hasAim = true; return; }
     if (!mouse.in) { hasAim = false; return; }
     const r = canvas.getBoundingClientRect();
     ndc.set(((mouse.x - r.left) / r.width) * 2 - 1, -((mouse.y - r.top) / r.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
     hasAim = !!raycaster.ray.intersectPlane(groundPlane, aimPoint);
   };
-  const onMove = (e) => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.in = true; };
+  /** Étape 750 : le doigt sur l'île — la tête s'y tourne, le cercle de visée s'y place (dans la portée). */
+  const aimTouch = (e) => {
+    const r = canvas.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    if (!raycaster.ray.intersectPlane(groundPlane, aimPoint)) return;
+    touchAim = true; mouse.in = false;
+    const t = myTurret(), s = t && shown.get(t.id);
+    if (s) aimDist = shotDistance(Math.hypot(aimPoint.x - s.x, aimPoint.z - s.z), st.range);
+  };
+  const onMove = (e) => {
+    if (e.pointerType === 'touch') { if (e.pointerId === touchId) aimTouch(e); return; }
+    touchAim = false;
+    mouse.x = e.clientX; mouse.y = e.clientY; mouse.in = true;
+  };
   let lastShot = -Infinity; // (performance.now() de mon dernier tir)
   /** Un tir montré à l'écran : le feu aux deux canons et, aussitôt (étape 655 : sans boulet), l'explosion à l'impact. */
   function showShot(id, tx, tz, snap = false, volume = null) { // (étape 674 : snap — une tourelle ennemie se tourne d'un coup vers sa cible)
@@ -1128,13 +1167,25 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   }
   const onDown = (e) => {
     canvas.focus({ preventScroll: true });
+    if (e.pointerType === 'touch') { // (étape 750 : un doigt sur l'île — on vise là, et l'on tire dès que les canons y sont tournés)
+      e.preventDefault();
+      if (touchId !== null) return;
+      touchId = e.pointerId;
+      aimTouch(e);
+      mouseHeld = true;
+      touchShotAt = performance.now();
+      return;
+    }
     onMove(e);
     if (e.button !== 0) return;
     mouseHeld = true;
     tryFire();
   };
-  const onUp = (e) => { if (e.button === 0) mouseHeld = false; };
-  const onLeave = () => { mouse.in = false; };
+  const onUp = (e) => {
+    if (e.pointerType === 'touch') { if (e.pointerId === touchId) { touchId = null; mouseHeld = false; } return; } // (étape 750 : le doigt du joystick ne compte pas)
+    if (e.button === 0) mouseHeld = false;
+  };
+  const onLeave = (e) => { if (e.pointerType !== 'touch') mouse.in = false; };
   const onWheel = (e) => {
     e.preventDefault();
     zoomGoal = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoomGoal * (e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP)));
@@ -1144,7 +1195,10 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   window.addEventListener('pointerup', onUp); // (étape 730 : relâché n'importe où)
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerleave', onLeave);
+  window.addEventListener('pointercancel', onUp);
   canvas.addEventListener('wheel', onWheel, { passive: false });
+  // Étape 750 : sur tablette, le joystick (en bas à gauche) pour rouler
+  const joystick = touchUi ? createJoystick(container) : null;
   canvas.addEventListener('contextmenu', noMenu);
 
   resize();
@@ -1172,11 +1226,13 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       if (held.has(keys.down)) mz += 1;
       if (held.has(keys.left)) mx -= 1;
       if (held.has(keys.right)) mx += 1;
+      mx = Math.sign(mx); mz = Math.sign(mz);
+      if (joystick && !mx && !mz) [mx, mz] = joystick.vector(); // (étape 750 : le joystick — dans toutes les directions)
       if (frozen) { mx = mz = 0; me.vx = me.vz = 0; }
-      boosting = !frozen && fuel > 0 && (held.has(keys.boost) || now < tapUntil);
+      boosting = !frozen && fuel > 0 && (held.has(keys.boost) || boostPress !== null || now < tapUntil); // (étape 750 : ou la case tenue)
       if (boosting) fuel = Math.max(0, fuel - dt);
       const prev = { x: me.x, z: me.z };
-      Object.assign(me, stepTurret(map, me, Math.sign(mx), Math.sign(mz), dt, boosting ? boosted(st) : st));
+      Object.assign(me, stepTurret(map, me, mx, mz, dt, boosting ? boosted(st) : st));
       // (étape 725 : les tourelles des autres joueurs — la mienne ne les traverse pas, elle glisse le long)
       const others = [];
       for (const a of armyList) if (a.id !== t.id) { const o = shown.get(a.id); if (o) others.push(o); }
@@ -1201,6 +1257,10 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     if (me) {
       if (hasAim && Math.hypot(aimPoint.x - me.x, aimPoint.z - me.z) > 0.5) Object.assign(me, turnHead(me, Math.atan2(aimPoint.x - me.x, aimPoint.z - me.z), dt, st));
       else Object.assign(me, turnHead(me, me.a, dt, st));
+      if (touchShotAt !== null) { // (étape 750 : le tir au doigt — dès que les canons regardent le point touché, au plus tard 0,4 s après)
+        const want = Math.atan2(aimPoint.x - me.x, aimPoint.z - me.z), off = Math.abs(Math.atan2(Math.sin(want - me.a), Math.cos(want - me.a)));
+        if (off < 0.06 || now - touchShotAt > 400) { touchShotAt = null; tryFire(); }
+      }
       armies.drive(t.id, me.x, me.z, me.a, true);
       const changed = !sent || Math.abs(sent.x - me.x) > 0.01 || Math.abs(sent.z - me.z) > 0.01 || Math.abs(Math.atan2(Math.sin(sent.aim - me.a), Math.cos(sent.aim - me.a))) > 0.03;
       if (changed && !frozen && now - sentAt >= SEND_MS) { sentAt = now; sent = { x: r2(me.x), z: r2(me.z), aim: r2(me.a) }; onDrive?.(sent.x, sent.z, sent.aim, boosting); }
@@ -1227,7 +1287,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         reloadFill.style.width = `${Math.min(1, k) * 100}%`;
         reload.style.opacity = k < 1 ? '1' : String(Math.max(0, (1.25 - k) / 0.25));
       } else reload.style.display = 'none';
-    } else { mark.visible = false; reload.style.display = hpBar.style.display = 'none'; }
+    } else { mark.visible = false; reload.style.display = hpBar.style.display = 'none'; touchShotAt = null; }
+    joystick?.setVisible(!ended);
     // Étape 659 : à la fin du décompte, les zones de départ s'effacent
     const zk = level.at ? Math.max(0, Math.min(1, (clock() - level.at) / ZONE_FADE_MS)) : 0;
     for (const m of zoneMeshes.values()) { m.material.opacity = 0.9 * (1 - zk); m.visible = zk < 1; }
@@ -1629,6 +1690,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       window.removeEventListener('pointerup', onUp);
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerleave', onLeave);
+      window.removeEventListener('pointercancel', onUp);
+      joystick?.dispose();
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', noMenu);
       if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); }
