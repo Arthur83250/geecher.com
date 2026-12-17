@@ -74,6 +74,8 @@ const MUSIC_DUCK = 0.3;
 const MUSIC_BOSS = new URL('../../../audio/tourelle-shoot/musique/anvil-heartbeat.mp3', import.meta.url).href;
 const MUSIC_SWITCH_S = 1.5;
 const levelName = (n) => (n === TEST_LEVEL ? 'Niveau test' : `Niveau ${n}`); // (étape 763 : le niveau test, le niveau 0)
+/** Étape 775 : le numéro du boss d'un niveau (1 : la mine géante du niveau 10…), ou 0 — les niveaux à boss, dans l'ordre. */
+const bossNumber = (n) => { const d = LEVELS[(n ?? 0) - 1]; return d && (d.boss || d.mineBoss) ? LEVELS.slice(0, n).filter((l) => l.boss || l.mineBoss).length : 0; };
 const musicFor = (n) => (LEVELS[(n ?? 1) - 1]?.boss || LEVELS[(n ?? 1) - 1]?.mineBoss ? MUSIC_BOSS : MUSIC); // (étape 756 : la mine géante aussi)
 // Étape 690 : l'apparition d'un ennemi pendant le décompte — un « pop » tiré au hasard parmi ceux-ci
 const SFX_POPS = ['pop_00', 'pop_01', 'pop_02'].map((f) => new URL(`../../../audio/tourelle-shoot/effets/${f}.mp3`, import.meta.url).href);
@@ -309,7 +311,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   // Étape 722 : le niveau en cours, juste à droite des roues crantées
   const levelTag = document.createElement('strong');
   levelTag.style.cssText = gearCount.style.cssText + ';margin-left:.5rem;white-space:nowrap';
-  levelTag.textContent = levelName(game.level ?? 1);
+  levelTag.textContent = levelName(game.level ?? 1) + (bossNumber(game.level ?? 1) ? ` · Boss ${bossNumber(game.level ?? 1)}` : ''); // (étape 775)
   side.append(gearSlot, gearCount, levelTag);
   let gears = 0;
   const gearIcon = createGearIcon({ renderer, slot: gearSlot });
@@ -531,7 +533,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   cdDigit.className = 'gp-cd-digit';
   const cdWaves = document.createElement('div');
   cdWaves.className = 'gp-cd-waves';
-  cdBig.append(cdWaves, cdLevel, cdDigit);
+  const cdBoss = document.createElement('span'); // (étape 775 : un niveau à boss — « Boss n° 1 », en grand, au-dessus du niveau)
+  cdBoss.className = 'gp-cd-boss';
+  cdBig.append(cdWaves, cdBoss, cdLevel, cdDigit);
   container.append(cdBig);
   let cdShown = 0;
   function updateBigCountdown() {
@@ -542,6 +546,10 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     cdBig.hidden = !n;
     if (!n) return;
     cdLevel.textContent = levelName(level.n);
+    const boss = bossNumber(level.n);
+    cdBoss.textContent = boss ? `Boss n° ${boss}` : '';
+    cdBoss.hidden = !boss;
+    cdBig.classList.toggle('is-boss', !!boss);
     cdDigit.textContent = String(n);
     cdDigit.classList.remove('is-beat');
     void cdDigit.offsetWidth; // (relance le battement)
@@ -772,7 +780,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   let levelTimer = 0;
   function newLevel(n, from, at) {
     level = { n, from, at };
-    levelTag.textContent = levelName(n); // (étape 722)
+    levelTag.textContent = levelName(n) + (bossNumber(n) ? ` · Boss ${bossNumber(n)}` : ''); // (étape 722 ; étape 775 : le boss)
     setMapFor(n); // (étape 683 : l'île de ce niveau)
     playMusic(musicFor(n), { fade: MUSIC_SWITCH_S }); // (étape 744 : le boss final a sa musique — rien ne change si c'est déjà la bonne)
     showNext(null); // (étape 671 : le niveau suivant est lancé)

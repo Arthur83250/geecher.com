@@ -7968,6 +7968,34 @@ button.dn-attack-alert:active:not(:disabled) {
   text-shadow: 0 2px 12px rgba(0, 0, 0, .8);
 }
 
+/* Étape 775 : un niveau à boss — « Boss n° 1 », rouge et brûlant, au-dessus du niveau */
+.gp-cd-boss {
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: clamp(2rem, 5.5vw, 4rem);
+  line-height: 1.05;
+  letter-spacing: .14em;
+  padding-left: .14em;
+  text-transform: uppercase;
+  color: #fecaca;
+  text-shadow: 0 0 14px rgba(239, 68, 68, .95), 0 0 36px rgba(220, 38, 38, .7), 0 4px 16px rgba(0, 0, 0, .8);
+  animation: gp-cd-boss 1s ease-in-out infinite alternate;
+}
+
+.gp-cd-boss[hidden] {
+  display: none;
+}
+
+@keyframes gp-cd-boss {
+  from { transform: scale(1); }
+  to { transform: scale(1.06); }
+}
+
+.gp-cd.is-boss .gp-cd-digit {
+  color: #fca5a5;
+  text-shadow: 0 0 18px rgba(239, 68, 68, .9), 0 0 42px rgba(220, 38, 38, .6), 0 4px 18px rgba(0, 0, 0, .7);
+}
+
 .gp-cd-digit {
   font-family: var(--font-title);
   font-weight: 800;
