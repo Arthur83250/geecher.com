@@ -30,7 +30,7 @@
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { TEST_LEVEL, BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, statMaxLevel, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY, METEOR, BOSS, LEVELS, mineRange } from '../../engine/pillage.js';
+import { TEST_LEVEL, ballPosAt, BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, statMaxLevel, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY, METEOR, BOSS, LEVELS, mineRange } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -733,7 +733,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     const was = cleared;
     cleared = n;
     if (n !== null) showBravo(false); // (étape 753 : la carte grisée prend le relais)
-    if (n !== null && was === null) { held.clear(); pickups.set([]); clearMeteors(); clearBolts(); pushArmies(); } // (étape 680 : niveau gagné — tourelles et bonus disparaissent ; place à la répartition des points)
+    if (n !== null && was === null) { held.clear(); pickups.set([]); clearMeteors(); clearBolts(); clearBalls(); pushArmies(); } // (étape 680 : niveau gagné — tourelles et bonus disparaissent ; place à la répartition des points)
     const host = myId !== null && myId === hostId;
     nextBox.hidden = n === null || ended;
     nextBtn.hidden = !host; nextWait.hidden = host;
@@ -779,7 +779,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     const wait = from - clock();
     if (wait > 50) levelTimer = setTimeout(() => playSfx(SFX_LEVEL), wait); else playSfx(SFX_LEVEL); // (étape 682 : le niveau s'annonce par le décompte, au centre)
     shown.clear(); // (toutes les tourelles sont replacées à leur zone : setList les reprend là)
-    clearMeteors(); clearBolts(); // (étape 736 ; étape 738)
+    clearMeteors(); clearBolts(); clearBalls(); // (étape 736 ; étape 738 ; étape 764)
     sent = null; lastShot = -Infinity;
     if (!ended) spectator.hidden = true;
   }
@@ -936,6 +936,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     for (const w of mineList) {
       if ((w.kind !== 'turret' && w.kind !== 'archer' && w.kind !== 'mine' && w.kind !== 'troll') || (w.spawnAt ?? 0) > now) continue;
       if (w.kind === 'mine' && !w.dark) continue; // (étape 757 : une mine classique — et la mine géante — explose au contact : pas de zone)
+      if (w.kind === 'turret') continue; // (étape 764 : plus de zone affichée pour les tourelles ennemies — leurs boulets s'esquivent)
       seen.add(w.id);
       const gun = w.kind === 'archer' || w.kind === 'mine'; // (étape 710 : les mines, la même zone que les canonniers)
       const giant = w.kind === 'troll'; // (étape 723 : la zone du géant, 22,5 m)
@@ -1093,6 +1094,25 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   }
   function dropBolt(id) { const o = bolts.get(id); if (o) { scene.remove(o.node); bolts.delete(id); } }
   const clearBolts = () => { for (const id of [...bolts.keys()]) dropBolt(id); };
+  // Étape 764 : les BOULETS DE CANON des tourelles ennemies — une sphère de fonte qui va tout droit, lentement (ballPosAt), et
+  // qu'on peut esquiver ; son explosion : sur la tourelle touchée, ou au bord de la zone de la tourelle qui l'a tiré
+  const BALL_Y = 1.6;
+  const ballGeo = new THREE.SphereGeometry(FOE_TURRET.ballR, 16, 12);
+  const ballMat = new THREE.MeshPhongMaterial({ color: '#1c1c22', specular: '#9a9aa6', shininess: 45 });
+  const balls = new Map(); // id -> { b (du serveur), mesh }
+  function addBall(b) {
+    const known = balls.get(b.id);
+    if (known) { known.b = b; return; } // (une pause : son heure de départ décalée)
+    const mesh = new THREE.Mesh(ballGeo, ballMat);
+    scene.add(mesh);
+    balls.set(b.id, { b, mesh });
+  }
+  function dropBall(id) { const o = balls.get(id); if (o) { scene.remove(o.mesh); balls.delete(id); } }
+  const clearBalls = () => { for (const id of [...balls.keys()]) dropBall(id); };
+  function updateBalls(now) {
+    const on = !ended && cleared === null;
+    for (const o of balls.values()) { const p = ballPosAt(o.b, now); o.mesh.visible = on; o.mesh.position.set(p.x, GROUND_Y + BALL_Y, p.z); }
+  }
   function updateBolts(now, dt) {
     const on = !ended && cleared === null, still = pausedAt !== null || ended;
     const k = 0.5 + 0.5 * Math.sin(performance.now() / 160);
@@ -1379,6 +1399,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     updateSpawnMarks(clock()); // (étape 714)
     updateMeteors(clock()); // (étape 736)
     updateBolts(clock(), dt); // (étape 738)
+    updateBalls(clock()); // (étape 764)
     updateFoeBars(clock()); // (étape 720)
     updateMateBars(); // (étape 749 : la vie des autres joueurs)
     if (!ended) updateFoeZones(clock()); else for (const z of foeZones.values()) z.node.visible = false; // (étape 676 ; étape 697 : plus à la fin de partie)
@@ -1464,6 +1485,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       for (const a of msg.armies ?? []) if (a.dyingAt != null && !dying.has(a.id)) { dying.add(a.id); armies.overheat(a.id, Math.max(1, 2000 - (clock() - a.dyingAt))); } // (étape 697 : une reconnexion)
       if (msg.pickups) pickups.set(msg.pickups);
       if (msg.obstacles) setObstacles(msg.obstacles); // (étape 751)
+      if (msg.balls) { const ids = new Set(msg.balls.map((b) => b.id)); for (const id of [...balls.keys()]) if (!ids.has(id)) dropBall(id); for (const b of msg.balls) addBall(b); } // (étape 764)
       if (msg.bolts) { const ids = new Set(msg.bolts.map((b) => b.id)); for (const id of [...bolts.keys()]) if (!ids.has(id)) dropBolt(id); for (const b of msg.bolts) addBolt(b); } // (étape 738)
       if (msg.meteors) { const ids = new Set(msg.meteors.map((m) => m.id)); for (const id of [...meteors.keys()]) if (!ids.has(id)) dropMeteor(id); for (const m of msg.meteors) addMeteor(m); } // (étape 736 : une reconnexion, une reprise)
       if (msg.gears && myId) gears = msg.gears[myId] ?? 0; // (étape 669 : montré par setList — et ci-dessous, ma tourelle détruite)
@@ -1575,10 +1597,21 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         playSfx(SFX_TURRET_DOWN, { volume: 0.8 });
         if (msg.owner === myId) { announce('Tourelle détruite', false); if (!ended) spectator.hidden = false; gatling = 0; powers.shield = powers.lightning = 0; } // (étape 732 : ses bonus ramassés, perdus)
       }
-      if (msg?.type === 'foe_shot') { // (étape 674 : une tourelle ennemie tire sur une tourelle — toujours touchée)
+      if (msg?.type === 'foe_ball') { // (étape 764 : une tourelle ennemie tire un boulet — tout droit, vers sa cible : à esquiver)
+        syncClock(msg.serverTime);
+        addBall(msg);
+        const tx = msg.x + msg.dx * msg.range, tz = msg.z + msg.dz * msg.range;
+        const muzzles = armies.turretShot(msg.from, tx, tz, true) ?? [];
+        for (const m of muzzles) effects.muzzleFlash(m[0], m[1], m[2], tx - m[0], tz - m[2], 0.55);
         const t = armyList.find((a) => a.id === msg.target);
+        playSfx(SFX_SHOTS[Math.floor(Math.random() * SFX_SHOTS.length)], { volume: t?.owner === myId ? 0.7 : 0.45 });
+      }
+      if (msg?.type === 'ball_boom') { // (… il explose : sur la tourelle touchée, ou au bord de la zone)
+        dropBall(msg.id);
+        const t = msg.target != null ? armyList.find((a) => a.id === msg.target) : null;
         if (t) t.hp = msg.hp;
-        showShot(msg.id, msg.tx, msg.tz, true, t?.owner === myId ? 0.7 : 0.45);
+        if (!document.hidden) effects.fireball(msg.x, msg.z, 2.4, 0.3);
+        playSfx(SFX_MINE_BOOM, { volume: t?.owner === myId ? 0.7 : 0.35 });
       }
       if (msg?.type === 'gunner_shot') { // (étape 685 : des canonniers tirent sur une tourelle dans leur zone — toujours touchée)
         const t = armyList.find((a) => a.id === msg.target);
@@ -1746,6 +1779,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       island.dispose(); scenery.dispose(); ocean?.dispose(); falls?.dispose();
       markMat.dispose(); zoneGeo.dispose();
       spawnFillGeo.dispose(); spawnRingGeo.dispose(); spawnFillMat.dispose(); spawnRingMat.dispose(); spawnFill.dispose(); spawnRing.dispose(); // (étape 714)
+      ballGeo.dispose(); ballMat.dispose(); // (étape 764)
       foeZoneGeo.dispose(); foeFillGeo.dispose(); giantZoneGeo.dispose(); giantFillGeo.dispose(); bossZoneGeo.dispose(); bossFillGeo.dispose(); for (const m of [foeLine, foeLineHot, foeFill, foeFillHot]) m.dispose(); // (étape 676) // (la forme de l'arc est partagée : sel-ring.js)
       for (const m of zoneMeshes.values()) m.material.dispose();
       setGameSettings(null); keySettings.dispose();

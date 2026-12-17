@@ -710,7 +710,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   });
 
   await step('étape 717 : les tourelles mobiles ennemies — 50 PV, la lenteur de la tourelle de la Guerre ; elles poursuivent la tourelle la plus proche, s\'arrêtent à 15 m et tirent (50)', async () => {
-    assert.deepEqual({ ...pill.FOE_TURRET }, { hp: 50, damage: 50, range: 1.5 * pill.GUNNER.range, reloadMs: 3000, speed: 1.19, followMs: 400 });
+    assert.deepEqual({ ...pill.FOE_TURRET }, { hp: 50, damage: 50, range: 1.5 * pill.GUNNER.range, reloadMs: 2000, speed: 1.19, followMs: 400, ballSpeed: 8, ballR: 0.6 }); // (étape 764 : un boulet toutes les 2 s)
     const g = spawned(pill.newGame([{ id: 'a', color: 0 }], 0, 59));
     assert.equal(pill.gotoLevel(g, 8, g.levelAt, { n: 8, turrets: 2, warriors: 5, men: 10 }).level, 8); spawned(g);
     const foes = g.warriors.filter((w) => w.kind === 'turret');
@@ -724,22 +724,38 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     Object.assign(f, { x: t.x + 25 * Math.sign(-t.x || 1), z: t.z, path: [], at: now });
     const d0 = Math.hypot(f.x - t.x, f.z - t.z);
     let shots = [];
-    for (let k = 0; k < 60; k++) { now += 50; shots.push(...pill.step(g, now).filter((e) => e.type === 'foe_shot')); }
+    for (let k = 0; k < 60; k++) { now += 50; shots.push(...pill.step(g, now).filter((e) => e.type === 'foe_ball')); }
     assert.equal(shots.length, 0, 'trop loin : pas de tir');
     const p = zsPos(f, now), d1 = Math.hypot(p.x - t.x, p.z - t.z);
     assert.ok(d1 < d0 - 3 && d1 > d0 - 4, `elle se rapproche, lentement (${(d0 - d1).toFixed(2)} m en 3 s)`);
-    // (la tourelle à 14,5 m : elle s'arrête, vise, 50 dégâts ; puis la recharge)
+    // (la tourelle à 14,5 m : elle s'arrête, vise, tire un boulet — étape 764 : il va tout droit, à 8 m/s, et explose sur elle : 50 dégâts)
     Object.assign(f, { x: t.x + 14.5, z: t.z, path: [], at: now, shotAt: undefined });
-    let ev = pill.step(g, now + 50).filter((e) => e.type === 'foe_shot');
+    let ev = pill.step(g, now + 50).filter((e) => e.type === 'foe_ball');
     assert.equal(ev.length, 1);
-    assert.deepEqual([ev[0].id, ev[0].target, ev[0].dmg, t.hp], [f.id, t.id, 50, 950]);
+    assert.deepEqual([ev[0].from, ev[0].target, ev[0].dmg, ev[0].dx, ev[0].dz, t.hp], [f.id, t.id, 50, -1, 0, 1000], 'un boulet vers elle — pas encore arrivé');
     assert.equal(f.path.length, 0, 'arrêtée');
     const wm = pill.armiesMessage(g, now + 50).warriors[0];
     assert.deepEqual([wm.engaged, wm.target], [true, t.id], 'sa tête vise la tourelle');
-    assert.equal(pill.step(g, now + 100).filter((e) => e.type === 'foe_shot').length, 0, 'la recharge');
+    assert.equal(pill.armiesMessage(g, now + 50).balls.length, 1, 'en vol, annoncé à tous');
+    assert.equal(pill.step(g, now + 100).filter((e) => e.type === 'foe_ball').length, 0, 'la recharge');
+    let boom = [];
+    for (let k = 1; k <= 40 && !boom.length; k++) boom = pill.step(g, now + 100 + k * 50).filter((e) => e.type === 'ball_boom');
+    assert.deepEqual([boom[0]?.target, boom[0]?.hp, t.hp, g.balls.length], [t.id, 950, 950, 0], 'touchée : 50 dégâts');
+    assert.ok(Math.abs(boom[0].x - (t.x + pill.TURRET_R + 0.6)) < 0.5, `il explose contre elle (${boom[0].x - t.x})`);
+    // (esquivé : la tourelle s'écarte — le boulet va tout droit et explose au bord de la zone, 15 m de son départ, sans dégâts)
+    now += 2100;
+    Object.assign(f, { shotAt: undefined });
+    ev = pill.step(g, now).filter((e) => e.type === 'foe_ball');
+    assert.equal(ev.length, 1);
+    t.z += 5;
+    boom = [];
+    for (let k = 1; k <= 60 && !boom.length; k++) boom = pill.step(g, now + k * 50).filter((e) => e.type === 'ball_boom' && e.id === ev[0].id);
+    assert.deepEqual([boom[0]?.target, t.hp], [undefined, 950], 'esquivé');
+    assert.ok(Math.abs(Math.hypot(boom[0].x - ev[0].x, boom[0].z - ev[0].z) - pill.FOE_TURRET.range) < 0.01, 'au bord de sa zone');
+    t.z -= 5;
     // (à 15,5 m : pas de tir, elle repart vers elle)
     Object.assign(f, { x: t.x + 15.5, z: t.z, path: [], at: now + 4000, followAt: undefined });
-    assert.equal(pill.step(g, now + 4000).filter((e) => e.type === 'foe_shot').length, 0, 'hors de sa zone');
+    assert.equal(pill.step(g, now + 4000).filter((e) => e.type === 'foe_ball').length, 0, 'hors de sa zone');
     assert.ok(f.path.length && Math.hypot(f.path[0][0] - t.x, f.path[0][1] - t.z) < 1, 'elle la poursuit');
     // (un tir du joueur sur une tourelle ennemie : 10 dégâts — 5 tirs pour la détruire, puis 10 roues crantées)
     const g2 = spawned(pill.newGame([{ id: 'a', color: 0 }], 0, 60));

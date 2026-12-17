@@ -249,7 +249,10 @@ export const levelRadius = (n) => RADIUS_BASE + RADIUS_STEP * (Math.max(1, Math.
 // Étape 717 : 50 PV ; aussi lente que la tourelle mécanique de la Guerre des Dieux-Rois, sans amélioration (armySpeedOf('turret')) ;
 // elle POURSUIT la tourelle la plus proche (sa route recalculée toutes les `followMs` ms) jusqu'à l'avoir dans sa zone — 1,5 fois
 // celle des canonniers (15 m) —, s'arrête et lui tire dessus (50 dégâts, une fois par recharge).
-export const FOE_TURRET = Object.freeze({ hp: 50, damage: 50, range: 15, reloadMs: 3000, speed: armySpeedOf('turret'), followMs: 400 });
+// Étape 764 : elle tire un BOULET DE CANON (toutes les `reloadMs` ms, sur la tourelle la plus proche dans sa zone) qui va tout droit, lentement
+// (`ballSpeed` m/s), vers l'endroit où était sa cible — on peut l'esquiver ; il explose sur la première tourelle qu'il touche (`ballR` m :
+// son rayon), sinon au bord de la zone (`range` m de son départ).
+export const FOE_TURRET = Object.freeze({ hp: 50, damage: 50, range: 15, reloadMs: 2000, speed: armySpeedOf('turret'), followMs: 400, ballSpeed: 8, ballR: 0.6 });
 /** Étape 673 : les PV d'une tourelle détruite qui revient au début du niveau suivant (les autres gardent les leurs). */
 export const RESPAWN_HP = 10;
 /**
@@ -552,7 +555,7 @@ function enemyWants(game, map, def, at) {
  * ferme, hors des zones de départ, écartés les uns des autres) ; ils partent à la fin du décompte.
  */
 export function startLevel(game, n, now, def = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, n - 1))]) { // (étape 685 : def — d'autres ennemis, pour les tests)
-  Object.assign(game, { level: n, levelFrom: now, levelAt: now + LEVEL_COUNTDOWN_MS, mines: [], warriors: [], pickups: [], meteors: [], meteorRate: def.meteors ?? 0, meteorAims: [], bolts: [] }); // (étape 738 : bolts — la foudre du boss) // (étape 736 : les météorites du niveau)
+  Object.assign(game, { level: n, levelFrom: now, levelAt: now + LEVEL_COUNTDOWN_MS, mines: [], warriors: [], pickups: [], meteors: [], meteorRate: def.meteors ?? 0, meteorAims: [], bolts: [], balls: [] }); // (étape 738 : bolts — la foudre du boss) // (étape 736 : les météorites du niveau)
   game.meteorNext = game.meteorRate > 0 ? game.levelAt + Math.round(METEOR.periodMs / game.meteorRate) : null; // (l'heure du prochain impact)
   const map = mapOf(game); // (étape 683 : la carte de ce niveau — l'île grandit ; les zones de départ suivent son bord)
   const zones = startZones(map);
@@ -853,11 +856,12 @@ export function step(game, now) {
   }
   if (!game.over) meteorStep(game, map, events, now); // (étape 736)
   if (!game.over) boltStep(game, events, now); // (étape 738)
+  if (!game.over) ballStep(game, events, now); // (étape 764 : les boulets des tourelles ennemies)
   if (!game.over) for (const t of game.armies) if (alive(t)) events.push(...collect(game, t, now)); // (étape 662 : un bonus tombé sous une tourelle)
   // (étape 663 : plus aucun ennemi : le niveau est gagné)
   if (!game.over && game.level !== TEST_LEVEL && !game.mines.length && !(game.warriors ?? []).length && game.clearAt == null) { // (étape 763 : le niveau test ne se gagne jamais) // (étape 748 : le dernier ennemi tombé — on laisse finir les morts et les explosions)
     game.clearAt = now + CLEAR_DELAY_MS;
-    game.meteors = []; game.meteorNext = null; game.bolts = []; // (plus rien ne tombe pendant l'attente)
+    game.meteors = []; game.meteorNext = null; game.bolts = []; game.balls = []; // (plus rien ne tombe pendant l'attente ; étape 764 : ni boulet)
     game.dirty = true;
   }
   if (!game.over && game.clearAt != null && now >= game.clearAt) {
@@ -1141,9 +1145,41 @@ function foeStep(game, map, f, p, t, best, events, now) {
   if (!!f.engaged !== inRange || (inRange && f.target !== t.id)) { f.engaged = inRange; f.target = inRange ? t.id : null; game.dirty = true; } // (la tête vise sa cible)
   if (!inRange || now - (f.shotAt ?? -Infinity) < FOE_TURRET.reloadMs) return;
   f.shotAt = now;
-  const dmg = dmgOf(f, FOE_TURRET.damage);
-  const ev = { type: 'foe_shot', id: f.id, target: t.id, x: round2(p.x), z: round2(p.z), tx: t.x, tz: t.z, aim: round2(Math.atan2(t.x - p.x, t.z - p.z)), dmg, serverTime: now };
-  events.push(ev); hurt(game, t, dmg, events, now); ev.hp = t.hp; // (étape 730)
+  // (étape 764 : un boulet, tout droit vers sa cible — plus de coup toujours au but)
+  const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz) || 1;
+  const b = { id: game.nextMineId++, from: f.id, x: round2(p.x), z: round2(p.z), dx: Math.round((dx / d) * 1e4) / 1e4, dz: Math.round((dz / d) * 1e4) / 1e4, at: now, speed: FOE_TURRET.ballSpeed, range: FOE_TURRET.range, dmg: dmgOf(f, FOE_TURRET.damage) };
+  (game.balls ??= []).push(b);
+  events.push({ type: 'foe_ball', ...b, target: t.id, aim: round2(Math.atan2(dx, dz)), serverTime: now });
+  game.dirty = true;
+}
+
+/** Étape 764 : la position d'un boulet `b` à `now` (il s'arrête au bord de la zone : `range` m de son départ). */
+export const ballPosAt = (b, now) => {
+  const s = Math.max(0, Math.min(b.range, (b.speed * (now - b.at)) / 1000));
+  return { x: b.x + b.dx * s, z: b.z + b.dz * s, s };
+};
+
+/**
+ * Étape 764 : les boulets avancent — le premier qui touche une tourelle (sur le trajet depuis le pas précédent) explose sur elle
+ * ('ball_boom' : target, hp) ; arrivé au bord de la zone sans rien toucher, il explose là ('ball_boom' sans cible).
+ */
+function ballStep(game, events, now) {
+  for (const b of [...(game.balls ?? [])]) {
+    const s0 = b.done ?? 0, { s } = ballPosAt(b, now);
+    let hit = null, hitS = Infinity;
+    for (const t of game.armies) {
+      if (!alive(t)) continue;
+      const along = (t.x - b.x) * b.dx + (t.z - b.z) * b.dz, k = Math.max(s0, Math.min(s, along)); // (le point du trajet le plus proche)
+      if (Math.hypot(b.x + b.dx * k - t.x, b.z + b.dz * k - t.z) <= TURRET_R + FOE_TURRET.ballR && k < hitS) { hit = t; hitS = k; }
+    }
+    if (!hit && s < b.range) { b.done = s; continue; }
+    const at = hit ? hitS : b.range;
+    const ev = { type: 'ball_boom', id: b.id, from: b.from, x: round2(b.x + b.dx * at), z: round2(b.z + b.dz * at), serverTime: now };
+    events.push(ev);
+    if (hit) { ev.target = hit.id; hurt(game, hit, b.dmg, events, now); ev.hp = hit.hp; }
+    game.balls = game.balls.filter((q) => q !== b);
+    game.dirty = true;
+  }
 }
 
 /**
@@ -1383,6 +1419,7 @@ export function shiftTimes(game, d) {
   for (const m of game.meteors ?? []) { m.at += d; m.warnAt += d; }
   if (game.meteorAims) game.meteorAims = game.meteorAims.map((q) => q + d); // (étape 739)
   for (const b of game.bolts ?? []) for (const k of ['warnAt', 'at', 'until', 'hitAt']) b[k] += d; // (étape 738)
+  for (const b of game.balls ?? []) b.at += d; // (étape 764)
   for (const e of [...(game.mines ?? []), ...(game.warriors ?? [])]) for (const k of ['at', 'spawnAt', 'shotAt', 'hitAt', 'followAt', 'stunUntil', 'boltAt']) if (Number.isFinite(e[k])) e[k] += d;
   for (const t of [...game.armies, ...Object.values(game.fallen ?? {})]) for (const k of ['at', 'movedAt', 'drivenAt', 'shotAt', 'boostedAt', 'dyingAt']) if (Number.isFinite(t[k])) t[k] += d;
   game.dirty = true;
@@ -1459,6 +1496,7 @@ export const armiesMessage = (game, now) => ({
   gears: game.gears ?? {}, // (étape 669 : les roues crantées de chacun)
   mines: (game.mines ?? []).map(({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt, stunUntil, dark, giant, size, engaged }) => ({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt, stunUntil: stunUntil ?? 0, ...(dark && { dark: true }), ...(giant && { giant: true, size, engaged: !!engaged }) /* (étape 756) */ })), // (étape 737 : obscure) // (étape 730 : stunUntil — paralysée) // (étape 659)
   warriors: (game.warriors ?? []).map(({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged, target, stunUntil, dark, boss, size }) => ({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged: !!engaged, target: engaged ? target : null, stunUntil: stunUntil ?? 0, ...(dark && { dark: true }), ...(boss && { boss: true, size }) })), // (étape 738 : le boss) // (étape 663)
+  balls: (game.balls ?? []).map(({ id, from, x, z, dx, dz, at, speed, range }) => ({ id, from, x, z, dx, dz, at, speed, range })), // (étape 764 : les boulets en vol)
   bolts: (game.bolts ?? []).map(({ id, x, z, r, warnAt, at, until }) => ({ id, x, z, r, warnAt, at, until })), // (étape 738 : la foudre du boss)
   meteors: game.meteors ?? [], // (étape 736 : les météorites annoncées, pas encore tombées)
   starts: game.starts ?? [], cleared: !!game.cleared, clearing: game.clearAt != null, /* (étape 753 : tous les ennemis vaincus — « Bravo ») */ /* (étape 671 : niveau gagné — en attente de l'hôte) */ level: game.level, levelFrom: game.levelFrom, levelAt: game.levelAt, serverTime: now,
