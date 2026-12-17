@@ -1534,7 +1534,10 @@ class RoomManager {
     return { ok: true };
   }
 
-  /** Étape 664 : Le Grand Pillage — les commandes de la console : « niveau N » (aller au niveau N) ; étape 712 : « god » (invincibles). */
+  /**
+   * Étape 664 : Le Grand Pillage — les commandes de la console : « niveau N » (aller au niveau N) ; étape 712 : « god » (invincibles) ;
+   * étape 763 : « niveau test » (le niveau 0, vide, sans fin) et « spawn <clé> » (un ennemi au centre — dans le niveau test seulement).
+   */
   #pillageCheat(room, player, text, reply, now) {
     const game = room.game;
     if (room.phase !== 'playing' || game.over) return reply(false, 'Aucune partie en cours.');
@@ -1553,7 +1556,22 @@ class RoomManager {
       room.broadcast(pillage.armiesMessage(game, now)); game.sentAt = now; game.dirty = false;
       return reply(true, 'Mitraillage plein, 3 boucliers, 3 éclairs.');
     }
-    if (words.length !== 2 || words[0] !== 'niveau') return reply(false, 'Commande inconnue (niveau N, god, bonus).');
+    if (words[0] === 'spawn') { // (étape 763 : « spawn <clé> » — un ennemi au centre de l'île, seulement dans le niveau test)
+      if (game.level !== pillage.TEST_LEVEL) return reply(false, 'La commande spawn n\'est valable que dans le niveau test (tape « niveau test »).');
+      if (words.length !== 2) return reply(false, `Usage : spawn <clé> (${pillage.SPAWN_KEYS.join(', ')}).`);
+      const res = pillage.spawnTest(game, words[1], now);
+      if (!res.ok) return reply(false, res.code === 'bad_key' ? `Ennemi inconnu : ${words[1]} (${pillage.SPAWN_KEYS.join(', ')}).` : 'Impossible maintenant.');
+      this.log('cheat', room.code, player.id, 'spawn', res.key);
+      room.broadcast(pillage.armiesMessage(game, now)); game.sentAt = now; game.dirty = false;
+      return reply(true, `${res.key} : apparu au centre de la carte.`);
+    }
+    if (words.length === 2 && words[0] === 'niveau' && words[1] === 'test') { // (étape 763 : le niveau test — vide, sans fin)
+      this.log('cheat', room.code, player.id, 'niveau', 'test');
+      room.broadcast(pillage.gotoLevel(game, pillage.TEST_LEVEL, now));
+      room.broadcast(pillage.armiesMessage(game, now)); game.sentAt = now; game.dirty = false;
+      return reply(true, 'Niveau test : vide et sans fin. « spawn <clé> » fait apparaître un ennemi au centre de la carte.');
+    }
+    if (words.length !== 2 || words[0] !== 'niveau') return reply(false, 'Commande inconnue (niveau N, niveau test, spawn <clé>, god, bonus).');
     const n = Number(words[1]), max = pillage.LEVELS.length;
     if (!/^\d{1,3}$/.test(words[1]) || n < 1 || n > max) return reply(false, `Usage : niveau N (N de 1 à ${max}).`);
     this.log('cheat', room.code, player.id, 'niveau', n);

@@ -187,7 +187,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
       assert.equal(g2.mines.length + g2.warriors.length, TOTAL[i], `niveau ${i + 1} : tous placés`);
     });
     assert.deepEqual([pill.MINE.hp, pill.MINE.damage, pill.MINE.range, pill.MINE.darkRange], [10, 50, pill.MINE.touch, pill.GUNNER.range], 'étape 757 : une mine classique explose au contact ; étape 750 : la zone d\'une mine classique, la moitié ; une obscure, comme avant');
-    assert.deepEqual([pill.mineRange({}), pill.mineRange({ dark: true }), pill.MINE_BOSS.range], [4, 10, 5 + pill.TURRET_R]);
+    assert.deepEqual([pill.mineRange({}), pill.mineRange({ dark: true }), pill.MINE_BOSS.range], [4, 10, 10 + pill.TURRET_R]); // (étape 762 : la mine géante, 10 m de rayon)
     assert.equal(g.mines.length, 5);
     assert.equal(g.warriors.length, 30);
     for (const q of g.mines) assert.deepEqual([q.kind, q.speed, q.at], ['mine', pill.PILLAGER.speed * 0.5, g.levelAt]);
@@ -1163,6 +1163,32 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(res().ok, false);
     manager.cheat(room, pb, { text: 'niveau 1' }, t);
     assert.equal(wb.sent.filter((m) => m.type === 'cheat_result').pop().ok, false, 'réservé au maître du salon');
+    // (étape 763 : « spawn » hors du niveau test — refusé ; « niveau test » — vide, sans fin ; « spawn gunners » — au centre)
+    manager.cheat(room, pa, { text: 'spawn gunners' }, t);
+    assert.ok(!res().ok && /niveau test/.test(res().text), 'spawn : seulement dans le niveau test');
+    manager.cheat(room, pa, { text: 'niveau test' }, t);
+    assert.ok(res().ok && g.level === pill.TEST_LEVEL && !g.mines.length && !g.warriors.length && !g.obstacles.length, 'vide');
+    t = g.levelAt + 100;
+    for (let k = 0; k < 20; k++) manager.tick(t += 500);
+    assert.ok(!g.cleared && g.clearAt == null && !g.over, 'jamais gagné');
+    wb.sent.length = 0;
+    manager.cheat(room, pa, { text: 'spawn gunners' }, t);
+    assert.ok(res().ok);
+    const gun = g.warriors[0];
+    assert.deepEqual([g.warriors.length, gun.kind, gun.hp, gun.x, gun.z, gun.spawnAt], [1, 'archer', 10, 0, 0, t], 'des canonniers de 10 PV, au centre, aussitôt');
+    assert.ok(wb.sent.some((m) => m.type === 'turrets' && m.warriors.length === 1), 'montrés à tous');
+    manager.cheat(room, pa, { text: 'spawn MineBoss' }, t);
+    assert.ok(res().ok && g.mines.some((m) => m.giant && m.x === 0 && m.z === 0), 'la casse ignorée');
+    manager.cheat(room, pa, { text: 'spawn dragons' }, t);
+    assert.ok(!res().ok && /inconnu/.test(res().text));
+    manager.cheat(room, pa, { text: 'spawn darkGiants' }, t);
+    assert.ok(res().ok && g.warriors.some((w) => w.kind === 'troll' && w.dark));
+    g.warriors = []; g.mines = [];
+    for (let k = 0; k < 20; k++) manager.tick(t += 500);
+    assert.ok(!g.cleared && g.clearAt == null, 'plus d\'ennemis : toujours pas gagné');
+    manager.cheat(room, pa, { text: 'niveau 3' }, t);
+    manager.cheat(room, pa, { text: 'spawn gunners' }, t);
+    assert.equal(res().ok, false, 'de retour dans un niveau classique');
     g.over = { reason: 'defeat' };
     assert.ok(manager.closeGame(room, pb).ok);
     assert.equal(room.phase, 'lobby');
@@ -1528,7 +1554,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(t.gatling, 5, 'un tir classique ne vide pas la jauge');
     assert.ok(pill.fire(g, 'a', { aim: 0, dist: 8, gatling: true }, now + 10100).ok, 'le mitraillage n\'attend pas la recharge');
     // (la mine géante : 150 PV, 10 m de diamètre, au niveau 10)
-    assert.deepEqual([pill.MINE_BOSS.hp, 2 * pill.MINE_BOSS.radius, pill.MINE_BOSS.damage, pill.MINE_BOSS.spawnMs], [150, 10, 25, 5000]);
+    assert.deepEqual([pill.MINE_BOSS.hp, 2 * pill.MINE_BOSS.radius, pill.MINE_BOSS.damage, pill.MINE_BOSS.spawnMs], [150, 20, 25, 5000]); // (étape 762 : 20 m de diamètre)
     const b = pill.newGame([{ id: 'a', color: 0 }], 0, 9);
     pill.gotoLevel(b, 10, 0, { n: 10, mineBoss: 1, obstacles: 0 });
     const m = b.mines.find((q) => q.giant);
@@ -1539,7 +1565,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     pill.step(b, at);
     assert.ok(m.path.length, 'elle poursuit la tourelle');
     // (une tourelle dans sa zone : 25 PV, pas plus d'une fois toutes les 2 s ; elle reste)
-    Object.assign(m, { x: tb.x + 6.5, z: tb.z, path: [], at }); // (étape 757 : au contact — 5 + 2 m)
+    Object.assign(m, { x: tb.x + 11.5, z: tb.z, path: [], at }); // (étape 757 : au contact — étape 762 : 10 + 2 m)
     tb.hp = tb.maxHp = 200;
     let ev = pill.step(b, at += 10);
     assert.deepEqual(ev.filter((e) => e.type === 'mine_boom').map((e) => [e.giant, e.hits[0].hp]), [[true, 175]]);

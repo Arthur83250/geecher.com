@@ -30,7 +30,7 @@
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, statMaxLevel, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY, METEOR, BOSS, LEVELS, mineRange } from '../../engine/pillage.js';
+import { TEST_LEVEL, BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, statMaxLevel, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY, METEOR, BOSS, LEVELS, mineRange } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -73,6 +73,7 @@ const MUSIC_DUCK = 0.3;
 // Étape 744 : la musique du BOSS FINAL (le niveau du boss : LEVELS[].boss) — à la place des autres, en fondu, tant qu'on y est
 const MUSIC_BOSS = new URL('../../../audio/tourelle-shoot/musique/anvil-heartbeat.mp3', import.meta.url).href;
 const MUSIC_SWITCH_S = 1.5;
+const levelName = (n) => (n === TEST_LEVEL ? 'Niveau test' : `Niveau ${n}`); // (étape 763 : le niveau test, le niveau 0)
 const musicFor = (n) => (LEVELS[(n ?? 1) - 1]?.boss || LEVELS[(n ?? 1) - 1]?.mineBoss ? MUSIC_BOSS : MUSIC); // (étape 756 : la mine géante aussi)
 // Étape 690 : l'apparition d'un ennemi pendant le décompte — un « pop » tiré au hasard parmi ceux-ci
 const SFX_POPS = ['pop_00', 'pop_01', 'pop_02'].map((f) => new URL(`../../../audio/tourelle-shoot/effets/${f}.mp3`, import.meta.url).href);
@@ -307,7 +308,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   // Étape 722 : le niveau en cours, juste à droite des roues crantées
   const levelTag = document.createElement('strong');
   levelTag.style.cssText = gearCount.style.cssText + ';margin-left:.5rem;white-space:nowrap';
-  levelTag.textContent = `Niveau ${game.level ?? 1}`;
+  levelTag.textContent = levelName(game.level ?? 1);
   side.append(gearSlot, gearCount, levelTag);
   let gears = 0;
   const gearIcon = createGearIcon({ renderer, slot: gearSlot });
@@ -539,7 +540,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     cdShown = n;
     cdBig.hidden = !n;
     if (!n) return;
-    cdLevel.textContent = `Niveau ${level.n}`;
+    cdLevel.textContent = levelName(level.n);
     cdDigit.textContent = String(n);
     cdDigit.classList.remove('is-beat');
     void cdDigit.offsetWidth; // (relance le battement)
@@ -770,7 +771,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   let levelTimer = 0;
   function newLevel(n, from, at) {
     level = { n, from, at };
-    levelTag.textContent = `Niveau ${n}`; // (étape 722)
+    levelTag.textContent = levelName(n); // (étape 722)
     setMapFor(n); // (étape 683 : l'île de ce niveau)
     playMusic(musicFor(n), { fade: MUSIC_SWITCH_S }); // (étape 744 : le boss final a sa musique — rien ne change si c'est déjà la bonne)
     showNext(null); // (étape 671 : le niveau suivant est lancé)
