@@ -252,7 +252,10 @@ export const levelRadius = (n) => RADIUS_BASE + RADIUS_STEP * (Math.max(1, Math.
 // Étape 764 : elle tire un BOULET DE CANON (toutes les `reloadMs` ms, sur la tourelle la plus proche dans sa zone) qui va tout droit, lentement
 // (`ballSpeed` m/s), vers l'endroit où était sa cible — on peut l'esquiver ; il explose sur la première tourelle qu'il touche (`ballR` m :
 // son rayon), sinon au bord de la zone (`range` m de son départ).
-export const FOE_TURRET = Object.freeze({ hp: 50, damage: 50, range: 30 /* (étape 766 : doublée) */, reloadMs: 2000, speed: armySpeedOf('turret'), followMs: 400, ballSpeed: 8, ballR: 0.6 });
+export const FOE_TURRET = Object.freeze({ hp: 50, damage: 50, range: 30 /* (étape 766 : doublée) */, reloadMs: 2000, speed: armySpeedOf('turret'), followMs: 400, ballSpeed: 8, ballR: 0.6, darkBall: 2, darkRange: 1.75 }); // (étape 771 : l'obscure — ses boulets 2 fois plus rapides, sa zone 1,75 fois plus grande)
+/** Étape 771 : la zone d'une tourelle ennemie (m) et la vitesse de ses boulets (m/s) — l'obscure : × darkRange, × darkBall. */
+export const foeRange = (f) => FOE_TURRET.range * (f?.dark ? FOE_TURRET.darkRange : 1);
+export const foeBallSpeed = (f) => FOE_TURRET.ballSpeed * (f?.dark ? FOE_TURRET.darkBall : 1);
 /** Étape 673 : les PV d'une tourelle détruite qui revient au début du niveau suivant (les autres gardent les leurs). */
 export const RESPAWN_HP = 10;
 /**
@@ -1138,7 +1141,7 @@ function boltStep(game, events, now) {
  * tourelle la plus proche `t` (à `best` m), si elle est dans sa zone d'influence, elle la vise et lui tire dessus ('foe_shot').
  */
 function foeStep(game, map, f, p, t, best, events, now) {
-  const inRange = !!t && best <= FOE_TURRET.range;
+  const inRange = !!t && best <= foeRange(f); // (étape 771 : l'obscure, plus loin)
   if (inRange && f.path?.length) { Object.assign(f, { x: round2(p.x), z: round2(p.z), at: now, path: [] }); game.dirty = true; } // (étape 717 : à portée — elle s'arrête)
   else if (t && !inRange && (now - (f.followAt ?? -Infinity) >= FOE_TURRET.followMs || p.arrived)) follow(game, map, f, p, t, now); // (… sinon elle la poursuit)
   else if (!t && p.arrived) { // (plus personne : au hasard)
@@ -1152,7 +1155,7 @@ function foeStep(game, map, f, p, t, best, events, now) {
   f.shotAt = now;
   // (étape 764 : un boulet, tout droit vers sa cible — plus de coup toujours au but)
   const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz) || 1;
-  const b = { id: game.nextMineId++, from: f.id, x: round2(p.x), z: round2(p.z), dx: Math.round((dx / d) * 1e4) / 1e4, dz: Math.round((dz / d) * 1e4) / 1e4, at: now, speed: FOE_TURRET.ballSpeed, range: FOE_TURRET.range, dmg: dmgOf(f, FOE_TURRET.damage) };
+  const b = { id: game.nextMineId++, from: f.id, x: round2(p.x), z: round2(p.z), dx: Math.round((dx / d) * 1e4) / 1e4, dz: Math.round((dz / d) * 1e4) / 1e4, at: now, speed: foeBallSpeed(f), range: foeRange(f), dmg: dmgOf(f, FOE_TURRET.damage) }; // (étape 771 : l’obscure, ses boulets plus rapides et plus loin)
   (game.balls ??= []).push(b);
   events.push({ type: 'foe_ball', ...b, target: t.id, aim: round2(Math.atan2(dx, dz)), serverTime: now });
   game.dirty = true;

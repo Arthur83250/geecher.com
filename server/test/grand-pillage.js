@@ -710,7 +710,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   });
 
   await step('étape 717 : les tourelles mobiles ennemies — 50 PV, la lenteur de la tourelle de la Guerre ; elles poursuivent la tourelle la plus proche, s\'arrêtent à 15 m et tirent (50)', async () => {
-    assert.deepEqual({ ...pill.FOE_TURRET }, { hp: 50, damage: 50, range: 3 * pill.GUNNER.range /* (étape 766 : 30 m) */, reloadMs: 2000, speed: 1.19, followMs: 400, ballSpeed: 8, ballR: 0.6 }); // (étape 764 : un boulet toutes les 2 s)
+    assert.deepEqual({ ...pill.FOE_TURRET }, { hp: 50, damage: 50, range: 3 * pill.GUNNER.range /* (étape 766 : 30 m) */, reloadMs: 2000, speed: 1.19, followMs: 400, ballSpeed: 8, ballR: 0.6, darkBall: 2, darkRange: 1.75 }); // (étape 764 : un boulet toutes les 2 s ; étape 771 : l'obscure)
     const g = spawned(pill.newGame([{ id: 'a', color: 0 }], 0, 59));
     assert.equal(pill.gotoLevel(g, 8, g.levelAt, { n: 8, turrets: 2, warriors: 5, men: 10 }).level, 8); spawned(g);
     const foes = g.warriors.filter((w) => w.kind === 'turret');
@@ -753,6 +753,17 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.deepEqual([boom[0]?.target, t.hp], [undefined, 950], 'esquivé');
     assert.ok(Math.abs(Math.hypot(boom[0].x - ev[0].x, boom[0].z - ev[0].z) - pill.FOE_TURRET.range) < 0.01, 'au bord de sa zone');
     t.z -= 5;
+    // (étape 771 : une tourelle obscure — sa zone, 1,75 fois plus grande (52,5 m) ; ses boulets, 2 fois plus rapides (16 m/s), qui vont jusqu'à 52,5 m)
+    assert.deepEqual([pill.foeRange(f), pill.foeRange({ dark: true }), pill.foeBallSpeed(f), pill.foeBallSpeed({ dark: true })], [30, 52.5, 8, 16]);
+    {
+      const dark = { ...f, id: 9999, dark: true, shotAt: undefined, path: [], at: now + 3000 };
+      const l = Math.hypot(t.x, t.z) || 1;
+      Object.assign(dark, { x: Math.round((t.x - (t.x / l) * 45) * 100) / 100, z: Math.round((t.z - (t.z / l) * 45) * 100) / 100 });
+      const saved = g.warriors; g.warriors = [dark]; g.balls = [];
+      const db = pill.step(g, now + 3000).filter((e) => e.type === 'foe_ball');
+      assert.deepEqual([db.length, db[0]?.speed, db[0]?.range, db[0]?.dmg], [1, 16, 52.5, 100], 'à 45 m : l\'obscure tire — vite, loin, 100 dégâts');
+      g.warriors = saved; g.balls = [];
+    }
     // (à 30,5 m : pas de tir, elle repart vers elle)
     { const l = Math.hypot(t.x, t.z) || 1; Object.assign(f, { x: Math.round((t.x - (t.x / l) * 30.5) * 100) / 100, z: Math.round((t.z - (t.z / l) * 30.5) * 100) / 100, path: [], at: now + 6000, followAt: undefined }); } // (vers le centre de l'île — étape 766 : 30 m)
     assert.equal(pill.step(g, now + 6000).filter((e) => e.type === 'foe_ball').length, 0, 'hors de sa zone');
