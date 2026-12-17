@@ -699,14 +699,15 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
 
   await step('le dernier niveau gagné : victoire, fin de partie', async () => {
     const g = spawned(pill.newGame([{ id: 'a', color: 0 }], 0, 58));
-    for (let n = 1; n < pill.LEVELS.length; n++) { g.mines = []; g.warriors = []; pill.step(g, g.levelAt + 1); pill.step(g, g.levelAt + 1 + pill.CLEAR_DELAY_MS); pill.nextLevel(g, g.levelAt + 2 + pill.CLEAR_DELAY_MS); } // (étape 748 : l'attente)
-    assert.equal(g.level, pill.LEVELS.length);
+    assert.equal(pill.LAST_LEVEL, 10, 'étape 774 : la version publiée s\'arrête au niveau 10 (les 50 niveaux restent de côté)');
+    for (let n = 1; n < pill.LAST_LEVEL; n++) { g.mines = []; g.warriors = []; pill.step(g, g.levelAt + 1); const ev = pill.step(g, g.levelAt + 1 + pill.CLEAR_DELAY_MS); assert.ok(ev.some((e) => e.type === 'level_clear') && !g.over, `niveau ${n} : le suivant`); pill.nextLevel(g, g.levelAt + 2 + pill.CLEAR_DELAY_MS); } // (étape 748 : l'attente)
+    assert.equal(g.level, pill.LAST_LEVEL);
     g.mines = []; g.warriors = [];
     pill.step(g, g.levelAt + 1);
     assert.ok(!g.over, 'étape 748 : la victoire aussi attend la fin des animations (la mort du boss)');
     const ev = pill.step(g, g.levelAt + 1 + pill.CLEAR_DELAY_MS);
     const over = ev.find((e) => e.type === 'game_over');
-    assert.ok(over && over.reason === 'victory' && g.over);
+    assert.ok(over && over.reason === 'victory' && g.over && over.level === 10, 'étape 774 : la victoire après le niveau 10');
   });
 
   await step('étape 717 : les tourelles mobiles ennemies — 50 PV, la lenteur de la tourelle de la Guerre ; elles poursuivent la tourelle la plus proche, s\'arrêtent à 15 m et tirent (50)', async () => {
@@ -1605,16 +1606,17 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(t.gatling, 5, 'un tir classique ne vide pas la jauge');
     assert.ok(pill.fire(g, 'a', { aim: 0, dist: 8, gatling: true }, now + 10100).ok, 'le mitraillage n\'attend pas la recharge');
     // (la mine géante : 150 PV, 10 m de diamètre, au niveau 10)
-    assert.deepEqual([pill.MINE_BOSS.hp, 2 * pill.MINE_BOSS.radius, pill.MINE_BOSS.damage, pill.MINE_BOSS.spawnMs], [150, 20, 25, 5000]); // (étape 762 : 20 m de diamètre)
+    assert.deepEqual([pill.MINE_BOSS.hp, 2 * pill.MINE_BOSS.radius, pill.MINE_BOSS.damage, pill.MINE_BOSS.spawnMs], [500, 20, 25, 5000]); // (étape 774 : 500 PV) // (étape 762 : 20 m de diamètre)
     const b = pill.newGame([{ id: 'a', color: 0 }], 0, 9);
     pill.gotoLevel(b, 10, 0, { n: 10, mineBoss: 1, obstacles: 0 });
     const m = b.mines.find((q) => q.giant);
-    assert.ok(m && m.hp === 150 && pill.armiesMessage(b, 0).mines[0].giant, 'annoncée');
+    assert.ok(m && m.hp === 500 && pill.armiesMessage(b, 0).mines[0].giant, 'annoncée');
+    assert.deepEqual([m.x, m.z], [0, 0], 'étape 774 : au centre de l\'île');
     const tb = b.armies[0];
     m.spawnAt = 0;
     let at = b.levelAt + 100;
-    pill.step(b, at);
-    assert.ok(m.path.length, 'elle poursuit la tourelle');
+    pill.step(b, at); pill.step(b, at + 3000);
+    assert.deepEqual([m.path.length, m.x, m.z], [0, 0, 0], 'étape 774 : elle ne bouge plus');
     // (une tourelle dans sa zone : 25 PV, pas plus d'une fois toutes les 2 s ; elle reste)
     Object.assign(m, { x: tb.x + 11.5, z: tb.z, path: [], at }); // (étape 757 : au contact — étape 762 : 10 + 2 m)
     tb.hp = tb.maxHp = 200;
@@ -1624,7 +1626,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(!ev.some((e) => e.type === 'mine_boom'), 'pas avant 2 s');
     ev = pill.step(b, at += 1600);
     assert.equal(tb.hp, 150);
-    assert.ok(b.mines.includes(m) && m.hp === 150, 'ni détruite, ni abîmée');
+    assert.ok(b.mines.includes(m) && m.hp === 500, 'ni détruite, ni abîmée');
     // (elle pond une mine toutes les 5 s — qui va tout droit, sans poursuivre)
     Object.assign(tb, { x: 500, z: 500 });
     const before = b.mines.length;
@@ -1633,11 +1635,32 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(b.mines.length, before + 1);
     assert.ok(laid[0].straight && laid[0].path.length && Number.isFinite(laid[0].dir), 'tout droit');
     assert.equal(pill.gearsOf(laid[0]), 0, 'pas de roues crantées');
+    // (étape 774 : ses phases — selon ses PV, ce qu'elle pond à la fois)
+    const lay = (hp, n = 0) => { const l = pill.mineBossLay(hp, n); return [l.chase, l.wander]; };
+    assert.deepEqual([lay(500), lay(401), lay(400, 0), lay(400, 1), lay(350, 2), lay(300), lay(201), lay(200), lay(101), lay(100), lay(1)],
+      [[0, 1], [0, 1], [0, 1], [1, 0], [0, 1], [1, 1], [1, 1], [3, 1], [3, 1], [5, 0], [5, 0]]);
+    m.lays = 0; // (l'alternance repart de la première)
+    for (const [hp, chase, wander] of [[400, 0, 1], [400, 1, 0], [250, 1, 1], [150, 3, 1], [50, 5, 0]]) {
+      m.hp = hp;
+      const n0 = b.mines.length;
+      const evs = pill.step(b, at += 5000).filter((e) => e.type === 'mine_laid');
+      const born = b.mines.slice(n0);
+      assert.deepEqual([born.filter((q) => !q.straight).length, born.filter((q) => q.straight).length, evs.length], [chase, wander, chase + wander], `à ${hp} PV`);
+      assert.ok(born.every((q) => q.spawned && pill.gearsOf(q) === 0), 'sans roues');
+    }
+    { // (une mine qui suit : elle va vers la tourelle)
+      const c = b.mines.find((q) => q.spawned && !q.straight);
+      b.mines = [m, c]; m.layAt = Infinity;
+      const cl = Math.hypot(c.x, c.z) || 1; Object.assign(c, { path: [], at, followAt: undefined }); Object.assign(tb, { x: Math.round((-c.x / cl) * 15 * 100) / 100, z: Math.round((-c.z / cl) * 15 * 100) / 100 }); // (de l'autre côté de la géante, sur l'île)
+      pill.step(b, at += 400);
+      assert.ok(c.path.length && Math.hypot(c.path[c.path.length - 1][0] - tb.x, c.path[c.path.length - 1][1] - tb.z) < 2, 'elle la suit');
+    }
+    m.hp = 500;
     // (un tir la touche à 5 m de son centre ; 150 roues quand elle tombe)
     Object.assign(tb, { x: m.x - 12, z: m.z });
     b.mines = [m];
     const shot = pill.fire(b, 'a', { aim: Math.PI / 2, dist: 8 }, at + 100).shot;
-    assert.deepEqual(shot.hits.map((h) => [h.id, h.hp]), [[m.id, 140]]);
+    assert.deepEqual(shot.hits.map((h) => [h.id, h.hp]), [[m.id, 490]]);
     assert.equal(pill.gearsOf(m), 50);
   });
 

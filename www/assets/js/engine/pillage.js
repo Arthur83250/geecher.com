@@ -321,7 +321,28 @@ export const BOSS = Object.freeze({
  * tant qu'elle y reste —, sans disparaître ni s'abîmer. Toutes les `spawnMs` ms, elle pond une mine classique qui ne poursuit
  * personne : elle va tout droit, comme les guerriers (line) — sans bonus ni roues crantées (pas de farm). Elle rapporte `gears`.
  */
-export const MINE_BOSS = Object.freeze({ hp: 150, radius: 10, size: 5, range: 10 + TURRET_R, /* (étape 757 : au contact — plus de zone ; étape 762 : deux fois plus grande — 20 m) */ damage: 25, cadenceMs: 2000, spawnMs: 5000, speed: armySpeedOf('infantry', 2), followMs: 500, gears: BOSS_GEARS });
+export const MINE_BOSS = Object.freeze({ hp: 500 /* (étape 774 : 150 avant) */, radius: 10, size: 5, range: 10 + TURRET_R, /* (étape 757 : au contact — plus de zone ; étape 762 : deux fois plus grande — 20 m) */ damage: 25, cadenceMs: 2000, spawnMs: 5000, speed: armySpeedOf('infantry', 2), followMs: 500, gears: BOSS_GEARS });
+/**
+ * Étape 774 : les PHASES de la mine géante — selon ses PV restants, ce qu'elle pond toutes les spawnMs : `chase` mines qui suivent
+ * les joueurs et `wander` mini-araignées qui vont tout droit, au hasard ; `alternate` : l'une puis l'autre, une ponte sur deux.
+ * Au-dessus de 400 PV : une qui va au hasard (MINE_BOSS_LAY). La première phase dont elle a au plus `hp` PV.
+ */
+export const MINE_BOSS_PHASES = Object.freeze([
+  Object.freeze({ hp: 100, chase: 5, wander: 0 }),
+  Object.freeze({ hp: 200, chase: 3, wander: 1 }),
+  Object.freeze({ hp: 300, chase: 1, wander: 1 }),
+  Object.freeze({ hp: 400, alternate: true }),
+]);
+export const MINE_BOSS_LAY = Object.freeze({ chase: 0, wander: 1 });
+/** Étape 774 : la ponte d'une mine géante à `hp` PV — sa `n`-ième (pour l'alternance) : { chase, wander }. */
+export function mineBossLay(hp, n = 0) {
+  const ph = MINE_BOSS_PHASES.find((f) => hp <= f.hp);
+  if (!ph) return MINE_BOSS_LAY;
+  if (ph.alternate) return n % 2 ? { chase: 1, wander: 0 } : { chase: 0, wander: 1 };
+  return { chase: ph.chase, wander: ph.wander };
+}
+/** Étape 774 : la version publiée s'arrête là — après ce niveau, la VICTOIRE (les niveaux suivants restent de côté, pour plus tard). */
+export const LAST_LEVEL = 10;
 export const PILLAGER = Object.freeze({ speed: 4 * armySpeedOf('infantry', 2) }); // (étape 705 : deux fois la vitesse des guerriers — et plus de poursuite ; étape 707 : quatre fois)
 export const WARRIOR = Object.freeze({ hp: 1, damage: 25, cadence: 2, speed: armySpeedOf('infantry', 2), edge: 1, minRun: 8 }); // (étape 683 : edge — la marge au bord ; minRun — le plus court trajet voulu) // (étape 679 : damage — 25 par coup, pour l'armée entière, comme une mine)
 /** Le rayon (m) d'une armée de `men` soldats (sa formation : le soldat le plus éloigné du centre, et sa carrure — army.js). */
@@ -539,7 +560,7 @@ function enemyWants(game, map, def, at) {
     game.warriors.push(w); all.push(w);
   });
   for (let k = 0; k < (def.mineBoss ?? 0); k++) want(2 * MINE_BOSS.radius + GAP, (p) => { // (étape 756 : la mine géante)
-    const m = { id: game.nextMineId++, kind: 'mine', giant: true, size: MINE_BOSS.size, owner: 'enemy', hp: MINE_BOSS.hp, maxHp: MINE_BOSS.hp, x: p[0], z: p[1], path: [], at: at, speed: MINE_BOSS.speed };
+    const m = { id: game.nextMineId++, kind: 'mine', giant: true, size: MINE_BOSS.size, owner: 'enemy', hp: MINE_BOSS.hp, maxHp: MINE_BOSS.hp, x: 0, z: 0, path: [], at: at, speed: MINE_BOSS.speed }; // (étape 774 : au centre de l'île — elle n'en bouge plus)
     game.mines.push(m); all.push(m);
   });
   for (let k = 0; k < (def.bossMines ?? 0); k++) want(8, (p) => { // (étape 765 : les mini-araignées de la mine géante, dès le début — comme celles qu'elle pond : tout droit, sans roues)
@@ -632,6 +653,7 @@ function placeObstacles(game, map, def) {
       const a = rand(game) * Math.PI * 2, d = Math.sqrt(rand(game)) * Math.max(1, R - OBSTACLE.edge - r), x = Math.sin(a) * d, z = Math.cos(a) * d;
       if (!ground(x, z, r)) continue;
       if (zones.some(([zx, zz]) => Math.hypot(x - zx, z - zz) < START_ZONE_R + OBSTACLE.startMargin + r)) continue;
+      if (def?.mineBoss && Math.hypot(x, z) < MINE_BOSS.radius + r + OBSTACLE.gap) continue; // (étape 774 : la place de la mine géante, au centre)
       if (out.some((o) => Math.hypot(x - o.x, z - o.z) < o.r + r + OBSTACLE.gap)) continue;
       const yaw = kind === 'temple' || kind === 'statue' ? 0.3491 : rand(game) * Math.PI * 2; // (les monuments : de face, comme dans la Guerre)
       out.push({ id: out.length + 1, kind, x: round2(x), z: round2(z), r, yaw: round2(yaw), hp: OBSTACLE.hp, maxHp: OBSTACLE.hp });
@@ -876,7 +898,7 @@ export function step(game, now) {
   }
   if (!game.over && game.clearAt != null && now >= game.clearAt) {
     delete game.clearAt;
-    if (game.level < LEVELS.length) {
+    if (game.level < Math.min(LEVELS.length, LAST_LEVEL)) { // (étape 774 : la victoire après le niveau LAST_LEVEL)
       game.cleared = true; // (étape 671 : l'hôte lance le suivant)
       game.meteors = []; game.meteorNext = null; game.bolts = []; // (étape 736 : plus de météorites ; étape 738 : ni de foudre)
       game.pickups = []; // (étape 680 : les bonus restants disparaissent ; les tourelles aussi, à l'écran — on ne conduit ni ne tire plus)
@@ -963,35 +985,36 @@ function follow(game, map, m, p, t, now) {
  * `giant`), sans disparaître ; sinon elle poursuit la plus proche.
  */
 function mineBossStep(game, map, m, p, events, now) {
+  // (étape 774 : elle ne bouge plus — au centre ; ses pontes selon ses PV, mineBossLay : des mines qui suivent les joueurs et des
+  // mini-araignées qui vont au hasard, réparties autour d'elle)
+  if (m.path?.length) { Object.assign(m, { x: round2(p.x), z: round2(p.z), at: now, path: [] }); game.dirty = true; }
   m.layAt ??= now + MINE_BOSS.spawnMs;
   if (now >= m.layAt) {
     m.layAt = now + MINE_BOSS.spawnMs;
-    const c = { id: game.nextMineId++, kind: 'mine', straight: true, spawned: true, owner: 'enemy', hp: MINE.hp, maxHp: MINE.hp, x: round2(p.x), z: round2(p.z), path: [], at: now, speed: PILLAGER.speed * MINE.speedMult, spawnAt: now };
-    line(game, map, c, { x: c.x, z: c.z }, null, now);
-    game.mines.push(c);
-    events.push({ type: 'mine_laid', id: c.id, by: m.id, x: c.x, z: c.z, serverTime: now });
+    const { chase, wander } = mineBossLay(m.hp, (m.lays = (m.lays ?? 0) + 1) - 1);
+    const n = chase + wander, a0 = rand(game) * Math.PI * 2, d = n > 1 ? MINE_BOSS.radius * 0.5 : 0;
+    for (let k = 0; k < n; k++) {
+      const a = a0 + (k / n) * Math.PI * 2, x = round2(m.x + Math.sin(a) * d), z = round2(m.z + Math.cos(a) * d);
+      const c = { id: game.nextMineId++, kind: 'mine', ...(k >= chase && { straight: true }), spawned: true, owner: 'enemy', hp: MINE.hp, maxHp: MINE.hp, x, z, path: [], at: now, speed: PILLAGER.speed * MINE.speedMult, spawnAt: now };
+      if (c.straight) line(game, map, c, { x: c.x, z: c.z }, null, now); // (au hasard, tout droit ; les autres suivent la tourelle la plus proche)
+      game.mines.push(c);
+      events.push({ type: 'mine_laid', id: c.id, by: m.id, x: c.x, z: c.z, ...(!c.straight && { chase: true }), serverTime: now });
+    }
     game.dirty = true;
   }
-  const inZone = game.armies.filter((a) => alive(a) && Math.hypot(a.x - p.x, a.z - p.z) <= MINE_BOSS.range);
-  if (inZone.length) {
-    if (m.path?.length || !m.engaged) { Object.assign(m, { x: round2(p.x), z: round2(p.z), at: now, path: [], engaged: true }); game.dirty = true; }
-    m.hitAt ??= {};
-    for (const t of inZone) {
-      if (now - (m.hitAt[t.id] ?? -Infinity) < MINE_BOSS.cadenceMs) continue;
-      m.hitAt[t.id] = now;
-      const boom = { type: 'mine_boom', giant: true, id: m.id, x: round2(p.x), z: round2(p.z), r: MINE_BOSS.range, target: t.id, serverTime: now };
-      events.push(boom);
-      hurt(game, t, MINE_BOSS.damage, events, now);
-      Object.assign(boom, { hp: t.hp, hits: [{ id: t.id, hp: t.hp }] });
-      game.dirty = true;
-      if (game.over) return;
-    }
-    return;
+  const inZone = game.armies.filter((a) => alive(a) && Math.hypot(a.x - m.x, a.z - m.z) <= MINE_BOSS.range);
+  if (!!m.engaged !== inZone.length > 0) { m.engaged = inZone.length > 0; game.dirty = true; }
+  m.hitAt ??= {};
+  for (const t of inZone) {
+    if (now - (m.hitAt[t.id] ?? -Infinity) < MINE_BOSS.cadenceMs) continue;
+    m.hitAt[t.id] = now;
+    const boom = { type: 'mine_boom', giant: true, id: m.id, x: m.x, z: m.z, r: MINE_BOSS.range, target: t.id, serverTime: now };
+    events.push(boom);
+    hurt(game, t, MINE_BOSS.damage, events, now);
+    Object.assign(boom, { hp: t.hp, hits: [{ id: t.id, hp: t.hp }] });
+    game.dirty = true;
+    if (game.over) return;
   }
-  if (m.engaged) { m.engaged = false; game.dirty = true; }
-  let t = null, best = Infinity;
-  for (const a of game.armies) { if (!alive(a)) continue; const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < best) { best = d; t = a; } }
-  if (t && (now - (m.followAt ?? -Infinity) >= MINE_BOSS.followMs || p.arrived)) follow(game, map, m, p, t, now);
 }
 
 /** Étape 751 : le rayon d'un ennemi (son contact avec un obstacle). */
