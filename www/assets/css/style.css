@@ -7968,6 +7968,92 @@ button.dn-attack-alert:active:not(:disabled) {
   text-shadow: 0 2px 12px rgba(0, 0, 0, .8);
 }
 
+/* Étape 777 : la jauge d'un boss — en haut de l'écran, au centre, en grand */
+.gp-boss {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  z-index: 14;
+  width: min(620px, 48vw);
+  transform: translateX(-50%);
+  pointer-events: none;
+  font-family: var(--font-title);
+  color: #fff;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, .85);
+}
+
+.gp-boss[hidden] {
+  display: none;
+}
+
+.gp-boss-head {
+  display: flex;
+  align-items: baseline;
+  gap: .7rem;
+  margin-bottom: .35rem;
+}
+
+.gp-boss-tag {
+  font-size: .8rem;
+  font-weight: 800;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: #fca5a5;
+}
+
+.gp-boss-name {
+  font-size: clamp(1.1rem, 2vw, 1.5rem);
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.gp-boss-hp {
+  margin-left: auto;
+  font-size: clamp(1rem, 1.7vw, 1.3rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.gp-boss-bar {
+  position: relative;
+  height: 20px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: rgba(18, 8, 14, .78);
+  border: 2px solid rgba(255, 255, 255, .55);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, .55), 0 0 22px rgba(220, 38, 38, .35);
+}
+
+.gp-boss-bar i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 99px;
+}
+
+.gp-boss-lag {
+  background: rgba(255, 255, 255, .85);
+  transition: width .6s ease-in .35s;
+}
+
+.gp-boss-fill {
+  background: linear-gradient(180deg, #f87171, #dc2626 55%, #991b1b);
+  transition: width .15s ease-out;
+}
+
+.gp-boss.is-hit .gp-boss-bar {
+  animation: gp-boss-hit .3s ease-out;
+}
+
+@keyframes gp-boss-hit {
+  0% { transform: translateX(0); filter: brightness(1.8); }
+  30% { transform: translateX(-3px); }
+  60% { transform: translateX(3px); }
+  100% { transform: translateX(0); filter: brightness(1); }
+}
+
 /* Étape 775 : un niveau à boss — « Boss n° 1 », rouge et brûlant, au-dessus du niveau */
 .gp-cd-boss {
   font-family: var(--font-title);

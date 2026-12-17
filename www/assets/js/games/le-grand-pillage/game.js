@@ -573,12 +573,40 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const FOE_BAR_Y = 6.2; // m : au-dessus de leur tête
   const ARMY_BAR_Y = 4.2, GIANT_BAR_Y = 12, MINE_BAR_Y = 2.6; // (étape 723 : au-dessus d'une armée, d'un géant ; étape 754 : d'une mine)
   const foeBars = new Map(); // id -> { bar, fill }
+  // Étape 777 : la jauge d'un BOSS (la mine géante, le géant obscur final) — pas au-dessus de lui, mais en grand en haut de l'écran,
+  // pour tous : son nom, son numéro de boss, ses PV exacts et une barre (avec la traînée blanche des derniers dégâts)
+  const bossUi = document.createElement('div');
+  bossUi.className = 'gp-boss';
+  bossUi.hidden = true;
+  bossUi.innerHTML = '<div class="gp-boss-head"><span class="gp-boss-tag"></span><strong class="gp-boss-name"></strong><span class="gp-boss-hp"></span></div><div class="gp-boss-bar"><i class="gp-boss-lag"></i><i class="gp-boss-fill"></i></div>';
+  container.append(bossUi);
+  const bossTag = bossUi.querySelector('.gp-boss-tag'), bossName = bossUi.querySelector('.gp-boss-name'), bossHp = bossUi.querySelector('.gp-boss-hp');
+  const bossFill = bossUi.querySelector('.gp-boss-fill'), bossLag = bossUi.querySelector('.gp-boss-lag');
+  let bossShown = null; // { id, hp } : ce qui est affiché
+  function updateBossUi(w) {
+    bossUi.hidden = !w;
+    if (!w) { bossShown = null; return; }
+    const hp = Math.max(0, Math.round(w.hp ?? 0)), max = Math.max(1, w.maxHp ?? hp);
+    if (bossShown?.id === w.id && bossShown.hp === hp) return;
+    if (bossShown?.id !== w.id) {
+      const n = bossNumber(level.n);
+      bossTag.textContent = n ? `Boss n° ${n}` : 'Boss';
+      bossName.textContent = w.boss ? 'Géant obscur' : 'Mine géante';
+      bossLag.style.transition = 'none'; bossLag.style.width = `${(hp / max) * 100}%`; void bossLag.offsetWidth; bossLag.style.transition = '';
+    } else if (hp < bossShown.hp) { bossUi.classList.remove('is-hit'); void bossUi.offsetWidth; bossUi.classList.add('is-hit'); } // (touché : la barre tressaute)
+    bossShown = { id: w.id, hp };
+    bossHp.textContent = `${hp} / ${max} PV`;
+    bossFill.style.width = `${(hp / max) * 100}%`;
+    bossLag.style.width = `${(hp / max) * 100}%`;
+  }
   function updateFoeBars(now) {
     const seen = new Set();
+    let boss = null;
     if (!ended && cleared === null) for (const w of mineList) {
       // (étape 754 : TOUS les ennemis ont leur jauge — armées de toutes tailles, mines comprises ; un simple curseur, sans texte)
       const army = w.kind === 'infantry' || w.kind === 'saboteur' || w.kind === 'archer', mine = w.kind === 'mine';
       if ((w.spawnAt ?? 0) > now) continue;
+      if (w.boss || w.giant) { boss ??= w; continue; } // (étape 777 : un boss — sa jauge en haut de l'écran)
       seen.add(w.id);
       let b = foeBars.get(w.id);
       if (!b) {
@@ -597,6 +625,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       b.fill.style.background = `hsl(${k * 120}, 75%, 48%)`;
     }
     for (const [id, b] of foeBars) if (!seen.has(id)) { b.bar.remove(); foeBars.delete(id); }
+    updateBossUi(boss);
   }
   const _foeBar = new THREE.Vector3();
   /**
