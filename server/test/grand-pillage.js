@@ -1638,9 +1638,10 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     // (étape 774 : ses phases — selon ses PV, ce qu'elle pond à la fois)
     const lay = (hp, n = 0) => { const l = pill.mineBossLay(hp, n); return [l.chase, l.wander]; };
     assert.deepEqual([lay(500), lay(401), lay(400, 0), lay(400, 1), lay(350, 2), lay(300), lay(201), lay(200), lay(101), lay(100), lay(1)],
-      [[0, 1], [0, 1], [0, 1], [1, 0], [0, 1], [1, 1], [1, 1], [3, 1], [3, 1], [5, 0], [5, 0]]);
+      [[0, 1], [0, 1], [0, 1], [1, 0], [0, 1], [1, 1], [1, 1], [2, 1], [2, 1], [3, 0], [3, 0]]); // (étape 776 : 2 + 1, puis 3)
+    assert.deepEqual([pill.mineBossLay(500).everyMs, pill.mineBossLay(150).everyMs, pill.mineBossLay(100).everyMs], [5000, 5000, 3000], 'étape 776 : sous 100 PV, toutes les 3 s');
     m.lays = 0; // (l'alternance repart de la première)
-    for (const [hp, chase, wander] of [[400, 0, 1], [400, 1, 0], [250, 1, 1], [150, 3, 1], [50, 5, 0]]) {
+    for (const [hp, chase, wander] of [[400, 0, 1], [400, 1, 0], [250, 1, 1], [150, 2, 1], [50, 3, 0]]) {
       m.hp = hp;
       const n0 = b.mines.length;
       const evs = pill.step(b, at += 5000).filter((e) => e.type === 'mine_laid');

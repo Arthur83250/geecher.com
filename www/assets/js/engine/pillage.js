@@ -325,21 +325,22 @@ export const MINE_BOSS = Object.freeze({ hp: 500 /* (étape 774 : 150 avant) */,
 /**
  * Étape 774 : les PHASES de la mine géante — selon ses PV restants, ce qu'elle pond toutes les spawnMs : `chase` mines qui suivent
  * les joueurs et `wander` mini-araignées qui vont tout droit, au hasard ; `alternate` : l'une puis l'autre, une ponte sur deux.
- * Au-dessus de 400 PV : une qui va au hasard (MINE_BOSS_LAY). La première phase dont elle a au plus `hp` PV.
+ * Au-dessus de 400 PV : une qui va au hasard (MINE_BOSS_LAY). La première phase dont elle a au plus `hp` PV ; `everyMs` : sa
+ * cadence de ponte (sinon MINE_BOSS.spawnMs). (Étape 776 : la fin, moins brutale — 2 + 1 sous 200 PV, puis 3 toutes les 3 s.)
  */
 export const MINE_BOSS_PHASES = Object.freeze([
-  Object.freeze({ hp: 100, chase: 5, wander: 0 }),
-  Object.freeze({ hp: 200, chase: 3, wander: 1 }),
+  Object.freeze({ hp: 100, chase: 3, wander: 0, everyMs: 3000 }),
+  Object.freeze({ hp: 200, chase: 2, wander: 1 }),
   Object.freeze({ hp: 300, chase: 1, wander: 1 }),
   Object.freeze({ hp: 400, alternate: true }),
 ]);
 export const MINE_BOSS_LAY = Object.freeze({ chase: 0, wander: 1 });
-/** Étape 774 : la ponte d'une mine géante à `hp` PV — sa `n`-ième (pour l'alternance) : { chase, wander }. */
+/** Étape 774 : la ponte d'une mine géante à `hp` PV — sa `n`-ième (pour l'alternance) : { chase, wander, everyMs }. */
 export function mineBossLay(hp, n = 0) {
-  const ph = MINE_BOSS_PHASES.find((f) => hp <= f.hp);
-  if (!ph) return MINE_BOSS_LAY;
-  if (ph.alternate) return n % 2 ? { chase: 1, wander: 0 } : { chase: 0, wander: 1 };
-  return { chase: ph.chase, wander: ph.wander };
+  const ph = MINE_BOSS_PHASES.find((f) => hp <= f.hp), everyMs = ph?.everyMs ?? MINE_BOSS.spawnMs; // (étape 776 : la cadence de la phase)
+  if (!ph) return { ...MINE_BOSS_LAY, everyMs };
+  if (ph.alternate) return n % 2 ? { chase: 1, wander: 0, everyMs } : { chase: 0, wander: 1, everyMs };
+  return { chase: ph.chase, wander: ph.wander, everyMs };
 }
 /** Étape 774 : la version publiée s'arrête là — après ce niveau, la VICTOIRE (les niveaux suivants restent de côté, pour plus tard). */
 export const LAST_LEVEL = 10;
@@ -990,8 +991,8 @@ function mineBossStep(game, map, m, p, events, now) {
   if (m.path?.length) { Object.assign(m, { x: round2(p.x), z: round2(p.z), at: now, path: [] }); game.dirty = true; }
   m.layAt ??= now + MINE_BOSS.spawnMs;
   if (now >= m.layAt) {
-    m.layAt = now + MINE_BOSS.spawnMs;
-    const { chase, wander } = mineBossLay(m.hp, (m.lays = (m.lays ?? 0) + 1) - 1);
+    const { chase, wander, everyMs } = mineBossLay(m.hp, (m.lays = (m.lays ?? 0) + 1) - 1);
+    m.layAt = now + everyMs; // (étape 776 : la cadence de sa phase)
     const n = chase + wander, a0 = rand(game) * Math.PI * 2, d = n > 1 ? MINE_BOSS.radius * 0.5 : 0;
     for (let k = 0; k < n; k++) {
       const a = a0 + (k / n) * Math.PI * 2, x = round2(m.x + Math.sin(a) * d), z = round2(m.z + Math.cos(a) * d);
