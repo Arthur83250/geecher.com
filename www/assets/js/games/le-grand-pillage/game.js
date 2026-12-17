@@ -1094,24 +1094,27 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   }
   function dropBolt(id) { const o = bolts.get(id); if (o) { scene.remove(o.node); bolts.delete(id); } }
   const clearBolts = () => { for (const id of [...bolts.keys()]) dropBolt(id); };
-  // Étape 764 : les BOULETS DE CANON des tourelles ennemies — une sphère de fonte qui va tout droit, lentement (ballPosAt), et
-  // qu'on peut esquiver ; son explosion : sur la tourelle touchée, ou au bord de la zone de la tourelle qui l'a tiré
-  const BALL_Y = 1.6;
-  const ballGeo = new THREE.SphereGeometry(FOE_TURRET.ballR, 16, 12);
-  const ballMat = new THREE.MeshPhongMaterial({ color: '#1c1c22', specular: '#9a9aa6', shininess: 45 });
-  const balls = new Map(); // id -> { b (du serveur), mesh }
-  function addBall(b) {
+  // Étape 764 : les BOULETS DE CANON des tourelles ennemies — étape 766 : le tir de la tourelle mobile de la Guerre des Dieux-Rois
+  // (le feu aux canons, la boule de feu à l'impact), mais ses boulets — un par canon, le gris des obus — sortent des canons et filent
+  // tout droit, lentement (ballPosAt), en descendant doucement jusqu'au sol au bord de la zone : on peut les esquiver
+  const ballGeo = new THREE.SphereGeometry(0.42, 14, 10);
+  const ballMat = new THREE.MeshLambertMaterial({ color: '#2c2c2c' });
+  const balls = new Map(); // id -> { b (du serveur), meshes: [{ mesh, x, y, z }] (un par canon — leur départ) }
+  function addBall(b, muzzles = null) {
     const known = balls.get(b.id);
     if (known) { known.b = b; return; } // (une pause : son heure de départ décalée)
-    const mesh = new THREE.Mesh(ballGeo, ballMat);
-    scene.add(mesh);
-    balls.set(b.id, { b, mesh });
+    const starts = muzzles?.length ? muzzles : [[b.x, GROUND_Y + 4, b.z]]; // (une reconnexion : un boulet, sans ses canons)
+    const meshes = starts.map(([x, y, z]) => { const mesh = new THREE.Mesh(ballGeo, ballMat); scene.add(mesh); return { mesh, x: x - b.x, y, z: z - b.z }; });
+    balls.set(b.id, { b, meshes });
   }
-  function dropBall(id) { const o = balls.get(id); if (o) { scene.remove(o.mesh); balls.delete(id); } }
+  function dropBall(id) { const o = balls.get(id); if (o) { for (const m of o.meshes) scene.remove(m.mesh); balls.delete(id); } }
   const clearBalls = () => { for (const id of [...balls.keys()]) dropBall(id); };
   function updateBalls(now) {
     const on = !ended && cleared === null;
-    for (const o of balls.values()) { const p = ballPosAt(o.b, now); o.mesh.visible = on; o.mesh.position.set(p.x, GROUND_Y + BALL_Y, p.z); }
+    for (const o of balls.values()) {
+      const p = ballPosAt(o.b, now), k = p.s / o.b.range;
+      for (const m of o.meshes) { m.mesh.visible = on; m.mesh.position.set(p.x + m.x, m.y + (GROUND_Y + 0.7 - m.y) * k, p.z + m.z); }
+    }
   }
   function updateBolts(now, dt) {
     const on = !ended && cleared === null, still = pausedAt !== null || ended;
@@ -1599,10 +1602,10 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       }
       if (msg?.type === 'foe_ball') { // (étape 764 : une tourelle ennemie tire un boulet — tout droit, vers sa cible : à esquiver)
         syncClock(msg.serverTime);
-        addBall(msg);
         const tx = msg.x + msg.dx * msg.range, tz = msg.z + msg.dz * msg.range;
-        const muzzles = armies.turretShot(msg.from, tx, tz, true) ?? [];
+        const muzzles = armies.turretShot(msg.from, tx, tz, true) ?? []; // (étape 766 : comme à la Guerre — la tête se tourne, le feu aux canons)
         for (const m of muzzles) effects.muzzleFlash(m[0], m[1], m[2], tx - m[0], tz - m[2], 0.55);
+        addBall(msg, muzzles); // (… et les boulets en sortent)
         const t = armyList.find((a) => a.id === msg.target);
         playSfx(SFX_SHOTS[Math.floor(Math.random() * SFX_SHOTS.length)], { volume: t?.owner === myId ? 0.7 : 0.45 });
       }
@@ -1610,8 +1613,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         dropBall(msg.id);
         const t = msg.target != null ? armyList.find((a) => a.id === msg.target) : null;
         if (t) t.hp = msg.hp;
-        if (!document.hidden) effects.fireball(msg.x, msg.z, 2.4, 0.3);
-        playSfx(SFX_MINE_BOOM, { volume: t?.owner === myId ? 0.7 : 0.35 });
+        if (!document.hidden) effects.fireball(msg.x, msg.z, 2.4, 0.3); // (étape 766 : l'impact du tir de la tourelle mobile de la Guerre)
       }
       if (msg?.type === 'gunner_shot') { // (étape 685 : des canonniers tirent sur une tourelle dans leur zone — toujours touchée)
         const t = armyList.find((a) => a.id === msg.target);

@@ -710,7 +710,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   });
 
   await step('étape 717 : les tourelles mobiles ennemies — 50 PV, la lenteur de la tourelle de la Guerre ; elles poursuivent la tourelle la plus proche, s\'arrêtent à 15 m et tirent (50)', async () => {
-    assert.deepEqual({ ...pill.FOE_TURRET }, { hp: 50, damage: 50, range: 1.5 * pill.GUNNER.range, reloadMs: 2000, speed: 1.19, followMs: 400, ballSpeed: 8, ballR: 0.6 }); // (étape 764 : un boulet toutes les 2 s)
+    assert.deepEqual({ ...pill.FOE_TURRET }, { hp: 50, damage: 50, range: 3 * pill.GUNNER.range /* (étape 766 : 30 m) */, reloadMs: 2000, speed: 1.19, followMs: 400, ballSpeed: 8, ballR: 0.6 }); // (étape 764 : un boulet toutes les 2 s)
     const g = spawned(pill.newGame([{ id: 'a', color: 0 }], 0, 59));
     assert.equal(pill.gotoLevel(g, 8, g.levelAt, { n: 8, turrets: 2, warriors: 5, men: 10 }).level, 8); spawned(g);
     const foes = g.warriors.filter((w) => w.kind === 'turret');
@@ -721,7 +721,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     g.mines = []; g.warriors = [f];
     t.hp = t.maxHp = 1000;
     let now = g.levelAt + 100;
-    Object.assign(f, { x: t.x + 25 * Math.sign(-t.x || 1), z: t.z, path: [], at: now });
+    Object.assign(f, { x: t.x + 40 * Math.sign(-t.x || 1), z: t.z, path: [], at: now }); // (étape 766 : hors de ses 30 m)
     const d0 = Math.hypot(f.x - t.x, f.z - t.z);
     let shots = [];
     for (let k = 0; k < 60; k++) { now += 50; shots.push(...pill.step(g, now).filter((e) => e.type === 'foe_ball')); }
@@ -742,20 +742,20 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     for (let k = 1; k <= 40 && !boom.length; k++) boom = pill.step(g, now + 100 + k * 50).filter((e) => e.type === 'ball_boom');
     assert.deepEqual([boom[0]?.target, boom[0]?.hp, t.hp, g.balls.length], [t.id, 950, 950, 0], 'touchée : 50 dégâts');
     assert.ok(Math.abs(boom[0].x - (t.x + pill.TURRET_R + 0.6)) < 0.5, `il explose contre elle (${boom[0].x - t.x})`);
-    // (esquivé : la tourelle s'écarte — le boulet va tout droit et explose au bord de la zone, 15 m de son départ, sans dégâts)
+    // (esquivé : la tourelle s'écarte — le boulet va tout droit et explose au bord de la zone, 30 m de son départ, sans dégâts)
     now += 2100;
     Object.assign(f, { shotAt: undefined });
     ev = pill.step(g, now).filter((e) => e.type === 'foe_ball');
     assert.equal(ev.length, 1);
-    t.z += 5;
+    t.z += 5; f.shotAt = now + 1e6; // (plus d'autre tir pendant ce temps)
     boom = [];
-    for (let k = 1; k <= 60 && !boom.length; k++) boom = pill.step(g, now + k * 50).filter((e) => e.type === 'ball_boom' && e.id === ev[0].id);
+    for (let k = 1; k <= 100 && !boom.length; k++) boom = pill.step(g, now + k * 50).filter((e) => e.type === 'ball_boom' && e.id === ev[0].id);
     assert.deepEqual([boom[0]?.target, t.hp], [undefined, 950], 'esquivé');
     assert.ok(Math.abs(Math.hypot(boom[0].x - ev[0].x, boom[0].z - ev[0].z) - pill.FOE_TURRET.range) < 0.01, 'au bord de sa zone');
     t.z -= 5;
-    // (à 15,5 m : pas de tir, elle repart vers elle)
-    Object.assign(f, { x: t.x + 15.5, z: t.z, path: [], at: now + 4000, followAt: undefined });
-    assert.equal(pill.step(g, now + 4000).filter((e) => e.type === 'foe_ball').length, 0, 'hors de sa zone');
+    // (à 30,5 m : pas de tir, elle repart vers elle)
+    { const l = Math.hypot(t.x, t.z) || 1; Object.assign(f, { x: Math.round((t.x - (t.x / l) * 30.5) * 100) / 100, z: Math.round((t.z - (t.z / l) * 30.5) * 100) / 100, path: [], at: now + 6000, followAt: undefined }); } // (vers le centre de l'île — étape 766 : 30 m)
+    assert.equal(pill.step(g, now + 6000).filter((e) => e.type === 'foe_ball').length, 0, 'hors de sa zone');
     assert.ok(f.path.length && Math.hypot(f.path[0][0] - t.x, f.path[0][1] - t.z) < 1, 'elle la poursuit');
     // (un tir du joueur sur une tourelle ennemie : 10 dégâts — 5 tirs pour la détruire, puis 10 roues crantées)
     const g2 = spawned(pill.newGame([{ id: 'a', color: 0 }], 0, 60));
@@ -909,7 +909,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   });
 
   await step('étape 723 : les géants — zone de 22,5 m ; tout droit au hasard ; une tourelle dans la zone : séisme (25 PV/s à toutes celles de la zone) tant qu\'elle y reste', async () => {
-    assert.equal(pill.GIANT.range, 1.5 * pill.FOE_TURRET.range);
+    assert.equal(pill.GIANT.range, 22.5); // (étape 766 : la zone des tourelles ennemies doublée — pas celle du géant)
     assert.equal(pill.GIANT.dps, 25);
     const g = pill.newGame([{ id: 'a', color: 0 }, { id: 'b', color: 1 }], 0, 68);
     pill.gotoLevel(g, 1, 0, { n: 1, giants: 1, men: 10 }); spawned(g);

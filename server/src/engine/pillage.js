@@ -252,7 +252,7 @@ export const levelRadius = (n) => RADIUS_BASE + RADIUS_STEP * (Math.max(1, Math.
 // Étape 764 : elle tire un BOULET DE CANON (toutes les `reloadMs` ms, sur la tourelle la plus proche dans sa zone) qui va tout droit, lentement
 // (`ballSpeed` m/s), vers l'endroit où était sa cible — on peut l'esquiver ; il explose sur la première tourelle qu'il touche (`ballR` m :
 // son rayon), sinon au bord de la zone (`range` m de son départ).
-export const FOE_TURRET = Object.freeze({ hp: 50, damage: 50, range: 15, reloadMs: 2000, speed: armySpeedOf('turret'), followMs: 400, ballSpeed: 8, ballR: 0.6 });
+export const FOE_TURRET = Object.freeze({ hp: 50, damage: 50, range: 30 /* (étape 766 : doublée) */, reloadMs: 2000, speed: armySpeedOf('turret'), followMs: 400, ballSpeed: 8, ballR: 0.6 });
 /** Étape 673 : les PV d'une tourelle détruite qui revient au début du niveau suivant (les autres gardent les leurs). */
 export const RESPAWN_HP = 10;
 /**
