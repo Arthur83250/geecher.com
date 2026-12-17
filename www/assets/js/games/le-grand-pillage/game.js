@@ -558,26 +558,28 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   hpFill.style.cssText = 'height:100%;width:100%;border-radius:99px;background:#22c55e';
   hpBar.append(hpFill);
   container.append(hpBar);
-  // Étape 720 : la jauge de vie des tourelles mobiles ENNEMIES (au-dessus de chacune, comme la mienne)
+  // Étape 720 : la jauge de vie des tourelles mobiles ENNEMIES (au-dessus de chacune, comme la mienne) — étape 754 : de tous les ennemis
   const FOE_BAR_Y = 6.2; // m : au-dessus de leur tête
-  const ARMY_BAR_Y = 4.2, GIANT_BAR_Y = 12; // (étape 723 : au-dessus d'une armée, d'un géant)
+  const ARMY_BAR_Y = 4.2, GIANT_BAR_Y = 12, MINE_BAR_Y = 2.6; // (étape 723 : au-dessus d'une armée, d'un géant ; étape 754 : d'une mine)
   const foeBars = new Map(); // id -> { bar, fill }
   function updateFoeBars(now) {
     const seen = new Set();
     if (!ended && cleared === null) for (const w of mineList) {
-      const big = (w.kind === 'infantry' || w.kind === 'saboteur' || w.kind === 'archer') && (w.maxHp ?? 0) > 10; // (étape 723 : les armées de plus de 10 PV)
-      if ((w.kind !== 'turret' && w.kind !== 'troll' && !big) || (w.spawnAt ?? 0) > now) continue;
+      // (étape 754 : TOUS les ennemis ont leur jauge — armées de toutes tailles, mines comprises ; un simple curseur, sans texte)
+      const army = w.kind === 'infantry' || w.kind === 'saboteur' || w.kind === 'archer', mine = w.kind === 'mine';
+      if ((w.spawnAt ?? 0) > now) continue;
       seen.add(w.id);
       let b = foeBars.get(w.id);
       if (!b) {
         const bar = hpBar.cloneNode(false), fill = hpFill.cloneNode(false);
-        bar.style.width = w.boss ? '140px' : '44px'; bar.style.marginLeft = w.boss ? '-70px' : '-22px'; bar.style.zIndex = '10'; // (étape 738 : le boss, une grande barre)
+        const wpx = w.boss ? 140 : mine ? 30 : 44;
+        bar.style.width = `${wpx}px`; bar.style.marginLeft = `${-wpx / 2}px`; bar.style.zIndex = '10'; // (étape 738 : le boss, une grande barre)
         if (w.boss) bar.style.height = '10px';
         bar.append(fill); container.append(bar);
         foeBars.set(w.id, (b = { bar, fill }));
       }
       const p = armyPosAt(w, now), k = Math.max(0, Math.min(1, (w.hp ?? 1) / Math.max(1, w.maxHp ?? w.hp ?? 1)));
-      _foeBar.set(p.x, GROUND_Y + (w.kind === 'troll' ? GIANT_BAR_Y * (w.size ?? 1) : big ? ARMY_BAR_Y : FOE_BAR_Y), p.z).project(camera);
+      _foeBar.set(p.x, GROUND_Y + (w.kind === 'troll' ? GIANT_BAR_Y * (w.size ?? 1) : army ? ARMY_BAR_Y : mine ? MINE_BAR_Y : FOE_BAR_Y), p.z).project(camera);
       b.bar.style.display = _foeBar.z < 1 ? 'block' : 'none';
       b.bar.style.transform = `translate(${((_foeBar.x + 1) / 2) * container.clientWidth}px, ${((1 - _foeBar.y) / 2) * container.clientHeight}px)`;
       b.fill.style.width = `${k * 100}%`;
