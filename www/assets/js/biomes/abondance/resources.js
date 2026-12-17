@@ -123,6 +123,14 @@ function forestGeometry(M = FOREST) { // (étape 330 : aussi la node charbon —
   g.setAttribute('aoUv', new THREE.BufferAttribute(M.uv, 2));
   return g;
 }
+/**
+ * Étape 751 (Tourelle shoot) : une node FORÊT seule (l'asset importé, ses ombres cuites), posée en (0, 0, 0). Matériau partagé ;
+ * à libérer avec geometry.dispose().
+ */
+let soloForestMat = null;
+export function forestMesh() {
+  return new THREE.Mesh(forestGeometry(FOREST), soloForestMat ??= bakedMaterial('foret-ao.jpg'));
+}
 /** Étape 356 : intensité de la lueur de l'uranium (part de sa couleur ajoutée en émissif). */
 const URANIUM_GLOW = 0.55;
 function bakedMaterial(file, glow = false) { // (étape 356 : glow — l'attribut `glow` par sommet rend ces sommets légèrement lumineux ; étape 598 : le nom du fichier)

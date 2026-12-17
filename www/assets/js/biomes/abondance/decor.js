@@ -126,6 +126,16 @@ function templeMesh(x, z, yaw) {
   mesh.name = 'temple';
   return mesh;
 }
+/**
+ * Étape 751 (Tourelle shoot) : un monument seul, en (x, z), tourné de `yaw` — 'temple', 'ruins', 'arch' ou 'statue' (Guerrion, à
+ * son orientation). Son propre maillage (le matériau est partagé) : à libérer avec geometry.dispose().
+ */
+export function monumentMesh(kind, x, z, yaw = 0) {
+  if (kind === 'temple') return templeMesh(x, z, yaw);
+  if (kind === 'arch') return archMesh(x, z, yaw);
+  if (kind === 'ruins') return ruinsMesh(x, z, THREE.MathUtils.radToDeg(yaw));
+  return guerrionMesh(x, z);
+}
 /** Un arc de triomphe en (x, z), tourné de `yaw` : une géométrie (deux groupes : bas-reliefs, pierre), en coordonnées du monde. */
 function archMesh(x, z, yaw) {
   const g = new THREE.BufferGeometry(), parts = [ARCH.ornament, ARCH.castle];

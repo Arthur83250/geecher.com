@@ -406,6 +406,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   zsSide = (await import(pathToFileURL(path.join(__dirname, '..', 'src', 'biomes', 'abondance', 'zones.js')).href)).squareSide;
   await step('étape 683 : les guerriers vont tout droit jusqu\'au bord de l\'île, puis repartent au hasard ; ils frappent la tourelle qu\'ils touchent (25), puis reprennent leur route', async () => {
     const g = spawned(pill.newGame([{ id: 'a', color: 0 }], 0, 56));
+    g.obstacles = []; // (étape 751 : sans obstacle — un guerrier va jusqu'au bord)
     const m = pill.pillageMap(g.seed, 75), t = g.armies[0];
     Object.assign(t, { x: 500, z: 500 }); // (loin : personne à frapper)
     let now = g.levelAt;
@@ -1378,6 +1379,81 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     const r2 = [...solo.rooms.values()][0];
     assert.ok(solo.startGame(r2, r2.sortedPlayers()[0]).ok);
     solo.shutdown?.();
+  });
+
+  await step('étape 751 : des OBSTACLES à chaque niveau (1 à 5, 10 PV) hors des zones de départ, posés avant les ennemis ; les ennemis centrés, en anneaux symétriques, plus loin des joueurs', async () => {
+    const kinds = new Set();
+    for (let seed = 1; seed <= 30; seed++) {
+      const g = pill.newGame([{ id: 'a', color: 0 }, { id: 'b', color: 1 }], 0, seed);
+      const m = pill.pillageMap(g.seed, 75), zones = pill.startZones(m);
+      assert.ok(g.obstacles.length >= pill.OBSTACLE.min && g.obstacles.length <= pill.OBSTACLE.max, `${g.obstacles.length} obstacles`);
+      for (const o of g.obstacles) {
+        kinds.add(o.kind);
+        assert.equal(o.r, pill.OBSTACLE_KINDS[o.kind]);
+        assert.deepEqual([o.hp, o.maxHp], [10, 10]);
+        assert.ok(zones.every(([x, z]) => Math.hypot(o.x - x, o.z - z) >= pill.START_ZONE_R + pill.OBSTACLE.startMargin + o.r - 0.01), 'loin des départs');
+      }
+      for (const e of [...g.mines, ...g.warriors]) {
+        assert.ok(!pill.obstacleAt(m.obstacles ? m : { ...m, obstacles: g.obstacles }, e.x, e.z, 1), 'aucun ennemi sur un obstacle');
+        assert.ok(zones.every(([x, z]) => Math.hypot(e.x - x, e.z - z) >= pill.START_ZONE_R + pill.SPAWN_MARGIN - 0.01), 'loin des départs (SPAWN_MARGIN)');
+      }
+      assert.deepEqual(pill.armiesMessage(g, 0).obstacles.map((o) => o.id), g.obstacles.map((o) => o.id), 'annoncés à tous');
+    }
+    assert.ok(kinds.size >= 5, `des sortes variées (${[...kinds]})`);
+    assert.equal(pill.SPAWN_MARGIN, 12);
+    // (symétrie : 7 armées sans obstacle — une au centre, six sur un anneau, à égale distance)
+    const g = pill.newGame([{ id: 'a', color: 0 }], 0, 5);
+    pill.gotoLevel(g, 2, 0, { n: 2, warriors: 7, men: 10, obstacles: 0 });
+    const pos = g.warriors.map((w) => [w.x, w.z]).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+    assert.ok(Math.hypot(...pos[0]) < 0.01, 'une au centre');
+    const ring = pos.slice(1).map((p) => Math.hypot(...p));
+    assert.ok(ring.every((r) => Math.abs(r - ring[0]) < 0.02) && ring[0] > 5, 'les autres sur un même anneau');
+    const ang = pos.slice(1).map(([x, z]) => Math.atan2(x, z)).sort((a, b) => a - b);
+    for (let i = 0; i < ang.length; i++) { const d = ((ang[(i + 1) % ang.length] - ang[i]) + Math.PI * 2) % (Math.PI * 2); assert.ok(Math.abs(d - Math.PI / 3) < 0.01, 'à égale distance'); }
+    // (le boss : au centre)
+    const b = pill.newGame([{ id: 'a', color: 0 }], 0, 6);
+    pill.gotoLevel(b, 50, 0, { n: 50, boss: 1, warriors: 4, men: 10, obstacles: 0 });
+    const boss = b.warriors.find((w) => w.boss);
+    assert.ok(Math.hypot(boss.x, boss.z) < 0.01, 'le boss au centre');
+  });
+
+  await step('étape 751 : un obstacle bloque les tourelles (elles glissent autour) et les tirs ; un tir le détruit (10 PV) ; les armées y rebondissent, ceux qui poursuivent le contournent', async () => {
+    const g = spawned(pill.newGame([{ id: 'a', color: 0 }], 0, 57));
+    g.mines = []; g.warriors = [];
+    const t = g.armies[0], m = pill.pillageMap(g.seed, 75);
+    const o = { id: 9, kind: 'temple', x: t.x - Math.sign(t.x) * 9, z: t.z, r: 3, yaw: 0, hp: 10, maxHp: 10 }; // (à portée : son bord à 6 m)
+    g.obstacles = [o];
+    m.obstacles = g.obstacles;
+    // (la tourelle roule vers lui : elle s'arrête à son contact)
+    let s = { x: t.x, z: t.z, vx: 0, vz: 0 };
+    for (let k = 0; k < 200; k++) s = pill.stepTurret(m, s, -Math.sign(t.x), 0, 0.05);
+    assert.ok(Math.hypot(s.x - o.x, s.z - o.z) >= o.r + pill.TURRET_R - 0.01, 'contre l\'obstacle, pas dedans');
+    assert.equal(pill.drive(g, 'a', { x: o.x + Math.sign(t.x) * 3, z: o.z, aim: 0 }, g.levelAt + 60000).code, 'bad_position', 'le serveur refuse une tourelle dans un obstacle');
+    // (un tir vers lui s'y arrête et le détruit)
+    const aim = Math.atan2(o.x - t.x, o.z - t.z);
+    const [ix, iz] = pill.shotImpact(m, t.x, t.z, aim, 20, 20);
+    assert.ok(Math.hypot(ix - o.x, iz - o.z) <= o.r + 0.6, 'le tir s\'arrête sur l\'obstacle');
+    const shot = pill.fire(g, 'a', { aim, dist: 20 }, g.levelAt + 1000).shot;
+    assert.deepEqual(shot.hits, [{ id: 9, obstacle: true, x: o.x, z: o.z, hp: 0 }]);
+    assert.equal(g.obstacles.length, 0, 'détruit');
+    assert.ok(!pill.armiesMessage(g, g.levelAt + 1000).obstacles.length);
+    // (une armée qui va tout droit vers un obstacle : sa route s'arrête contre lui, puis elle rebondit)
+    const o2 = { id: 10, kind: 'rock', x: 0, z: 0, r: 2.1, yaw: 0, hp: 10, maxHp: 10 };
+    g.obstacles = [o2];
+    Object.assign(t, { x: 500, z: 500 });
+    const w = { id: 77, kind: 'infantry', owner: 'enemy', men: 10, hp: 10, maxHp: 10, x: 0, z: -20, path: [], at: g.levelAt + 2000, speed: 3, dir: 0, engaged: true, spawnAt: 0 };
+    g.warriors = [w];
+    pill.step(g, g.levelAt + 2000);
+    const [ex, ez] = w.path[0];
+    assert.ok(Math.abs(ex) < 0.01 && ez < -2.1 && ez > -2.1 - 3, `arrêtée contre le rocher (${ez})`);
+    assert.ok(Number.isFinite(w.bounce) && Math.abs(Math.abs(w.bounce) - Math.PI) < 0.01, 'elle repartira en arrière');
+    // (une mine qui poursuit une tourelle derrière un obstacle : elle le contourne)
+    Object.assign(t, { x: 0, z: 20 });
+    const mine = { id: 78, kind: 'mine', owner: 'enemy', hp: 10, maxHp: 10, x: 0, z: -20, path: [], at: g.levelAt + 3000, speed: 6, spawnAt: 0 };
+    g.warriors = []; g.mines = [mine]; g.obstacles = [{ ...o2, r: 5 }];
+    pill.step(g, g.levelAt + 3000);
+    const [gx, gz] = mine.path[0];
+    assert.ok(Math.abs(gx) > 5 && Math.abs(gz) < 1, `elle passe à côté (${gx}, ${gz})`);
   });
 
   net.close?.();

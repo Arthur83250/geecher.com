@@ -335,8 +335,26 @@ const mapOf = (game) => {
   const radius = levelRadius(game.level ?? 1);
   let m = MAPS.get(game);
   if (!m || m.radius !== radius) { m = { radius, map: pillageMap(game.seed, radius) }; MAPS.set(game, m); }
+  m.map.obstacles = game.obstacles ?? []; // (étape 751 : les obstacles du niveau — la carte les connaît, comme côté navigateur)
   return m.map;
 };
+
+/**
+ * Étape 751 : les OBSTACLES — des monuments neutres de la Guerre des Dieux-Rois (gros rocher, réduit de moitié ; temple ; ruines ;
+ * arc de triomphe ; statue de Guerrion ; forêt), posés au début de chaque niveau (entre OBSTACLE.min et OBSTACLE.max, tirés au
+ * hasard), avant les ennemis. Un disque de rayon `r` (m) : personne ne le traverse — les tourelles glissent autour, les armées qui
+ * vont tout droit y rebondissent, celles qui poursuivent le contournent ; les tirs s'y arrêtent. OBSTACLE.hp PV : seuls les tirs des
+ * joueurs les détruisent.
+ */
+export const OBSTACLE = Object.freeze({ hp: 10, min: 1, max: 5, gap: 6, startMargin: 10, edge: 8 });
+export const OBSTACLE_KINDS = Object.freeze({ rock: 2.1, temple: 3, ruins: 5.2, arch: 5.5, statue: 4, forest: 3.7 }); // (le rayon de chacun, m)
+/** L'obstacle (encore debout) qui touche le disque de rayon `pad` en (x, z), ou null. */
+export const obstacleAt = (map, x, z, pad = 0) => {
+  for (const o of map?.obstacles ?? []) if (o.hp > 0 && Math.hypot(x - o.x, z - o.z) < o.r + pad) return o;
+  return null;
+};
+/** Étape 751 : la terre ferme, sans obstacle à moins de `pad` m. */
+export const freeAt = (map, x, z, pad = 0) => walkableAt(map, x, z) && !obstacleAt(map, x, z, pad);
 
 /**
  * Un pas de conduite (étape 654 : avec inertie). `s` = { x, z, vx, vz } ; (mx, mz) : la direction voulue à l'écran (mz < 0 =
@@ -362,9 +380,9 @@ export function stepTurret(map, s, mx, mz, dt, st = BASE) {
   const n = Math.max(1, Math.ceil((sp * dt) / 0.5));
   for (let k = 0; k < n; k++) {
     const sx = (vx * dt) / n, sz = (vz * dt) / n;
-    if (walkableAt(map, x + sx, z + sz)) { x += sx; z += sz; }
-    else if (sx && walkableAt(map, x + sx, z)) { x += sx; vz = 0; }
-    else if (sz && walkableAt(map, x, z + sz)) { z += sz; vx = 0; }
+    if (freeAt(map, x + sx, z + sz, TURRET_R)) { x += sx; z += sz; } // (étape 751 : ni dans un obstacle — elle glisse le long)
+    else if (sx && freeAt(map, x + sx, z, TURRET_R)) { x += sx; vz = 0; }
+    else if (sz && freeAt(map, x, z + sz, TURRET_R)) { z += sz; vx = 0; }
     else { vx = vz = 0; break; }
   }
   return { x, z, vx, vz };
@@ -394,7 +412,7 @@ export function shotImpact(map, x, z, aim, dist = SHOT_RANGE, range = SHOT_RANGE
   let d = 0;
   while (d < max) {
     const nd = Math.min(max, d + 0.5);
-    if (!onIsland(map, x + ux * nd, z + uz * nd)) break;
+    if (!onIsland(map, x + ux * nd, z + uz * nd) || obstacleAt(map, x + ux * nd, z + uz * nd)) break; // (étape 751 : le tir s'arrête sur un obstacle)
     d = nd;
   }
   return [round2(x + ux * d), round2(z + uz * d)];
@@ -426,7 +444,7 @@ export function startZones(map) {
  * départ des 5 joueurs (présents ou non), en est exclu quoi qu'il arrive : son rayon, la zone de départ la plus proche du centre
  * moins son rayon et SPAWN_MARGIN m.
  */
-export const SPAWN_MARGIN = 6;
+export const SPAWN_MARGIN = 12; // (étape 751 : 6 → 12 — plus de marge entre les ennemis et les joueurs)
 export const spawnRadius = (map) => Math.max(5, Math.min(...startZones(map).map(([x, z]) => Math.hypot(x, z))) - START_ZONE_R - SPAWN_MARGIN);
 /** Ce point est-il dans une zone de départ (d'un joueur présent) ? Aucun ennemi ne doit y apparaître. */
 export const inStartZone = (game, x, z, margin = 0) => (game.starts ?? []).some((s) => Math.hypot(x - s.x, z - s.z) <= START_ZONE_R + margin);
@@ -478,62 +496,65 @@ export function startLevel(game, n, now, def = LEVELS[Math.max(0, Math.min(LEVEL
   // (étape 709 : l'écart entre deux armées à l'apparition — qu'elles ne se chevauchent pas, 1 m entre elles ; plus 10 m : on peut
   // apparaître dans la zone d'un canonnier, et il reste de la place)
   const GAP = 2 * armyRadius(def.men ?? 10) + 1;
-  const R = spawnRadius(map), all = []; // (étape 700 : dans le disque intérieur — jamais dans l'anneau des zones de départ)
+  // (étape 751 : D'ABORD les obstacles — entre OBSTACLE.min et OBSTACLE.max, de sortes tirées au hasard, sur l'île hors des zones
+  // de départ ; puis les ennemis, autour)
+  game.obstacles = placeObstacles(game, map, def);
+  map.obstacles = game.obstacles;
+  const R = spawnRadius(map), all = [], reserved = []; // (étape 700 : dans le disque intérieur — jamais dans l'anneau des zones de départ)
+  const okAt = (x, z, g, margin) => walkableAt(map, x, z) && !obstacleAt(map, x, z, g / 2 + 1) && !inStartZone(game, x, z, margin) && Math.hypot(x, z) <= R;
   const spot = (gap) => { // (étape 683 : sur une petite île, de moins en moins exigeant si la place manque)
     for (const [g, margin] of [[gap, 6], [gap * 0.6, 3], [3, 1]]) {
       for (let tries = 0; tries < 2000; tries++) {
         const a = rand(game) * Math.PI * 2, d = Math.sqrt(rand(game)) * R, x = Math.sin(a) * d, z = Math.cos(a) * d;
-        if (!walkableAt(map, x, z) || inStartZone(game, x, z, margin)) continue;
-        if (all.some((e) => Math.hypot(e.x - x, e.z - z) < g)) continue;
+        if (!okAt(x, z, g, margin)) continue;
+        if ([...all, ...reserved].some((e) => Math.hypot(e.x - x, e.z - z) < g)) continue;
         return [round2(x), round2(z)];
       }
     }
     return null;
   };
+  // (étape 751 : les ennemis sont d'abord DEMANDÉS — leur écart, leur fabrique —, puis placés d'un coup : centrés sur l'île, en
+  // anneaux symétriques — layout —, les plus grands au centre)
+  const wants = [];
+  const want = (gap, make) => wants.push({ gap, make });
   // (étape 737 : les obscurs — la clé `dark…` ; PV, vitesse × DARK, dégâts au moment du coup : dmgOf)
   const count = (key, dark) => def[dark ? `dark${key[0].toUpperCase()}${key.slice(1)}` : key] ?? 0;
   const darken = (e, dark) => { if (!dark) return e; e.dark = true; e.hp *= DARK.hp; e.maxHp *= DARK.hp; if (e.unitHp) e.unitHp *= DARK.hp; e.speed *= DARK.speed; return e; };
-  for (const dark of [false, true]) for (let k = 0; k < count('mines', dark); k++) {
-    const p = spot(8);
-    if (!p) break;
+  for (const dark of [false, true]) for (let k = 0; k < count('mines', dark); k++) want(8, (p) => {
     const m = darken({ id: game.nextMineId++, kind: 'mine', owner: 'enemy', hp: MINE.hp, maxHp: MINE.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: PILLAGER.speed * MINE.speedMult }, dark); // (étape 710 : la moitié de la vitesse des pilleurs)
     const q = waypoint(game, map, m.x, m.z);
     if (q) m.path = [q];
     game.mines.push(m); all.push(m);
-  }
+  });
   // (étape 663 : les guerriers ; 684 : les pilleurs ; 685 : les canonniers ; étape 723 : leurs variantes à 50 PV — `warriors50`… —,
   // autant de soldats, autant de dégâts, mais chaque soldat a 5 PV ; et les géants)
-  const army = (kind, speed, unitHp, men = def.men ?? 10, dark = false) => {
-    const p = spot(Math.max(GAP, 2 * armyRadius(men) + 1)); // (étape 724 : une formation plus grande, plus de place)
-    if (!p) return;
+  const army = (kind, speed, unitHp, men = def.men ?? 10, dark = false) => want(Math.max(GAP, 2 * armyRadius(men) + 1), (p) => { // (étape 724 : une formation plus grande, plus de place)
     const hp = men * unitHp;
     const w = darken({ id: game.nextMineId++, kind, owner: 'enemy', men, hp, maxHp: hp, ...(unitHp !== WARRIOR.hp && { unitHp }), x: p[0], z: p[1], path: [], at: game.levelAt, speed }, dark);
     game.warriors.push(w); all.push(w);
-  };
+  });
   for (const [key, kind, speed] of [['warriors', 'infantry', WARRIOR.speed], ['pillagers', 'saboteur', PILLAGER.speed], ['gunners', 'archer', WARRIOR.speed]]) {
     for (const dark of [false, true]) {
       for (let k = 0; k < count(key, dark); k++) army(kind, speed, WARRIOR.hp, def.men ?? 10, dark);
       for (let k = 0; k < count(`${key}50`, dark); k++) army(kind, speed, ARMY50.hp / ARMY50.men, ARMY50.men, dark);
     } // (étape 723 : 50 PV ; étape 724 : 20 soldats — 9 en carré, 3 × 3)
   }
-  for (const dark of [false, true]) for (let k = 0; k < count('giants', dark); k++) { // (étape 723 : les géants)
-    const p = spot(GAP + 4);
-    if (!p) break;
+  for (const dark of [false, true]) for (let k = 0; k < count('giants', dark); k++) want(GAP + 4, (p) => { // (étape 723 : les géants)
     const w = darken({ id: game.nextMineId++, kind: 'troll', owner: 'enemy', hp: GIANT.hp, maxHp: GIANT.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: GIANT.speed }, dark);
     game.warriors.push(w); all.push(w);
-  }
-  for (let k = 0; k < (def.boss ?? 0); k++) { // (étape 738 : le boss final — un géant obscur, en grand)
-    const p = spot(2 * BOSS.radius + GAP);
-    if (!p) break;
+  });
+  for (let k = 0; k < (def.boss ?? 0); k++) want(2 * BOSS.radius + GAP, (p) => { // (étape 738 : le boss final — un géant obscur, en grand)
     const w = { id: game.nextMineId++, kind: 'troll', boss: true, dark: true, size: BOSS.size, owner: 'enemy', hp: BOSS.hp, maxHp: BOSS.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: BOSS.speed };
     game.warriors.push(w); all.push(w);
-  }
-  for (const dark of [false, true]) for (let k = 0; k < count('turrets', dark); k++) { // (étape 674 : les tourelles mobiles ennemies)
-    const p = spot(GAP);
-    if (!p) break;
+  });
+  for (const dark of [false, true]) for (let k = 0; k < count('turrets', dark); k++) want(GAP, (p) => { // (étape 674 : les tourelles mobiles ennemies)
     const f = darken({ id: game.nextMineId++, kind: 'turret', owner: 'enemy', hp: FOE_TURRET.hp, maxHp: FOE_TURRET.hp, x: p[0], z: p[1], path: [], at: game.levelAt, speed: FOE_TURRET.speed }, dark); // (étape 717 : elle part à la poursuite à son apparition)
     game.warriors.push(f); all.push(f);
-  }
+  });
+  // (étape 751 : les places — en anneaux autour du centre ; une place prise par le terrain ou un obstacle : au hasard, comme avant)
+  const places = layout(wants.map((q) => q.gap), R, rand(game) * Math.PI * 2, okAt);
+  reserved.push(...places.filter(Boolean).map(([x, z]) => ({ x, z })));
+  wants.forEach((q, i) => { const p = places[i] ?? spot(q.gap); if (p) q.make(p); });
   for (const e of all) { // (étape 672 : chaque ennemi, sa chance de lâcher un bonus — DROP_CHANCE ; étape 730 : un seul tirage, un seul bonus)
     const r = rand(game);
     let acc = 0;
@@ -545,6 +566,60 @@ export function startLevel(game, n, now, def = LEVELS[Math.max(0, Math.min(LEVEL
   order.forEach((e, i) => { e.spawnAt = Math.round(game.levelAt + (order.length > 1 ? i / (order.length - 1) : 0) * SPAWN_MS); e.at = e.spawnAt; });
   for (const e of all) if (e.boss) e.boltAt = e.spawnAt + BOSS.bolt.everyMs; // (étape 738 : sa première foudre, bolt.everyMs après son apparition)
   game.dirty = true;
+}
+
+/**
+ * Étape 751 : les obstacles d'un niveau — `def.obstacles` (sinon entre OBSTACLE.min et OBSTACLE.max, au hasard), de sortes tirées au
+ * hasard (OBSTACLE_KINDS), sur la terre ferme, à OBSTACLE.startMargin m au moins des 5 zones de départ, écartés de OBSTACLE.gap m.
+ */
+function placeObstacles(game, map, def) {
+  const kinds = Object.keys(OBSTACLE_KINDS), zones = startZones(map), R = levelRadius(game.level ?? 1), out = [];
+  const n = Number.isInteger(def?.obstacles) ? def.obstacles : OBSTACLE.min + Math.floor(rand(game) * (OBSTACLE.max - OBSTACLE.min + 1));
+  const ground = (x, z, r) => { if (!walkableAt(map, x, z)) return false; for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; if (!walkableAt(map, x + Math.sin(a) * r, z + Math.cos(a) * r)) return false; } return true; };
+  for (let i = 0; i < n; i++) {
+    const kind = kinds[Math.floor(rand(game) * kinds.length)], r = OBSTACLE_KINDS[kind];
+    for (let t = 0; t < 400; t++) {
+      const a = rand(game) * Math.PI * 2, d = Math.sqrt(rand(game)) * Math.max(1, R - OBSTACLE.edge - r), x = Math.sin(a) * d, z = Math.cos(a) * d;
+      if (!ground(x, z, r)) continue;
+      if (zones.some(([zx, zz]) => Math.hypot(x - zx, z - zz) < START_ZONE_R + OBSTACLE.startMargin + r)) continue;
+      if (out.some((o) => Math.hypot(x - o.x, z - o.z) < o.r + r + OBSTACLE.gap)) continue;
+      const yaw = kind === 'arch' || kind === 'temple' || kind === 'statue' ? 0.3491 : rand(game) * Math.PI * 2; // (les monuments : de face, comme dans la Guerre)
+      out.push({ id: i + 1, kind, x: round2(x), z: round2(z), r, yaw: round2(yaw), hp: OBSTACLE.hp, maxHp: OBSTACLE.hp });
+      break;
+    }
+  }
+  return out;
+}
+
+/**
+ * Étape 751 : les places des ennemis, CENTRÉES et SYMÉTRIQUES — `gaps[i]` : l'écart voulu autour du i-ème. Les plus grands
+ * d'abord : un au centre, puis des anneaux concentriques (rayon : la somme des demi-écarts), chacun garni régulièrement (un anneau
+ * incomplet : ses ennemis à égale distance les uns des autres), tourné de `a0` ; on essaie plusieurs rotations pour éviter le vide
+ * et les obstacles (okAt) ; une place impossible : l'ennemi passe à l'anneau suivant. Au-delà de `R` : null (placé au hasard).
+ */
+function layout(gaps, R, a0, okAt) {
+  const order = gaps.map((_, i) => i).sort((a, b) => gaps[b] - gaps[a]);
+  const out = gaps.map(() => null);
+  let k = 0, r = 0, prev = 0;
+  for (let ring = 0; k < order.length && ring < 40; ring++) {
+    const g = gaps[order[k]], radius = ring === 0 ? 0 : r + (prev + g) / 2;
+    if (radius > R) break;
+    const n = Math.min(radius === 0 ? 1 : Math.max(1, Math.floor((2 * Math.PI * radius) / g)), order.length - k);
+    let best = null;
+    for (let t = 0; t < 12; t++) {
+      const off = a0 + ring * 0.7 + (t / 12) * ((2 * Math.PI) / n);
+      const pts = Array.from({ length: n }, (_, j) => { const a = off + (j / n) * Math.PI * 2; return [radius * Math.sin(a), radius * Math.cos(a)]; });
+      const ok = pts.filter(([x, z]) => okAt(x, z, g, 6)).length;
+      if (!best || ok > best.ok) best = { pts, ok };
+      if (ok === n) break;
+    }
+    const ring_ = order.slice(k, k + n), missed = [];
+    k += n;
+    best.pts.forEach(([x, z], j) => { if (okAt(x, z, g, 6)) out[ring_[j]] = [round2(x), round2(z)]; else missed.push(ring_[j]); });
+    order.splice(k, 0, ...missed);
+    r = radius; prev = g;
+  }
+  return out;
 }
 
 /** Étape 663 : la tourelle `t` perd `dmg` PV — détruite à 0 (gardée pour le niveau suivant), peut-être la fin de partie. */
@@ -629,7 +704,7 @@ function waypoint(game, map, x, z) {
     const n = Math.ceil(d * 20); // (étape 704 : tous les 5 cm — tous les mètres, le trajet pouvait couper un coin de rive)
     for (let s = 1; s <= n && ok; s++) {
       const px = x + (qx - x) * (s / n), pz = z + (qz - z) * (s / n);
-      if (!walkableAt(map, px, pz) || inStartZone(game, px, pz, 2)) ok = false;
+      if (!freeAt(map, px, pz, MINE.radius) || inStartZone(game, px, pz, 2)) ok = false; // (étape 751 : pas à travers un obstacle)
     }
     if (ok) return [round2(qx), round2(qz)];
   }
@@ -812,8 +887,36 @@ function follow(game, map, m, p, t, now) {
     goal = path.find(([x, z]) => Math.hypot(x - p.x, z - p.z) > 1.5) ?? path.at(-1) ?? [p.x, p.z];
     break;
   }
+  goal = detour(map, p, goal, bodyRadius(m)); // (étape 751 : un obstacle sur la route — il le contourne)
   Object.assign(m, { x: round2(p.x), z: round2(p.z), at: now, path: [[round2(goal[0]), round2(goal[1])]] });
   game.dirty = true;
+}
+
+/** Étape 751 : le rayon d'un ennemi (son contact avec un obstacle). */
+const bodyRadius = (e) => (e.kind === 'mine' ? MINE.radius : e.kind === 'turret' ? TURRET_R : e.kind === 'troll' ? (e.boss ? BOSS.radius : GIANT.radius) : armyRadius(e.men ?? 10) * 0.6);
+/**
+ * Étape 751 : la route de p vers `goal` coupe un obstacle (le premier sur la route, au rayon `pad` près) : un point sur le côté
+ * de l'obstacle (celui où l'on est déjà), pour le contourner ; sinon `goal`.
+ */
+function detour(map, p, goal, pad) {
+  const dx = goal[0] - p.x, dz = goal[1] - p.z, L = Math.hypot(dx, dz);
+  if (L < 1e-3) return goal;
+  const ux = dx / L, uz = dz / L;
+  let hit = null, first = Infinity;
+  for (const o of map.obstacles ?? []) {
+    if (!(o.hp > 0)) continue;
+    const t = (o.x - p.x) * ux + (o.z - p.z) * uz;
+    if (t < 0 || t > L + o.r + pad) continue;
+    const k = Math.min(L, t), d = Math.hypot(o.x - (p.x + ux * k), o.z - (p.z + uz * k));
+    if (d < o.r + pad && t < first) { first = t; hit = o; }
+  }
+  if (!hit) return goal;
+  const nx = -uz, nz = ux, side = (hit.x - p.x) * nx + (hit.z - p.z) * nz > 0 ? -1 : 1, R = hit.r + pad + 1.5;
+  for (const sd of [side, -side]) {
+    const gx = hit.x + nx * sd * R, gz = hit.z + nz * sd * R;
+    if (freeAt(map, gx, gz, pad)) return [gx, gz];
+  }
+  return goal;
 }
 
 /**
@@ -822,16 +925,27 @@ function follow(game, map, m, p, t, now) {
  */
 function line(game, map, w, p, dir, now) {
   const edge = (w.kind === 'troll' ? GIANT.radius : armyRadius(w.men) * 0.5) + WARRIOR.edge; // (étape 723 : le géant)
+  const pad = bodyRadius(w); // (étape 751 : son contact avec un obstacle)
+  if (dir === null && Number.isFinite(w.bounce)) dir = w.bounce; // (étape 751 : il vient de heurter un obstacle — il rebondit)
+  delete w.bounce;
   let best = null;
   for (let k = 0; k < 24; k++) {
     const a = k === 0 && dir !== null ? dir : rand(game) * Math.PI * 2, ux = Math.sin(a), uz = Math.cos(a);
     let d = 0;
-    while (d < 400 && walkableAt(map, p.x + ux * (d + 0.1 + edge), p.z + uz * (d + 0.1 + edge))) d += 0.1; // (étape 709 : tous les 10 cm — tous les 50 cm, la route pouvait couper un coin de rive)
+    while (d < 400 && walkableAt(map, p.x + ux * (d + 0.1 + edge), p.z + uz * (d + 0.1 + edge)) && !obstacleAt(map, p.x + ux * (d + 0.1), p.z + uz * (d + 0.1), pad)) d += 0.1; // (étape 709 : tous les 10 cm — tous les 50 cm, la route pouvait couper un coin de rive ; étape 751 : jusqu'à un obstacle)
     if (!best || d > best.d) best = { a, d, ux, uz };
     if (d >= WARRIOR.minRun || (k === 0 && dir !== null && d > 0.5)) break; // (sa direction reprise : tant qu'il reste de la route)
   }
   const path = best && best.d > 0.5 ? [[round2(p.x + best.ux * best.d), round2(p.z + best.uz * best.d)]] : [];
   Object.assign(w, { x: round2(p.x), z: round2(p.z), at: now, path, dir: best ? round2(best.a) : w.dir, engaged: false });
+  if (best) { // (étape 751 : la route finit contre un obstacle — à l'arrivée, il repartira dans la direction réfléchie)
+    const ex = p.x + best.ux * (best.d + 0.1), ez = p.z + best.uz * (best.d + 0.1), o = obstacleAt(map, ex, ez, pad);
+    if (o) {
+      let nx = ex - o.x, nz = ez - o.z; const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
+      const dot = best.ux * nx + best.uz * nz, rx = best.ux - 2 * dot * nx, rz = best.uz - 2 * dot * nz;
+      w.bounce = round2(Math.atan2(rx, rz));
+    }
+  }
   delete w.stunned; // (étape 730)
   game.dirty = true;
 }
@@ -959,7 +1073,7 @@ export function separateTurret(map, s, prev, others) {
     const vn = (out.vx ?? 0) * nx + (out.vz ?? 0) * nz;
     if (vn < 0) { out.vx -= vn * nx; out.vz -= vn * nz; }
   }
-  if (map && !walkableAt(map, out.x, out.z)) return { ...s, x: prev?.x ?? s.x, z: prev?.z ?? s.z, vx: 0, vz: 0 };
+  if (map && !freeAt(map, out.x, out.z, TURRET_R)) return { ...s, x: prev?.x ?? s.x, z: prev?.z ?? s.z, vx: 0, vz: 0 };
   return out;
 }
 
@@ -978,7 +1092,7 @@ export function drive(game, playerId, msg, now) {
   t.boosting = msg.boost === true && t.boost > 0; // (étape 695 : montré aux autres — le feu et la traînée du boost)
   const mult = now - (t.boostedAt ?? -Infinity) < 1500 ? BOOST_MULT : 1;
   const reach = turretStats(t.stats).speed * mult * Math.max(0, now - (t.movedAt ?? t.at)) / 1000 * 1.5 + 2; // (de la marge : le réseau groupe parfois deux messages)
-  if (Math.hypot(x - t.x, z - t.z) > reach || !walkableAt(mapOf(game), x, z)) return fail('bad_position', { silent: true, fix: { id: t.id, x: t.x, z: t.z } });
+  if (Math.hypot(x - t.x, z - t.z) > reach || !walkableAt(mapOf(game), x, z) || obstacleAt(mapOf(game), x, z, TURRET_R - 1)) return fail('bad_position', { silent: true, fix: { id: t.id, x: t.x, z: t.z } });
   // (étape 725 : pas à travers une autre tourelle — refusé seulement si elle s'y enfonce trop, en s'en rapprochant)
   for (const o of game.armies) {
     if (o === t) continue;
@@ -1012,8 +1126,18 @@ export function fire(game, playerId, msg, now) {
   }
   t.shotAt = now;
   t.aim = round2(aim);
-  const [tx, tz] = shotImpact(mapOf(game), t.x, t.z, aim, typeof msg.dist === 'number' ? msg.dist : st.range, st.range);
+  const map = mapOf(game);
+  const [tx, tz] = shotImpact(map, t.x, t.z, aim, typeof msg.dist === 'number' ? msg.dist : st.range, st.range);
   const hits = [], drops = []; // (étape 659 : les mines dans le souffle ; étape 662 : les bonus qu'elles lâchent)
+  // (étape 751 : le tir s'est arrêté sur un OBSTACLE — c'est lui qui est touché ; détruit à 0 PV)
+  const ob = obstacleAt(map, tx, tz, 0.6);
+  if (ob) {
+    ob.hp = Math.max(0, ob.hp - st.damage);
+    hits.push({ id: ob.id, obstacle: true, x: ob.x, z: ob.z, hp: ob.hp });
+    if (ob.hp <= 0) { game.obstacles = (game.obstacles ?? []).filter((o) => o !== ob); map.obstacles = game.obstacles; }
+    game.dirty = true;
+    return { ok: true, shot: { type: 'turret_shot', id: t.id, owner: playerId, x: t.x, z: t.z, aim: round2(aim), tx, tz, hits, drops, gatling: round2(t.gatling ?? 0), serverTime: now } };
+  }
   // (étape 670 : UNE seule unité touchée — parmi celles que le souffle atteint, la plus proche de l'impact)
   let best = null, bestD = Infinity;
   for (const m of game.mines ?? []) {
@@ -1211,6 +1335,7 @@ export const armiesMessage = (game, now) => ({
   type: 'turrets',
   armies: game.armies.map(({ id, owner, kind, level, stats, hp, maxHp, boost, boostMax, x, z, aim, boosting, dyingAt, gatling, powers, shield }) => ({ id, owner, kind, level, stats, hp, maxHp, boost: round2(boost ?? 0), boostMax, x, z, aim, boosting: !!boosting, dyingAt: dyingAt ?? null, gatling: round2(gatling ?? 0), powers: { shield: powers?.shield ?? 0, lightning: powers?.lightning ?? 0 }, shield: shield ?? 0, path: [], at: now })), // (étape 730 : le mitraillage, les charges, le bouclier) // (étape 697 : dyingAt — elle surchauffe) // (étape 695 : boosting — son dernier déplacement, en boost)
   pickups: game.pickups ?? [], // (étape 662)
+  obstacles: (game.obstacles ?? []).map(({ id, kind, x, z, r, yaw, hp, maxHp }) => ({ id, kind, x, z, r, yaw, hp, maxHp })), // (étape 751)
   gears: game.gears ?? {}, // (étape 669 : les roues crantées de chacun)
   mines: (game.mines ?? []).map(({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt, stunUntil, dark }) => ({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt, stunUntil: stunUntil ?? 0, ...(dark && { dark: true }) })), // (étape 737 : obscure) // (étape 730 : stunUntil — paralysée) // (étape 659)
   warriors: (game.warriors ?? []).map(({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged, target, stunUntil, dark, boss, size }) => ({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged: !!engaged, target: engaged ? target : null, stunUntil: stunUntil ?? 0, ...(dark && { dark: true }), ...(boss && { boss: true, size }) })), // (étape 738 : le boss) // (étape 663)

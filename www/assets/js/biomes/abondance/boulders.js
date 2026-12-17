@@ -40,6 +40,20 @@ function boulderGeometry(seed, groundY) {
   return g;
 }
 
+/**
+ * Étape 751 (Tourelle shoot) : un gros rocher seul, à l'échelle `scale` (0,5 : deux fois plus petit), posé en (0, groundY, 0) —
+ * son ombre diffuse au sol comprise. Matériau partagé ; à libérer avec geometry.dispose().
+ */
+let soloMat = null;
+export function boulderMesh(seed, groundY = 0, scale = 1) {
+  const g = boulderGeometry(seed, groundY);
+  g.scale(scale, scale, scale);
+  const mesh = new THREE.Mesh(g, soloMat ??= new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  mesh.position.y = groundY;
+  mesh.add(makeBlob(R * 1.3 * scale));
+  return mesh;
+}
+
 export function createBoulders({ scene, groundY = 0 }) {
   const group = new THREE.Group();
   group.name = 'boulders';

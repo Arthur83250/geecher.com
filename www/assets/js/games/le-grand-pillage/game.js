@@ -46,6 +46,7 @@ import { createBoostTrail } from './boost-trail.js';
 import { rockPatches, createScenery } from './scenery.js'; // (étape 699 : le décor de l'île) // (étape 694 : la traînée de feu du boost)
 import { SEL_RING_SPIN, SEL_RING_WIDTH } from '../../biomes/abondance/sel-ring.js';
 import { setGameSettings } from '../../sound-settings.js';
+import { createObstacles } from './obstacles.js'; // (étape 751 : les obstacles du niveau)
 import { createJoystick } from './joystick.js'; // (étape 750 : la tablette — rouler au doigt)
 import { isTouchDevice } from '../../device.js';
 import { createGearIcon } from './gear-icon.js'; // (étape 669 : la roue crantée, en 3D)
@@ -94,6 +95,8 @@ const FIGHT_MAX = 3;
 const SFX_SHOTS = ['tourelle-mobile-tir', 'tourelle-ancienne-tir'].map((f) => new URL(`../../../audio/tourelle-shoot/effets/${f}.mp3`, import.meta.url).href);
 const SFX_LEVEL = new URL('../../../audio/abondance/ui/annonce-phase.mp3', import.meta.url).href;          // (étape 659 : comme une phase de la Guerre)
 const SFX_MINE_BOOM = new URL('../../../audio/abondance/effets/mine-explosion.mp3', import.meta.url).href;
+const SFX_ROCK_DOWN = new URL('../../../audio/abondance/effets/rocher-detruit.mp3', import.meta.url).href; // (étape 751 : un obstacle détruit — le rocher…)
+const SFX_RUBBLE = ['destruction-1', 'destruction-2'].map((f) => new URL(`../../../audio/abondance/effets/${f}.mp3`, import.meta.url).href); // (… un monument, une forêt)
 const SFX_MINE_DOWN = new URL('../../../audio/abondance/effets/mine-destruction.mp3', import.meta.url).href;
 const SFX_TURRET_DOWN = new URL('../../../audio/abondance/effets/tourelle-destruction.mp3', import.meta.url).href;
 const SFX_PICKUP = new URL('../../../audio/abondance/effets/livion-bouclier-on.mp3', import.meta.url).href; // (étape 662 : un bonus ramassé)
@@ -218,6 +221,11 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const BOOST_SEEN_MS = 400;
   const fightSfx = new Map(); // (étape 696 : clé -> le son d'une armée qui attaque)
   const pickups = createPickups({ scene, groundY: GROUND_Y }); // (étape 662 : les bonus au sol)
+  // Étape 751 : les OBSTACLES du niveau — montrés, et connus de la carte (ma conduite, mes tirs : comme le serveur)
+  const obstacles = createObstacles(scene);
+  let obstacleList = [];
+  const setObstacles = (list) => { obstacleList = list ?? []; map.obstacles = obstacleList; obstacles.set(obstacleList); };
+  setObstacles(game.obstacles);
   pickups.set(game.pickups ?? []);
   preloadMusic([...MUSIC, MUSIC_BOSS]);
   duckMusic(1, 0);
@@ -227,7 +235,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   shieldRoot.position.y = GROUND_Y;
   scene.add(shieldRoot);
   const shieldFx = createShieldBubbles({ scene: shieldRoot });
-  preloadSfx([SFX_BOLT, ...SFX_METEORS, SFX_GATLING, SFX_SHIELD_ON, SFX_SHIELD_BREAK, SFX_ANTIBOLT, SFX_BOOST, ...SFX_MOTORS, ...SFX_POPS, SFX_PICKUP, ...SFX_SHOTS, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN, SFX_GIANT_DOWN, SFX_GIANT_DOWN_DARK, ...Object.values(SFX_FIGHT)]); // (étape 723 : les sons des attaques, le séisme compris)
+  preloadSfx([SFX_ROCK_DOWN, ...SFX_RUBBLE, SFX_BOLT, ...SFX_METEORS, SFX_GATLING, SFX_SHIELD_ON, SFX_SHIELD_BREAK, SFX_ANTIBOLT, SFX_BOOST, ...SFX_MOTORS, ...SFX_POPS, SFX_PICKUP, ...SFX_SHOTS, SFX_LEVEL, SFX_MINE_BOOM, SFX_MINE_DOWN, SFX_TURRET_DOWN, SFX_WARRIOR_DOWN, SFX_GIANT_DOWN, SFX_GIANT_DOWN_DARK, ...Object.values(SFX_FIGHT)]); // (étape 723 : les sons des attaques, le séisme compris)
 
   // ----- Caméra : toute l'île à l'écran (zoom 1) ; la molette zoome un peu, la caméra suit alors ma tourelle -----
   let box = terrain.landBounds();
@@ -258,6 +266,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     if (radius === mapRadius) return;
     mapRadius = radius;
     map = pillageMap(game.seed ?? 1, radius);
+    map.obstacles = obstacleList; // (étape 751)
     terrain = terrainOf(map);
     decor = decorOf(map); terrain.ROCKS = decor.patches; // (étape 699)
     scene.remove(island.group, island.under, scenery.group);
@@ -1426,6 +1435,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       for (const a of msg.armies ?? []) if (a.boosting && a.owner !== myId) boostSeen.set(a.id, performance.now()); // (étape 695 : le boost des autres)
       for (const a of msg.armies ?? []) if (a.dyingAt != null && !dying.has(a.id)) { dying.add(a.id); armies.overheat(a.id, Math.max(1, 2000 - (clock() - a.dyingAt))); } // (étape 697 : une reconnexion)
       if (msg.pickups) pickups.set(msg.pickups);
+      if (msg.obstacles) setObstacles(msg.obstacles); // (étape 751)
       if (msg.bolts) { const ids = new Set(msg.bolts.map((b) => b.id)); for (const id of [...bolts.keys()]) if (!ids.has(id)) dropBolt(id); for (const b of msg.bolts) addBolt(b); } // (étape 738)
       if (msg.meteors) { const ids = new Set(msg.meteors.map((m) => m.id)); for (const id of [...meteors.keys()]) if (!ids.has(id)) dropMeteor(id); for (const m of msg.meteors) addMeteor(m); } // (étape 736 : une reconnexion, une reprise)
       if (msg.gears && myId) gears = msg.gears[myId] ?? 0; // (étape 669 : montré par setList — et ci-dessous, ma tourelle détruite)
@@ -1442,6 +1452,15 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         syncClock(msg.serverTime);
         let gone = false, changed = false, mineDown = false, warriorDown = false, foeDown = false, giantDown = null; // (étape 742 : giantDown — 'dark' ou 'plain')
         for (const h of msg.hits) {
+          if (h.obstacle) { // (étape 751 : un obstacle touché — à 0 PV, il disparaît dans une gerbe de pierres)
+            if (h.hp > 0) { const o = obstacleList.find((q) => q.id === h.id); if (o) o.hp = h.hp; continue; }
+            setObstacles(obstacleList.filter((q) => q.id !== h.id));
+            const o = obstacles.destroy(h.id) ?? { kind: 'rock', x: h.x, z: h.z, r: 3 };
+            effects.rockBurst(o.x, o.z, Math.max(0.6, o.r / 3));
+            effects.fireball(o.x, o.z, o.r * 0.8, 0.4);
+            playSfx(o.kind === 'rock' ? SFX_ROCK_DOWN : SFX_RUBBLE[Math.floor(Math.random() * SFX_RUBBLE.length)], { volume: 0.75 });
+            continue;
+          }
           const m = mineList.find((q) => q.id === h.id);
           if (!m) continue;
           if (h.hp > 0) { // (étape 663 : une armée de guerriers perd des soldats — un nouvel objet, pour que sa formation change)
@@ -1695,7 +1714,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', noMenu);
       if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); }
-      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); markGeo.dispose(); ruler.geometry.dispose(); rulerMat.dispose(); armies.dispose(); effects.dispose(); for (const tr of boostTrails.values()) tr.dispose(); pickups.dispose(); shieldFx.dispose(); stunAura.dispose(); sky.dispose(); boltRingGeo.dispose(); boltEdgeGeo.dispose(); for (const m of [boltRingMat, boltLiveMat, boltEdgeMat, boltZigMat]) m.dispose(); for (const b of zigPool) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); } meteorRingGeo.dispose(); meteorFillGeo.dispose(); meteorRingMat.dispose(); } catch (err) { console.error(err); }
+      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); markGeo.dispose(); ruler.geometry.dispose(); rulerMat.dispose(); armies.dispose(); effects.dispose(); obstacles.dispose(); for (const tr of boostTrails.values()) tr.dispose(); pickups.dispose(); shieldFx.dispose(); stunAura.dispose(); sky.dispose(); boltRingGeo.dispose(); boltEdgeGeo.dispose(); for (const m of [boltRingMat, boltLiveMat, boltEdgeMat, boltZigMat]) m.dispose(); for (const b of zigPool) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); } meteorRingGeo.dispose(); meteorFillGeo.dispose(); meteorRingMat.dispose(); } catch (err) { console.error(err); }
       island.dispose(); scenery.dispose(); ocean?.dispose(); falls?.dispose();
       markMat.dispose(); zoneGeo.dispose();
       spawnFillGeo.dispose(); spawnRingGeo.dispose(); spawnFillMat.dispose(); spawnRingMat.dispose(); spawnFill.dispose(); spawnRing.dispose(); // (étape 714)
