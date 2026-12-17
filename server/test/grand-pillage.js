@@ -710,7 +710,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   });
 
   await step('étape 717 : les tourelles mobiles ennemies — 50 PV, la lenteur de la tourelle de la Guerre ; elles poursuivent la tourelle la plus proche, s\'arrêtent à 15 m et tirent (50)', async () => {
-    assert.deepEqual({ ...pill.FOE_TURRET }, { hp: 50, damage: 50, range: 3 * pill.GUNNER.range /* (étape 766 : 30 m) */, reloadMs: 2000, speed: 1.19, followMs: 400, ballSpeed: 8, ballR: 0.6, darkBall: 2, darkRange: 1.75 }); // (étape 764 : un boulet toutes les 2 s ; étape 771 : l'obscure)
+    assert.deepEqual({ ...pill.FOE_TURRET }, { hp: 50, damage: 50, range: 3 * pill.GUNNER.range /* (étape 766 : 30 m) */, reloadMs: 2000, speed: 1.19, followMs: 400, ballSpeed: 8, ballR: 0.6, darkBall: 2, darkRange: 1.75, darkCut: 5, boostEveryMs: 20000, boostMs: 3000 }); // (étape 772 : 5 m de moins, le boost) (étape 764 : un boulet toutes les 2 s ; étape 771 : l'obscure)
     const g = spawned(pill.newGame([{ id: 'a', color: 0 }], 0, 59));
     assert.equal(pill.gotoLevel(g, 8, g.levelAt, { n: 8, turrets: 2, warriors: 5, men: 10 }).level, 8); spawned(g);
     const foes = g.warriors.filter((w) => w.kind === 'turret');
@@ -754,14 +754,22 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(Math.abs(Math.hypot(boom[0].x - ev[0].x, boom[0].z - ev[0].z) - pill.FOE_TURRET.range) < 0.01, 'au bord de sa zone');
     t.z -= 5;
     // (étape 771 : une tourelle obscure — sa zone, 1,75 fois plus grande (52,5 m) ; ses boulets, 2 fois plus rapides (16 m/s), qui vont jusqu'à 52,5 m)
-    assert.deepEqual([pill.foeRange(f), pill.foeRange({ dark: true }), pill.foeBallSpeed(f), pill.foeBallSpeed({ dark: true })], [30, 52.5, 8, 16]);
+    assert.deepEqual([pill.foeRange(f), pill.foeRange({ dark: true }), pill.foeBallSpeed(f), pill.foeBallSpeed({ dark: true })], [30, 47.5, 8, 16]); // (étape 772 : 52,5 − 5 m)
     {
       const dark = { ...f, id: 9999, dark: true, shotAt: undefined, path: [], at: now + 3000 };
       const l = Math.hypot(t.x, t.z) || 1;
       Object.assign(dark, { x: Math.round((t.x - (t.x / l) * 45) * 100) / 100, z: Math.round((t.z - (t.z / l) * 45) * 100) / 100 });
       const saved = g.warriors; g.warriors = [dark]; g.balls = [];
       const db = pill.step(g, now + 3000).filter((e) => e.type === 'foe_ball');
-      assert.deepEqual([db.length, db[0]?.speed, db[0]?.range, db[0]?.dmg], [1, 16, 52.5, 100], 'à 45 m : l\'obscure tire — vite, loin, 100 dégâts');
+      assert.deepEqual([db.length, db[0]?.speed, db[0]?.range, db[0]?.dmg], [1, 16, 47.5, 100], 'à 45 m : l\'obscure tire — vite, loin, 100 dégâts');
+      // (étape 772 : son boost — 20 s après, vitesse × BOOST_MULT pendant 3 s, puis de nouveau 20 s plus tard)
+      const v0 = dark.speed, T = now + 3000;
+      pill.step(g, T + 19950); assert.deepEqual([dark.speed, dark.boostUntil ?? null], [v0, null], 'pas encore');
+      pill.step(g, T + 20000); assert.deepEqual([dark.speed, dark.boostUntil], [v0 * pill.BOOST_MULT, T + 23000], 'le boost');
+      assert.equal(pill.armiesMessage(g, T + 20000).warriors[0].boostUntil, T + 23000, 'montré aux joueurs');
+      pill.step(g, T + 23000); assert.deepEqual([dark.speed, dark.boostUntil], [v0, null], 'fini');
+      pill.step(g, T + 40000); assert.deepEqual([dark.speed, dark.boostUntil], [v0 * pill.BOOST_MULT, T + 43000], 'le suivant');
+      assert.equal(f.boostUntil, undefined, 'pas la classique');
       g.warriors = saved; g.balls = [];
     }
     // (à 30,5 m : pas de tir, elle repart vers elle)

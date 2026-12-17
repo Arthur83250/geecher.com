@@ -1411,6 +1411,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     const boostIds = new Set();
     if (boostOn && t) boostIds.add(t.id);
     if (cleared === null && !ended && pausedAt === null) for (const a of armyList) if (a.owner !== myId && performance.now() - (boostSeen.get(a.id) ?? -Infinity) < BOOST_SEEN_MS) boostIds.add(a.id);
+    if (cleared === null && !ended && pausedAt === null) { const nowB = clock(); for (const w of mineList) if (w.kind === 'turret' && (w.boostUntil ?? 0) > nowB && (w.spawnAt ?? 0) <= nowB) boostIds.add(w.id); } // (étape 772 : le boost de la tourelle ennemie obscure)
     for (const id of boostIds) {
       const pipes = armies.exhaustsOf(id);
       if (pipes && !document.hidden) pipes.forEach((q, k) => effects.emitExhaust(`exhaust${id}:${k}`, q[0], q[1], q[2], q[3], q[4], q[5], dt));
