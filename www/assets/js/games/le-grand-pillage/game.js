@@ -1138,7 +1138,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         const f = d / b.range;
         m.position.set(l.x + (ex - l.x) * f, l.y + (GROUND_Y + BALL_R - l.y) * f, l.z + (ez - l.z) * f);
         const prev = m.userData.prev; // (étape 769 : sa traînée de fumée — sur le trajet depuis l'image précédente)
-        if (on && !document.hidden && dt > 0) effects.emitTrail(`ball${id % 64}:${o.lanes.indexOf(l)}`, m.position.x, m.position.y, m.position.z, dt, 60, 0.42, prev);
+        if (on && !document.hidden && dt > 0) effects.emitTrail(`ball${id % 64}:${o.lanes.indexOf(l)}`, m.position.x, m.position.y, m.position.z, dt, 40, 0.42, prev); // (étape 770 : un peu moins de fumée — 40 bouffées par s au lieu de 60)
         m.userData.prev = [m.position.x, m.position.y, m.position.z];
       });
       if (o.end && !o.end.done && run >= stop) { o.end.done = true; boomAt(o.end.x, o.end.z, o.end.hit); } // (le premier arrive : l'impact)
