@@ -93,7 +93,7 @@ const SFX_FIGHT = {
   troll: new URL('../../../audio/abondance/effets/seisme.mp3', import.meta.url).href, // (étape 723 : le séisme d'un géant)
 };
 const FIGHT_MAX = 3;
-const SFX_BALL_BOOM = new URL('../../../audio/abondance/effets/mine-explosive.mp3', import.meta.url).href; // (étape 768 : l'impact d'un boulet de tourelle ennemie)
+const SFX_BALL_BOOMS = ['destruction-1', 'destruction-2'].map((f) => new URL(`../../../audio/abondance/effets/${f}.mp3`, import.meta.url).href); // (étape 768 : l'impact d'un boulet de tourelle ennemie ; étape 769 : l'un des deux, au hasard)
 const SFX_SHOTS = ['tourelle-mobile-tir', 'tourelle-ancienne-tir'].map((f) => new URL(`../../../audio/tourelle-shoot/effets/${f}.mp3`, import.meta.url).href);
 const SFX_LEVEL = new URL('../../../audio/abondance/ui/annonce-phase.mp3', import.meta.url).href;          // (étape 659 : comme une phase de la Guerre)
 const SFX_MINE_BOOM = new URL('../../../audio/abondance/effets/mine-explosion.mp3', import.meta.url).href;
@@ -1100,7 +1100,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   // suivent ; ils partent pile des bouches (l'heure locale de la réception : pas d'avance prise par la latence), filent tout droit
   // à la vitesse du serveur et descendent jusqu'au SOL au bout de leur course — un tir qui touche une tourelle explose sur elle.
   // L'explosion (boule de feu, son) quand le premier boulet arrive au point annoncé par le serveur ; les suivants s'y éteignent.
-  const BALL_TRAIN = 4, BALL_GAP = 0.75, BALL_R = 0.2;
+  const BALL_TRAIN = 1, BALL_GAP = 0.75, BALL_R = 0.3; // (étape 769 : finalement un boulet par canon — deux par salve —, chacun sa traînée de fumée)
   const ballGeo = new THREE.SphereGeometry(BALL_R, 10, 8);
   const ballMat = new THREE.MeshLambertMaterial({ color: '#2c2c2c' });
   const balls = new Map(); // id -> { b (du serveur), t0 (heure locale du départ), lanes: [{ x, y, z, meshes }], end: { s, x, z, hit } | null }
@@ -1123,9 +1123,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   function boomAt(x, z, hit) {
     if (!document.hidden) effects.fireball(x, z, 2.4, 0.3); // (l'impact du tir de la tourelle mobile de la Guerre)
     const me = myTurret() && shown.get(myTurret().id), d = me ? Math.hypot(me.x - x, me.z - z) : 0;
-    playSfx(SFX_BALL_BOOM, { volume: hit ? 0.75 : 0.6 * Math.max(0.3, 1 - d / 80) });
+    playSfx(SFX_BALL_BOOMS[Math.floor(Math.random() * SFX_BALL_BOOMS.length)], { volume: hit ? 0.75 : 0.6 * Math.max(0.3, 1 - d / 80) });
   }
-  function updateBalls(now) {
+  function updateBalls(now, dt) {
     const on = !ended && cleared === null;
     for (const [id, o] of balls) {
       const { b } = o, run = Math.max(0, (b.speed * (now - (o.t0 ?? b.at))) / 1000);
@@ -1137,6 +1137,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         if (!m.visible) return;
         const f = d / b.range;
         m.position.set(l.x + (ex - l.x) * f, l.y + (GROUND_Y + BALL_R - l.y) * f, l.z + (ez - l.z) * f);
+        const prev = m.userData.prev; // (étape 769 : sa traînée de fumée — sur le trajet depuis l'image précédente)
+        if (on && !document.hidden && dt > 0) effects.emitTrail(`ball${id % 64}:${o.lanes.indexOf(l)}`, m.position.x, m.position.y, m.position.z, dt, 60, 0.42, prev);
+        m.userData.prev = [m.position.x, m.position.y, m.position.z];
       });
       if (o.end && !o.end.done && run >= stop) { o.end.done = true; boomAt(o.end.x, o.end.z, o.end.hit); } // (le premier arrive : l'impact)
       const last = run - (BALL_TRAIN - 1) * BALL_GAP;
@@ -1431,7 +1434,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     updateSpawnMarks(clock()); // (étape 714)
     updateMeteors(clock()); // (étape 736)
     updateBolts(clock(), dt); // (étape 738)
-    updateBalls(clock()); // (étape 764)
+    updateBalls(clock(), dt); // (étape 764 ; étape 769 : dt — la traînée de fumée)
     updateFoeBars(clock()); // (étape 720)
     updateMateBars(); // (étape 749 : la vie des autres joueurs)
     if (!ended) updateFoeZones(clock()); else for (const z of foeZones.values()) z.node.visible = false; // (étape 676 ; étape 697 : plus à la fin de partie)

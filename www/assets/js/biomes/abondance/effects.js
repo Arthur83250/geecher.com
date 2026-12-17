@@ -184,6 +184,21 @@ export function createEffects({ scene, groundY = 0 }) {
     },
 
     /**
+     * Étape 769 : la traînée de fumée d'un projectile rapide en (x, y, z) — de petites bouffées grises laissées derrière lui,
+     * presque immobiles, qui grossissent et s'effacent vite (`rate` par s) : un effet de vitesse. `from` ([x, y, z]) : où il était à
+     * l'image précédente — les bouffées s'égrènent sur tout le trajet (une traînée continue, même à peu d'images par seconde).
+     */
+    emitTrail(key, x, y, z, dt, rate = 60, size = 0.42, from = null) {
+      const [fx, fy, fz] = from ?? [x, y, z];
+      for (let k = due(key, rate, dt); k > 0; k--) {
+        const t = Math.random();
+        spawn(fx + (x - fx) * t + (Math.random() - 0.5) * 0.1, fy + (y - fy) * t + (Math.random() - 0.5) * 0.1, fz + (z - fz) * t + (Math.random() - 0.5) * 0.1,
+          (Math.random() - 0.5) * 0.2, 0.1 + Math.random() * 0.2, (Math.random() - 0.5) * 0.2,
+          0.6 + Math.random() * 0.35, size * (0.8 + Math.random() * 0.4), SMOKE[(Math.random() * SMOKE.length) | 0], -0.05, 0.7);
+      }
+    },
+
+    /**
      * Salve de tireurs : `n` mini boulets de canon lancés en cloche, tous en même temps, de (x0, z0) vers (x1, z1).
      * Durée du vol : 1,1 s ; chaque boulet part d'un tireur et tombe un peu au hasard autour de la cible.
      */
