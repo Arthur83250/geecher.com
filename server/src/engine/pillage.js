@@ -225,7 +225,7 @@ export const LEVELS = Object.freeze([
  * précédée de `dark` : darkWarriors, darkWarriors50, darkMines, darkTurrets, darkGiants…), avec `hp` fois ses PV, `damage` fois
  * ses dégâts et `speed` fois sa vitesse ; il rapporte autant de fois plus de roues crantées que de PV.
  */
-export const DARK = Object.freeze({ hp: 2, damage: 2, speed: 1.5 });
+export const DARK = Object.freeze({ hp: 2, damage: 2, speed: 1.5, boostEveryMs: 20000, boostMs: 3000 }); // (étape 772 : le boost de la tourelle obscure — étape 773 : de toutes les unités obscures, × BOOST_MULT pendant boostMs toutes les boostEveryMs)
 /** Étape 737 : les dégâts d'un ennemi `e` (base : ceux de sa sorte) — doublés s'il est obscur. */
 const dmgOf = (e, base) => (e?.dark ? base * DARK.damage : base);
 /**
@@ -252,7 +252,7 @@ export const levelRadius = (n) => RADIUS_BASE + RADIUS_STEP * (Math.max(1, Math.
 // Étape 764 : elle tire un BOULET DE CANON (toutes les `reloadMs` ms, sur la tourelle la plus proche dans sa zone) qui va tout droit, lentement
 // (`ballSpeed` m/s), vers l'endroit où était sa cible — on peut l'esquiver ; il explose sur la première tourelle qu'il touche (`ballR` m :
 // son rayon), sinon au bord de la zone (`range` m de son départ).
-export const FOE_TURRET = Object.freeze({ hp: 50, damage: 50, range: 30 /* (étape 766 : doublée) */, reloadMs: 2000, speed: armySpeedOf('turret'), followMs: 400, ballSpeed: 8, ballR: 0.6, darkBall: 2, darkRange: 1.75, darkCut: 5, boostEveryMs: 20000, boostMs: 3000 }); // (étape 771 : l'obscure — ses boulets 2 fois plus rapides, sa zone 1,75 fois plus grande) (étape 772 : sa zone, 5 m de moins — 47,5 m ; un boost de vitesse, × BOOST_MULT, 3 s toutes les 20 s)
+export const FOE_TURRET = Object.freeze({ hp: 50, damage: 50, range: 30 /* (étape 766 : doublée) */, reloadMs: 2000, speed: armySpeedOf('turret'), followMs: 400, ballSpeed: 8, ballR: 0.6, darkBall: 2, darkRange: 1.75, darkCut: 5 }); // (étape 771 : l'obscure — ses boulets 2 fois plus rapides, sa zone 1,75 fois plus grande) (étape 772 : sa zone, 5 m de moins — 47,5 m ; le boost de vitesse — étape 773 : celui de toutes les unités obscures, DARK)
 /** Étape 771 : la zone d'une tourelle ennemie (m) et la vitesse de ses boulets (m/s) — l'obscure : × darkRange (étape 772 : moins darkCut m), × darkBall. */
 export const foeRange = (f) => (f?.dark ? FOE_TURRET.range * FOE_TURRET.darkRange - FOE_TURRET.darkCut : FOE_TURRET.range);
 export const foeBallSpeed = (f) => FOE_TURRET.ballSpeed * (f?.dark ? FOE_TURRET.darkBall : 1);
@@ -789,6 +789,7 @@ export function step(game, now) {
     if ((m.spawnAt ?? 0) > now) continue; // (étape 712 : pas encore apparue)
     if ((m.stunUntil ?? 0) > now) continue; // (étape 730 : paralysée par l'éclair)
     let p = minePos(m, now);
+    if (m.dark) darkBoost(game, m, p, now, minePos); // (étape 773 : le boost des unités obscures)
     if (m.giant) { mineBossStep(game, map, m, p, events, now); continue; } // (étape 756)
     // (étape 710 : la tourelle la plus proche — dans sa zone : elle explose ; sinon elle la poursuit)
     let t = null, best = Infinity;
@@ -824,6 +825,7 @@ export function step(game, now) {
     if ((w.spawnAt ?? 0) > now) continue; // (étape 712 : pas encore apparu)
     if ((w.stunUntil ?? 0) > now) continue; // (étape 730 : paralysé par l'éclair)
     const p = armyPosAt(w, now);
+    if (w.dark) darkBoost(game, w, p, now, armyPosAt); // (étape 772 : le boost de la tourelle obscure — étape 773 : de toutes les unités obscures)
     let t = null, best = Infinity;
     for (const a of game.armies) { if (!alive(a)) continue; const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < best) { best = d; t = a; } } // (étape 697 : pas une tourelle qui surchauffe)
     if (w.kind === 'turret') { foeStep(game, map, w, p, t, best, events, now); continue; } // (étape 674 : une tourelle ennemie)
@@ -1137,19 +1139,20 @@ function boltStep(game, events, now) {
 }
 
 /**
- * Étape 772 : le boost d'une tourelle ennemie obscure — toutes les FOE_TURRET.boostEveryMs (la première fois, autant après son
- * apparition), elle va BOOST_MULT fois plus vite pendant FOE_TURRET.boostMs (`boostUntil`, montré aux joueurs : le feu et la traînée
- * du boost, comme une tourelle de joueur). Sa position repart de là où elle est, à sa nouvelle vitesse (`p` mis à jour).
+ * Étape 772 : le boost d'une unité obscure (étape 773 : toutes, pas seulement la tourelle) — toutes les DARK.boostEveryMs (la
+ * première fois, autant après son apparition), elle va BOOST_MULT fois plus vite pendant DARK.boostMs (`boostUntil`, montré aux
+ * joueurs : le feu et la traînée du boost, comme une tourelle de joueur). Sa position repart de là où elle est, à sa nouvelle
+ * vitesse (`p` mis à jour, par `posAt` — minePos ou armyPosAt).
  */
-function foeBoost(game, f, p, now) {
+function darkBoost(game, f, p, now, posAt) {
   f.baseSpeed ??= f.speed;
-  f.boostAt ??= Math.max(f.spawnAt ?? 0, f.at ?? now) + FOE_TURRET.boostEveryMs;
+  f.boostAt ??= Math.max(f.spawnAt ?? 0, f.at ?? now) + DARK.boostEveryMs;
   let speed = null;
   if (f.boostUntil != null && now >= f.boostUntil) { f.boostUntil = null; speed = f.baseSpeed; }
-  if (now >= f.boostAt) { f.boostAt = now + FOE_TURRET.boostEveryMs; f.boostUntil = now + FOE_TURRET.boostMs; speed = f.baseSpeed * BOOST_MULT; }
+  if (now >= f.boostAt) { f.boostAt = now + DARK.boostEveryMs; f.boostUntil = now + DARK.boostMs; speed = f.baseSpeed * BOOST_MULT; }
   if (speed === null) return;
   Object.assign(f, { x: round2(p.x), z: round2(p.z), at: now, speed });
-  Object.assign(p, armyPosAt(f, now));
+  Object.assign(p, posAt(f, now));
   game.dirty = true;
 }
 
@@ -1158,7 +1161,6 @@ function foeBoost(game, f, p, now) {
  * tourelle la plus proche `t` (à `best` m), si elle est dans sa zone d'influence, elle la vise et lui tire dessus ('foe_shot').
  */
 function foeStep(game, map, f, p, t, best, events, now) {
-  if (f.dark) foeBoost(game, f, p, now); // (étape 772 : le boost de l'obscure)
   const inRange = !!t && best <= foeRange(f); // (étape 771 : l'obscure, plus loin)
   if (inRange && f.path?.length) { Object.assign(f, { x: round2(p.x), z: round2(p.z), at: now, path: [] }); game.dirty = true; } // (étape 717 : à portée — elle s'arrête)
   else if (t && !inRange && (now - (f.followAt ?? -Infinity) >= FOE_TURRET.followMs || p.arrived)) follow(game, map, f, p, t, now); // (… sinon elle la poursuit)
@@ -1520,7 +1522,7 @@ export const armiesMessage = (game, now) => ({
   pickups: game.pickups ?? [], // (étape 662)
   obstacles: (game.obstacles ?? []).map(({ id, kind, x, z, r, yaw, hp, maxHp }) => ({ id, kind, x, z, r, yaw, hp, maxHp })), // (étape 751)
   gears: game.gears ?? {}, // (étape 669 : les roues crantées de chacun)
-  mines: (game.mines ?? []).map(({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt, stunUntil, dark, giant, size, engaged }) => ({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt, stunUntil: stunUntil ?? 0, ...(dark && { dark: true }), ...(giant && { giant: true, size, engaged: !!engaged }) /* (étape 756) */ })), // (étape 737 : obscure) // (étape 730 : stunUntil — paralysée) // (étape 659)
+  mines: (game.mines ?? []).map(({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt, stunUntil, dark, giant, size, engaged, boostUntil }) => ({ id, kind, owner, hp, maxHp, x, z, path, at, speed, spawnAt, stunUntil: stunUntil ?? 0, ...(dark && { dark: true }), ...(boostUntil != null && { boostUntil }) /* (étape 773) */, ...(giant && { giant: true, size, engaged: !!engaged }) /* (étape 756) */ })), // (étape 737 : obscure) // (étape 730 : stunUntil — paralysée) // (étape 659)
   warriors: (game.warriors ?? []).map(({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged, target, stunUntil, dark, boss, size, boostUntil }) => ({ id, kind, owner, men, hp, maxHp, x, z, path, at, speed, spawnAt, engaged: !!engaged, target: engaged ? target : null, stunUntil: stunUntil ?? 0, ...(dark && { dark: true }), ...(boostUntil != null && { boostUntil }) /* (étape 772) */, ...(boss && { boss: true, size }) })), // (étape 738 : le boss) // (étape 663)
   balls: (game.balls ?? []).map(({ id, from, x, z, dx, dz, at, speed, range }) => ({ id, from, x, z, dx, dz, at, speed, range })), // (étape 764 : les boulets en vol)
   bolts: (game.bolts ?? []).map(({ id, x, z, r, warnAt, at, until }) => ({ id, x, z, r, warnAt, at, until })), // (étape 738 : la foudre du boss)

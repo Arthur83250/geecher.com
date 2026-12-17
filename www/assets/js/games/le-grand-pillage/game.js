@@ -1411,14 +1411,14 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     const boostIds = new Set();
     if (boostOn && t) boostIds.add(t.id);
     if (cleared === null && !ended && pausedAt === null) for (const a of armyList) if (a.owner !== myId && performance.now() - (boostSeen.get(a.id) ?? -Infinity) < BOOST_SEEN_MS) boostIds.add(a.id);
-    if (cleared === null && !ended && pausedAt === null) { const nowB = clock(); for (const w of mineList) if (w.kind === 'turret' && (w.boostUntil ?? 0) > nowB && (w.spawnAt ?? 0) <= nowB) boostIds.add(w.id); } // (étape 772 : le boost de la tourelle ennemie obscure)
+    if (cleared === null && !ended && pausedAt === null) { const nowB = clock(); for (const w of mineList) if ((w.boostUntil ?? 0) > nowB && (w.spawnAt ?? 0) <= nowB) boostIds.add(w.id); } // (étape 772 : le boost de la tourelle ennemie obscure — étape 773 : de toutes les unités obscures)
     for (const id of boostIds) {
-      const pipes = armies.exhaustsOf(id);
-      if (pipes && !document.hidden) pipes.forEach((q, k) => effects.emitExhaust(`exhaust${id}:${k}`, q[0], q[1], q[2], q[3], q[4], q[5], dt));
+      const pipes = armies.boostPointsOf(id); // (étape 773 : les pots d'échappement d'une tourelle — le dos des autres unités)
+      if (pipes && !document.hidden) pipes.forEach((q, k) => effects.emitExhaust(`exhaust${id}:${k}`, q[0], q[1], q[2], q[3], q[4], q[5], dt, pipes.length > 2 ? 45 : 90));
       let tr = boostTrails.get(id);
       if (!tr) boostTrails.set(id, (tr = createBoostTrail({ scene })));
       tr.update(pipes, now / 1000);
-      if (id !== t?.id && !otherBoostSfx.has(id)) otherBoostSfx.set(id, playSfxHandle(SFX_BOOST, { loop: true, volume: 0.3, fadeIn: 0.06 }));
+      if (id !== t?.id && !otherBoostSfx.has(id) && (otherBoostSfx.size < 4 || armyList.some((a) => a.id === id))) otherBoostSfx.set(id, playSfxHandle(SFX_BOOST, { loop: true, volume: 0.3, fadeIn: 0.06 })); // (étape 773 : au plus 4 à la fois — les obscurs boostent souvent ensemble)
     }
     for (const [id, tr] of boostTrails) if (!boostIds.has(id)) tr.update(null, now / 1000);
     for (const [id, h] of otherBoostSfx) if (!boostIds.has(id)) { h.stop(MOTOR_FADE_S); otherBoostSfx.delete(id); }

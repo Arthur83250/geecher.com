@@ -710,7 +710,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   });
 
   await step('étape 717 : les tourelles mobiles ennemies — 50 PV, la lenteur de la tourelle de la Guerre ; elles poursuivent la tourelle la plus proche, s\'arrêtent à 15 m et tirent (50)', async () => {
-    assert.deepEqual({ ...pill.FOE_TURRET }, { hp: 50, damage: 50, range: 3 * pill.GUNNER.range /* (étape 766 : 30 m) */, reloadMs: 2000, speed: 1.19, followMs: 400, ballSpeed: 8, ballR: 0.6, darkBall: 2, darkRange: 1.75, darkCut: 5, boostEveryMs: 20000, boostMs: 3000 }); // (étape 772 : 5 m de moins, le boost) (étape 764 : un boulet toutes les 2 s ; étape 771 : l'obscure)
+    assert.deepEqual({ ...pill.FOE_TURRET }, { hp: 50, damage: 50, range: 3 * pill.GUNNER.range /* (étape 766 : 30 m) */, reloadMs: 2000, speed: 1.19, followMs: 400, ballSpeed: 8, ballR: 0.6, darkBall: 2, darkRange: 1.75, darkCut: 5 }); // (étape 772 : 5 m de moins) (étape 764 : un boulet toutes les 2 s ; étape 771 : l'obscure)
     const g = spawned(pill.newGame([{ id: 'a', color: 0 }], 0, 59));
     assert.equal(pill.gotoLevel(g, 8, g.levelAt, { n: 8, turrets: 2, warriors: 5, men: 10 }).level, 8); spawned(g);
     const foes = g.warriors.filter((w) => w.kind === 'turret');
@@ -770,6 +770,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
       pill.step(g, T + 23000); assert.deepEqual([dark.speed, dark.boostUntil], [v0, null], 'fini');
       pill.step(g, T + 40000); assert.deepEqual([dark.speed, dark.boostUntil], [v0 * pill.BOOST_MULT, T + 43000], 'le suivant');
       assert.equal(f.boostUntil, undefined, 'pas la classique');
+      assert.deepEqual([pill.DARK.boostEveryMs, pill.DARK.boostMs], [20000, 3000]);
       g.warriors = saved; g.balls = [];
     }
     // (à 30,5 m : pas de tir, elle repart vers elle)
@@ -1288,6 +1289,21 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     const r = pill.fire(g, 'a', { aim: Math.atan2(dark.x - t.x, dark.z - t.z), dist: 3 }, now + 100);
     assert.deepEqual([dark.hp, dark.men], [10, 5]);
     assert.ok(r.ok);
+    // (étape 773 : le boost de TOUTES les unités obscures — × BOOST_MULT pendant 3 s, sans saut de position ; pas les classiques)
+    const g3 = pill.newGame([{ id: 'a', color: 0 }], 0, 4848);
+    pill.gotoLevel(g3, 31, 0, { n: 31, warriors: 1, darkWarriors: 1, darkMines: 1, darkGiants: 1, men: 10 }); spawned(g3);
+    g3.armies[0].hp = 1e9;
+    const t3 = g3.levelAt + 1000, units = [...g3.warriors, ...g3.mines];
+    pill.step(g3, t3);
+    for (const u of units) u.boostAt = t3 + 50;
+    const v = units.map((u) => u.speed), before = units.map((u) => (u.kind === 'mine' ? pill.minePos(u, t3 + 50) : zsPos(u, t3 + 50)));
+    pill.step(g3, t3 + 50);
+    const after = units.map((u) => (u.kind === 'mine' ? pill.minePos(u, t3 + 50) : zsPos(u, t3 + 50)));
+    assert.deepEqual(units.map((u, k) => u.speed / v[k]), units.map((u) => (u.dark ? pill.BOOST_MULT : 1)), 'les obscurs, × BOOST_MULT');
+    assert.ok(units.every((u, k) => Math.hypot(after[k].x - before[k].x, after[k].z - before[k].z) < 0.02), 'sans saut');
+    assert.ok(pill.armiesMessage(g3, t3 + 50).mines[0].boostUntil === t3 + 3050, 'montré aux joueurs');
+    pill.step(g3, t3 + 3050);
+    assert.deepEqual(units.map((u, k) => u.speed / v[k]), units.map(() => 1), 'fini');
   });
 
   await step('étape 739 : en solo au niveau 50, 25 météorites par 30 s — mais seulement 2 visent la tourelle, les autres au hasard sur l\'île', async () => {

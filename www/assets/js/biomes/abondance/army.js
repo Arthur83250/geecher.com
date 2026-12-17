@@ -12,7 +12,7 @@ import { setHighlighted } from './highlight.js';
 import { loadTexture } from './shader-kit.js'; // (étape 611 : les textures de l'ouvrier)
 import { ZONE_RADIUS, armyPosAt, ARMY_FORMATION, armySlots, BUILDING_YAW, squareSide, squareSlots, SQUARE_SCALE } from './zones.js';
 import { makeBlob, blobParts } from './building-blobs.js';
-import { domeOfNode } from './model-bounds.js'; // (étape 651 : la taille réelle de l'asset, pour le bouclier de Valérion)
+import { domeOfNode, nodePoints } from './model-bounds.js'; // (étape 651 : la taille réelle de l'asset, pour le bouclier de Valérion)
 let ghostBlobMat = null; // (étape 484 : l'ombre au sol, plus légère, d'une unité invisible)
 // Étape 574 : l'ombre des armées, plus légère que celle des bâtiments (0,38)
 const ARMY_BLOB_OPACITY = 0.2;
@@ -1168,6 +1168,39 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
         b.getWorldPosition(_v); const dx = _v.x - x, dy = _v.y - y, dz = _v.z - z, l = Math.hypot(dx, dy, dz) || 1;
         return [x, y, z, dx / l, dy / l, dz / l];
       });
+    },
+
+    /**
+     * Étape 773 : là où jaillit le feu du BOOST d'une armée — [[x, y, z, dx, dy, dz], …] comme exhaustsOf (vers l'arrière), ou null.
+     * Une tourelle : ses pots d'échappement ; des soldats : le dos de chacun (au plus `max`, répartis dans la formation) ; une mine
+     * ou un géant : le dos de son corps (selon sa taille).
+     */
+    boostPointsOf(id, max = 6) {
+      const it = items.get(id);
+      if (!it || it.doomed || !it.node.visible) return null;
+      if (it.turret) return it.turret.exhausts ? this.exhaustsOf(id) : null;
+      const troop = it.node.userData.troop ?? it.node;
+      troop.updateWorldMatrix(true, false);
+      const ry = troop.rotation.y + (troop === it.node ? 0 : it.node.rotation.y), bx = -Math.sin(ry), bz = -Math.cos(ry);
+      if (troop !== it.node && walkers(it.kind)) {
+        const tier = it.tier ?? 0, sc = tierScale(tier), slots = formationSlots(tier), step = Math.max(1, slots.length / max), out = [];
+        for (let k = 0; k < slots.length && out.length < max; k += step) {
+          const [sx, sz] = slots[Math.floor(k)];
+          _v.set(sx, 1.15 * sc, sz - 0.3 * sc).applyMatrix4(troop.matrixWorld);
+          out.push([_v.x, _v.y, _v.z, bx, 0.25, bz]);
+        }
+        return out;
+      }
+      if (!it.backBox) { // (sa taille, une fois : les sommets de son modèle, dans son repère — l'avant vers +z)
+        const pts = nodePoints(it.node);
+        let h = 0, minZ = 0, minX = 0, maxX = 0;
+        for (let i = 0; i < pts.length; i += 3) { h = Math.max(h, pts[i + 1]); minZ = Math.min(minZ, pts[i + 2]); minX = Math.min(minX, pts[i]); maxX = Math.max(maxX, pts[i]); }
+        it.backBox = { h, back: Math.max(0.3, -minZ), w: maxX - minX };
+      }
+      const k = it.node.scale.y, { h, back, w } = it.backBox;
+      const x = it.node.position.x + bx * back * 0.8 * k, z = it.node.position.z + bz * back * 0.8 * k, y = it.node.position.y + h * 0.55 * k;
+      const s = w * 0.22 * k; // (deux jets, de part et d'autre du dos)
+      return [[x + bz * s, y, z - bx * s, bx, 0.25, bz], [x - bz * s, y, z + bx * s, bx, 0.25, bz]];
     },
 
     /** Armées irradiées (par un géant ennemi) : un petit nuage vert tourne autour d'elles. `ids` : Set. */
