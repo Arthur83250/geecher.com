@@ -705,6 +705,20 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     bannerTimer = setTimeout(() => { banner.hidden = true; banner.classList.remove('is-on'); }, 5200);
     if (sound) playSfx(SFX_LEVEL);
   }
+  // Étape 783 : les petites notifications en haut de l'écran (un joueur éliminé) — sous la barre d'un boss, s'il y en a une
+  const notes = document.createElement('div');
+  notes.className = 'gp-notes';
+  container.append(notes);
+  function notify(text, color = null) {
+    notes.style.top = bossUi.hidden ? '' : `${bossUi.offsetTop + bossUi.offsetHeight + 10}px`;
+    const note = document.createElement('div');
+    note.className = 'gp-note';
+    if (color) { const dot = document.createElement('span'); dot.className = 'gp-note-dot'; dot.style.background = color; note.append(dot); }
+    note.append(text);
+    notes.append(note);
+    while (notes.children.length > 4) notes.firstChild.remove();
+    setTimeout(() => { note.classList.add('is-out'); setTimeout(() => note.remove(), 400); }, 4000);
+  }
   // Étape 660 : spectateur (ma tourelle détruite, les autres jouent encore), puis la fin de partie
   const spectator = document.createElement('div');
   spectator.className = 'spectator-badge';
@@ -1790,7 +1804,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         shown.delete(msg.id);
         pushArmies();
         playSfx(SFX_TURRET_DOWN, { volume: 0.8 });
-        if (msg.owner === myId) { announce('Tourelle détruite', false); if (!ended) spectator.hidden = false; gatling = 0; powers.shield = powers.lightning = 0; } // (étape 732 : ses bonus ramassés, perdus)
+        notify(msg.owner === myId ? 'Vous avez été éliminé' : `${playerNames.get(msg.owner) ?? 'Un joueur'} a été éliminé`, colorOf(msg.owner)); // (étape 783 : en petit, en haut — plus de grand titre)
+        if (msg.owner === myId) { if (!ended) spectator.hidden = false; gatling = 0; powers.shield = powers.lightning = 0; } // (étape 732 : ses bonus ramassés, perdus)
       }
       if (msg?.type === 'foe_ball') { // (étape 764 : une tourelle ennemie tire un boulet — tout droit, vers sa cible : à esquiver)
         syncClock(msg.serverTime);
