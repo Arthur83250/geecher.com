@@ -1263,6 +1263,33 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     manager.cheat(room, pa, { text: 'niveau 3' }, t);
     manager.cheat(room, pa, { text: 'spawn gunners' }, t);
     assert.equal(res().ok, false, 'de retour dans un niveau classique');
+    // (étape 787 : « next » — les rouages de tous les ennemis restants, puis le niveau suivant ; pas au niveau test ni au dernier)
+    {
+      const ga = g.gears?.[pa.id] ?? 0, gb = g.gears?.[pb.id] ?? 0;
+      const due = [...g.mines, ...g.warriors].reduce((n, e) => n + pill.gearsOf(e), 0);
+      assert.ok(due > 0);
+      wb.sent.length = 0;
+      manager.cheat(room, pa, { text: 'next' }, t);
+      assert.ok(res().ok && g.level === 4 && g.gears[pa.id] === ga + due && (g.gears[pb.id] ?? 0) === gb, 'tous les rouages du niveau 3, au joueur qui tape');
+      assert.ok(wb.sent.some((m) => m.type === 'level_start' && m.level === 4) && wb.sent.some((m) => m.type === 'turrets' && m.gears?.[pa.id] === ga + due), 'annoncé à tous');
+      manager.cheat(room, pa, { text: 'niveau 10' }, t);
+      const before10 = { a: g.gears[pa.id] ?? 0, b: g.gears[pb.id] ?? 0 };
+      manager.cheat(room, pa, { text: 'next' }, t);
+      assert.ok(!res().ok && g.level === 10 && /dernier/.test(res().text), 'le dernier niveau : refusé');
+      manager.cheat(room, pa, { text: 'niveau 9' }, t);
+      const due9 = [...g.mines, ...g.warriors].reduce((n, e) => n + pill.gearsOf(e), 0);
+      manager.cheat(room, pa, { text: 'next' }, t);
+      assert.ok(res().ok && g.level === 10 && g.gears[pa.id] === before10.a + due9, 'niveau 9 → 10');
+      g.mines = g.mines.filter((m) => m.giant);
+      const b10 = { a: g.gears[pa.id], b: g.gears[pb.id] ?? 0 };
+      const r = pill.skipLevel({ ...g, level: 9, mines: g.mines, warriors: [] }, pa.id, t);
+      assert.ok(r.ok);
+      assert.deepEqual([g.gears[pa.id] - b10.a, (g.gears[pb.id] ?? 0) - b10.b], [50, 50], 'un boss : ses rouages à chaque joueur');
+      manager.cheat(room, pa, { text: 'niveau test' }, t);
+      manager.cheat(room, pa, { text: 'next' }, t);
+      assert.ok(!res().ok && g.level === pill.TEST_LEVEL, 'pas dans le niveau test');
+      manager.cheat(room, pa, { text: 'niveau 3' }, t);
+    }
     g.over = { reason: 'defeat' };
     assert.ok(manager.closeGame(room, pb).ok);
     assert.equal(room.phase, 'lobby');

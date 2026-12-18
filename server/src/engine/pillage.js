@@ -1609,6 +1609,27 @@ export function gotoLevel(game, n, now, def) { // (étape 685 : def — d'autres
 }
 
 /**
+ * Étape 787 : la console — « next » : le joueur `playerId` gagne les rouages de tous les ennemis encore en jeu (ceux qu'il aurait
+ * récoltés en les tuant ; un boss : à chaque joueur, comme d'habitude), puis le niveau suivant commence. Rend { ok, event, gain }
+ * (event : celui de gotoLevel) — refusé au niveau test et au dernier niveau.
+ */
+export function skipLevel(game, playerId, now) {
+  if (game.over) return fail('bad_phase');
+  if (game.level === TEST_LEVEL) return fail('test_level');
+  if (game.level >= Math.min(LEVELS.length, LAST_LEVEL)) return fail('last_level');
+  game.gears ??= {};
+  let gain = 0;
+  for (const e of [...(game.mines ?? []), ...(game.warriors ?? [])]) {
+    const g = gearsOf(e);
+    if (!g) continue;
+    if (e.boss || e.giant) for (const id of new Set([...Object.keys(game.gears), ...game.armies.map((a) => a.owner), ...Object.keys(game.fallen ?? {}), playerId])) game.gears[id] = (game.gears[id] ?? 0) + g;
+    else game.gears[playerId] = (game.gears[playerId] ?? 0) + g;
+    gain += g;
+  }
+  return { ok: true, gain, event: gotoLevel(game, game.level + 1, now) };
+}
+
+/**
  * Étape 763 : le NIVEAU TEST (la console : « niveau test ») — le niveau 0 : vide (ni ennemis ni obstacles), jamais gagné. On y fait
  * apparaître un ennemi à la fois au centre de l'île (« spawn <clé> », les clés des niveaux : SPAWN_KEYS), pour le tester seul.
  */
