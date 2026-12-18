@@ -8169,6 +8169,83 @@ button.dn-attack-alert:active:not(:disabled) {
   100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 }
 
+/* Étape 778 : donner des roues crantées aux autres joueurs, entre deux niveaux */
+.gp-gift {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  min-width: min(440px, 86vw);
+  padding: .8rem 1rem;
+  border-radius: 14px;
+  background: rgba(10, 12, 24, .74);
+  border: 1px solid rgba(255, 214, 120, .4);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, .45);
+  text-align: left;
+}
+
+.gp-gift[hidden] {
+  display: none;
+}
+
+.gp-gift-title {
+  font-family: var(--font-title);
+  font-size: .95rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: #fde68a;
+}
+
+.gp-gift-rows {
+  display: flex;
+  flex-direction: column;
+  gap: .4rem;
+}
+
+.gp-gift-row {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.gp-gift-dot {
+  display: inline-block;
+  width: .8em;
+  height: .8em;
+  margin-right: .5em;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, .8);
+  vertical-align: -.05em;
+}
+
+.gp-gift-name {
+  flex: 1;
+  font-weight: 800;
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gp-gift-has {
+  min-width: 6.5ch;
+  color: rgba(255, 246, 230, .85);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  margin-right: .3rem;
+}
+
+.gp-gift-row button {
+  padding: .3rem .7rem;
+  font-size: .9rem;
+  font-weight: 800;
+  min-width: 3.4rem;
+}
+
+.gp-gift-row button:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
 .gp-next-hint {
   margin: 0;
   font-size: 1.05rem;

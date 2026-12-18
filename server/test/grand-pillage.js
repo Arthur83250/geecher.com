@@ -605,11 +605,23 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     let res = pill.fire(g, 'a', { aim, dist: 8 }, now);
     assert.deepEqual(res.shot.hits.map((h) => [h.id, h.hp]), [[near, 0]], 'étape 670 : une seule unité touchée — la plus proche de l\'impact');
     assert.equal(g.mines.length, 4);
-    assert.deepEqual([res.shot.gain, res.shot.gears, res.shot.allGears], [5, 5, { a: 5, b: 5 }], 'une mine : 5 roues, à chaque joueur (étapes 759, 761)');
+    assert.deepEqual([res.shot.gain, res.shot.gears, res.shot.allGears, g.gears.b ?? 0], [5, 5, undefined, 0], 'une mine : 5 roues, au tireur seul (étape 778 : plus de partage)');
     res = pill.fire(g, 'a', { aim, dist: 8 }, now + 3000);
     assert.equal(res.shot.hits.length, 1);
-    assert.deepEqual([res.shot.gain, res.shot.gears, g.gears.a ?? 0, g.gears.b ?? 0], [5, 10, 10, 10], 'la deuxième, au tir suivant — partagées');
-    assert.deepEqual(pill.armiesMessage(g, now).gears, { a: 10, b: 10 });
+    assert.deepEqual([res.shot.gain, res.shot.gears, g.gears.a ?? 0, g.gears.b ?? 0], [5, 10, 10, 0], 'la deuxième, au tir suivant — au tireur');
+    assert.deepEqual(pill.armiesMessage(g, now).gears, { a: 10 });
+    // (étape 778 : donner des roues — seulement entre deux niveaux, au plus ce que l'on a, à un autre joueur de la partie)
+    assert.equal(pill.giveGears(g, 'a', { to: 'b', amount: 5 }).code, 'bad_phase', 'pas pendant le niveau');
+    g.cleared = true;
+    assert.equal(pill.giveGears(g, 'a', { to: 'b', amount: 11 }).code, 'not_enough_gears');
+    assert.equal(pill.giveGears(g, 'a', { to: 'a', amount: 5 }).code, 'bad_target', 'pas à soi');
+    assert.equal(pill.giveGears(g, 'a', { to: 'z', amount: 5 }).code, 'bad_target', 'pas à un inconnu');
+    assert.equal(pill.giveGears(g, 'a', { to: 'b', amount: 5 }, ['a']).code, 'bad_target', 'pas à un joueur parti');
+    assert.equal(pill.giveGears(g, 'a', { to: 'b', amount: 2.5 }).code, 'bad_message');
+    assert.equal(pill.giveGears(g, 'a', { to: 'b', amount: 0 }).code, 'bad_message');
+    const gift = pill.giveGears(g, 'a', { to: 'b', amount: 7 }, ['a', 'b']);
+    assert.deepEqual([gift.ok, gift.event, g.gears], [true, { type: 'gears_given', from: 'a', to: 'b', amount: 7, gears: { a: 3, b: 7 } }, { a: 3, b: 7 }]);
+    g.cleared = false; g.gears = { a: 10, b: 10 };
     g.gears.b = 9;
     assert.equal(pill.upgradeStat(g, 'b', { stat: 'range' }).code, 'not_enough_gears');
     assert.equal(pill.upgradeStat(g, 'a', { stat: 'boost' }).code, 'bad_message', 'le boost : une capacité active');
@@ -1106,6 +1118,31 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     net.send('fire', { aim: 0.5 });
     await sleep(150);
     assert.ok(!got.some((q) => q.type === 'turret_shot' || q.type === 'error'), 'ignoré, sans message d\'erreur');
+  });
+
+  await step('étape 778 : au salon — donner des roues crantées à un autre joueur présent, entre deux niveaux (annoncé à tous)', async () => {
+    const { RoomManager } = require('../src/engine/rooms.js');
+    const fakeWs = () => { const ws = { readyState: 1, sent: [], send(x) { ws.sent.push(JSON.parse(x)); } }; return ws; };
+    const manager = new RoomManager({ batchEconomy: false });
+    const ws = [fakeWs(), fakeWs(), fakeWs()];
+    manager.createRoom(ws[0], 'Alice', 'le-grand-pillage');
+    const room = [...manager.rooms.values()][0];
+    manager.joinRoom(ws[1], room.code, 'Bob', undefined, 'le-grand-pillage');
+    manager.joinRoom(ws[2], room.code, 'Carla', undefined, 'le-grand-pillage');
+    const [pa, pb, pc] = room.sortedPlayers();
+    assert.ok(manager.startGame(room, pa).ok);
+    const g = room.game;
+    delete g.loading;
+    g.gears = { [pa.id]: 30, [pb.id]: 0, [pc.id]: 0 };
+    assert.equal(manager.pillageGive(room, pa, { to: pb.id, amount: 10 }).code, 'bad_phase', 'pas pendant le niveau');
+    g.cleared = true;
+    for (const w of ws) w.sent.length = 0;
+    assert.ok(manager.pillageGive(room, pa, { to: pb.id, amount: 10 }).ok);
+    for (const w of ws) assert.ok(w.sent.some((q) => q.type === 'gears_given' && q.from === pa.id && q.to === pb.id && q.amount === 10), 'annoncé à tous');
+    assert.deepEqual([g.gears[pa.id], g.gears[pb.id]], [20, 10]);
+    pc.connected = false;
+    assert.equal(manager.pillageGive(room, pa, { to: pc.id, amount: 5 }).code, 'bad_target', 'pas à un joueur déconnecté');
+    manager.shutdown?.();
   });
 
   await step('étape 677 : la pause — pour tout le monde ; seuls l\'hôte et celui qui l\'a mise relancent ; à la reprise, rien n\'a bougé', async () => {

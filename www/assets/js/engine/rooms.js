@@ -1603,6 +1603,15 @@ class RoomManager {
     return res;
   }
 
+  /** Étape 778 : Tourelle shoot — donner des roues crantées à un autre joueur présent (msg = { to, amount }), entre deux niveaux. */
+  pillageGive(room, player, msg) {
+    if (room.phase !== 'playing' || !room.game?.pillage) return fail('bad_phase');
+    const present = [...room.players.values()].filter((p) => p.connected !== false).map((p) => p.id);
+    const res = pillage.giveGears(room.game, player.id, msg, present);
+    if (res.ok) { room.broadcast(res.event); this.log('don de roues (Tourelle shoot)', room.code, player.id, '->', msg.to, msg.amount); }
+    return res;
+  }
+
   /** Étape 669 : Tourelle shoot — augmenter une capacité passive (msg = { stat }) contre des roues crantées. */
   pillageUpgrade(room, player, msg) {
     if (room.phase !== 'playing' || !room.game?.pillage) return fail('bad_phase');

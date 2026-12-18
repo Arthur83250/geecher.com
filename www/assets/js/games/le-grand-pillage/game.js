@@ -178,7 +178,7 @@ function defaultRendererFactory(canvas) {
   return new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'default' });
 }
 
-export async function createGame({ container, game = {}, onDrive, onFire, onUpgradeStat, onUsePower, onNextLevel, onCloseGame, onRetry, onCheat, onPause, onResume, onClientLog, rendererFactory = defaultRendererFactory } = {}) {
+export async function createGame({ container, game = {}, onDrive, onFire, onUpgradeStat, onGiveGears, onUsePower, onNextLevel, onCloseGame, onRetry, onCheat, onPause, onResume, onClientLog, rendererFactory = defaultRendererFactory } = {}) {
   // ----- La carte -----
   // (étape 683 : l'île grandit au fil des niveaux — la carte du niveau en cours, refaite quand son rayon change : setMapFor)
   let mapRadius = levelRadius(game.level ?? 1);
@@ -735,7 +735,57 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const nextWait = document.createElement('span');
   nextWait.textContent = 'En attente de l’hôte pour le niveau suivant…';
   nextWait.style.cssText = 'padding:.45rem 1.1rem;border-radius:999px;background:rgba(10,12,24,.7);border:1px solid rgba(255,255,255,.18);color:#fff;font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.5)';
-  nextBox.append(nextTitle, nextBtn, nextWait, nextHint);
+  // Étape 778 : DONNER des roues crantées aux autres joueurs présents — seulement ici, entre deux niveaux (la carte grisée) :
+  // pour aider un joueur désavantagé. Une ligne par joueur : son nom (sa couleur), ses roues, et des dons de 5, 10 ou 50.
+  const GIFTS = [5, 10, 50];
+  const giftBox = document.createElement('div');
+  giftBox.className = 'gp-gift';
+  giftBox.hidden = true;
+  const giftTitle = document.createElement('strong');
+  giftTitle.className = 'gp-gift-title';
+  giftTitle.textContent = 'Donner des roues crantées';
+  const giftRows = document.createElement('div');
+  giftRows.className = 'gp-gift-rows';
+  giftBox.append(giftTitle, giftRows);
+  const allGears = {}; // id -> ses roues crantées (les miennes : `gears`)
+  let present = []; // (les autres joueurs encore là : [{ id, name }])
+  let giftKey = '';
+  function renderGifts() {
+    const others = present.filter((p) => p.id !== myId);
+    const on = cleared !== null && !ended && others.length > 0;
+    giftBox.hidden = !on;
+    if (!on) { giftKey = ''; return; }
+    const key = JSON.stringify([gears, others.map((p) => [p.id, p.name, allGears[p.id] ?? 0])]);
+    if (key === giftKey) return;
+    giftKey = key;
+    giftRows.replaceChildren(...others.map((p) => {
+      const row = document.createElement('div');
+      row.className = 'gp-gift-row';
+      const name = document.createElement('span');
+      name.className = 'gp-gift-name';
+      const dot = document.createElement('i'); // (sa couleur : une pastille — le nom reste lisible, en blanc)
+      dot.className = 'gp-gift-dot';
+      dot.style.background = colorOf(p.id);
+      name.append(dot, document.createTextNode(p.name ?? '?'));
+      const has = document.createElement('span');
+      has.className = 'gp-gift-has';
+      has.textContent = `${(allGears[p.id] ?? 0).toLocaleString('fr-FR')} roues`;
+      row.append(name, has);
+      for (const n of GIFTS) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.tabIndex = -1; // (jamais le focus : Espace, c'est le boost)
+        b.textContent = `+${n}`;
+        b.title = `Donner ${n} roues crantées à ${p.name ?? '?'}`;
+        b.disabled = gears < n;
+        b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
+        b.addEventListener('click', () => { if (b.disabled || gears < n) return; b.disabled = true; onGiveGears?.(p.id, n); });
+        row.append(b);
+      }
+      return row;
+    }));
+  }
+  nextBox.append(nextTitle, nextBtn, nextWait, nextHint, giftBox);
   container.append(nextBox);
   // Étape 681 : la carte GRISÉE tant que le niveau suivant n'est pas lancé — un voile (backdrop-filter) entre la scène et
   // l'interface, percé à l'endroit de la roue crantée (dessinée dans le même canvas : elle garde sa couleur)
@@ -778,6 +828,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     nextBtn.textContent = 'Niveau suivant'; // (étape 682)
     if (n !== null) nextTitle.textContent = `Niveau ${n - 1} terminé`;
     nextBtn.disabled = false;
+    renderGifts(); // (étape 778)
     duckMusic(n !== null && !ended ? MUSIC_DUCK : 1); // (étape 689 : la musique baisse tant que le niveau suivant n'est pas lancé)
   }
   let ended = false, endedAt = null; // (étape 697 : endedAt — l'heure de la fin de partie : la carte y reste figée)
@@ -1543,6 +1594,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     /** La liste des joueurs (à droite) et leurs couleurs. */
     setPlayers({ players, me, hostId: host, spawns = {} }) {
       for (const p of players) if (p.name) playerNames.set(p.id, p.name); // (étape 677 : « Mise en pause par … »)
+      present = players.filter((p) => p.connected !== false && !p.bot).map((p) => ({ id: p.id, name: p.name })); // (étape 778 : à qui donner)
       myId = me; hostId = host ?? null;
       if (cleared !== null) showNext(cleared); // (étape 671 : l'hôte a changé — le bouton passe à lui)
       for (const p of players) spawnOf[p.id] = spawns[p.id] ?? 1;
@@ -1562,11 +1614,13 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       if (msg.bolts) { const ids = new Set(msg.bolts.map((b) => b.id)); for (const id of [...bolts.keys()]) if (!ids.has(id)) dropBolt(id); for (const b of msg.bolts) addBolt(b); } // (étape 738)
       if (msg.meteors) { const ids = new Set(msg.meteors.map((m) => m.id)); for (const id of [...meteors.keys()]) if (!ids.has(id)) dropMeteor(id); for (const m of msg.meteors) addMeteor(m); } // (étape 736 : une reconnexion, une reprise)
       if (msg.gears && myId) gears = msg.gears[myId] ?? 0; // (étape 669 : montré par setList — et ci-dessous, ma tourelle détruite)
+      if (msg.gears) { for (const k of Object.keys(allGears)) delete allGears[k]; Object.assign(allGears, msg.gears); } // (étape 778 : celles des autres)
       if (msg.cleared && cleared === null && !ended) showNext(level.n + 1); // (étape 671 : une reconnexion, niveau gagné)
       if ('clearing' in msg) showBravo(msg.clearing); // (étape 753)
       if (msg.levelAt && msg.levelAt !== level.at) newLevel(msg.level ?? level.n, msg.levelFrom ?? level.from, msg.levelAt); // (avant la liste : ma tourelle reprend sa place)
       setList(msg.armies);
       if (msg.gears) showGears(gears);
+      renderGifts(); // (étape 778)
       if (msg.starts) { starts = msg.starts; showStarts(); }
     },
     /** Un tir (d'un autre joueur : le mien est déjà montré), ou ma position refusée par le serveur. */
@@ -1624,10 +1678,20 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         if (msg.broke) { shieldFx.shatter(`s${msg.id}`); playSfx(SFX_SHIELD_BREAK, { volume: msg.owner === myId ? 0.9 : 0.55 }); }
       }
       if (msg?.type === 'turret_shot' && msg.gain && myId && (msg.allGears?.[myId] != null || msg.owner === myId)) { showGears(msg.allGears?.[myId] ?? msg.gears); playSfx(SFX_GEARS, { volume: 0.6 }); } // (étape 669 : des roues crantées gagnées ; étape 759 : partagées — chaque joueur)
+      if (msg?.type === 'turret_shot' && msg.gain) { if (msg.allGears) Object.assign(allGears, msg.allGears); else allGears[msg.owner] = msg.gears; } // (étape 778 : les roues de chacun ; un boss — à tous)
+      if (msg?.type === 'gears_given') { // (étape 778 : un don de roues crantées, entre deux niveaux)
+        Object.assign(allGears, msg.gears ?? {});
+        if (myId && msg.gears?.[myId] != null) showGears(msg.gears[myId]);
+        if (msg.to === myId) { announce(`${playerNames.get(msg.from) ?? 'Un joueur'} t’a donné ${msg.amount} roues crantées`, false); playSfx(SFX_GEARS, { volume: 0.6 }); }
+        else if (msg.from === myId) playSfx(SFX_GEARS, { volume: 0.45 });
+        renderGifts();
+      }
       if (msg?.type === 'stat_up') { // (étape 669 : une capacité passive augmentée)
+        if (msg.owner != null && msg.gears != null) allGears[msg.owner] = msg.gears; // (étape 778)
         const t = armyList.find((a) => a.id === msg.id);
         if (t) { t.stats = { ...(t.stats ?? {}), [msg.stat]: msg.level }; t.hp = msg.hp; t.maxHp = msg.maxHp; }
-        if (msg.owner === myId) { if (t) setList(armyList); else showStats({ ...baseLevels(), ...shownLevels, [msg.stat]: msg.level }); showGears(msg.gears); playSfx(SFX_STAT_UP, { volume: 0.6 }); } // (étape 747 : ma tourelle détruite — hors de la liste, ses cases suivent quand même)
+        if (msg.owner === myId) { if (t) setList(armyList); else showStats({ ...baseLevels(), ...shownLevels, [msg.stat]: msg.level }); showGears(msg.gears); playSfx(SFX_STAT_UP, { volume: 0.6 }); }
+        renderGifts(); // (étape 778 : ses roues ont changé) // (étape 747 : ma tourelle détruite — hors de la liste, ses cases suivent quand même)
       } // (étape 662 : un bonus tombe)
       if (msg?.type === 'pickup') { // un bonus ramassé
         pickups.collect(msg.id);

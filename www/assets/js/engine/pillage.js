@@ -1348,10 +1348,12 @@ export function fire(game, playerId, msg, now) {
     if (w.hp <= 0) { game.warriors = game.warriors.filter((o) => o !== w); const d = dropOf(game, w, p.x, p.z); if (d) drops.push(d); }
   }
   const gain = best && best.e.hp <= 0 ? gearsOf(best.e) : 0; // (étape 669 : les roues crantées gagnées ; étape 719 : selon l'ennemi)
-  game.gears ??= {}; // (étape 758 : un boss ; étape 759 : tout ennemi — des roues pour chaque joueur)
-  if (gain) for (const id of new Set([...Object.keys(game.gears), ...game.armies.map((a) => a.owner), playerId])) game.gears[id] = (game.gears[id] ?? 0) + gain;
+  game.gears ??= {}; // (étape 758 : un boss — des roues pour chaque joueur ; étape 778 : un autre ennemi — pour le tireur seul, plus de partage)
+  const shared = gain > 0 && (best.e.boss || best.e.giant);
+  if (shared) for (const id of new Set([...Object.keys(game.gears), ...game.armies.map((a) => a.owner), playerId])) game.gears[id] = (game.gears[id] ?? 0) + gain;
+  else if (gain) game.gears[playerId] = (game.gears[playerId] ?? 0) + gain;
   game.dirty = true;
-  return { ok: true, shot: { type: 'turret_shot', id: t.id, owner: playerId, x: t.x, z: t.z, aim: round2(aim), tx, tz, hits, drops, gatling: round2(t.gatling ?? 0), ...(gain && { gain, gears: game.gears[playerId], allGears: { ...game.gears } }), serverTime: now } };
+  return { ok: true, shot: { type: 'turret_shot', id: t.id, owner: playerId, x: t.x, z: t.z, aim: round2(aim), tx, tz, hits, drops, gatling: round2(t.gatling ?? 0), ...(gain && { gain, gears: game.gears[playerId], ...(shared && { allGears: { ...game.gears } }) }), serverTime: now } };
 }
 
 /**
@@ -1388,6 +1390,26 @@ export function usePower(game, playerId, msg, now) {
   }
   game.dirty = true;
   return { ok: true, event };
+}
+
+/**
+ * Étape 778 : DONNER des roues crantées à un autre joueur (msg = { to, amount }) — seulement entre deux niveaux (game.cleared : la
+ * carte grisée), au plus ce que l'on a, à un joueur de la partie (`present` : les joueurs encore là — sinon tous ceux de la partie).
+ * Rend { ok, event } (pour tous : { type: 'gears_given', from, to, amount, gears: { [from], [to] } }).
+ */
+export function giveGears(game, playerId, msg, present = null) {
+  const to = msg?.to, amount = msg?.amount;
+  if (typeof to !== 'string' || !Number.isInteger(amount) || amount < 1) return fail('bad_message');
+  if (game.over || !game.cleared) return fail('bad_phase');
+  const inGame = (id) => game.armies.some((a) => a.owner === id) || !!game.fallen?.[id] || id in (game.gears ?? {});
+  if (to === playerId || !inGame(to) || (present && !present.includes(to))) return fail('bad_target');
+  game.gears ??= {};
+  const have = game.gears[playerId] ?? 0;
+  if (amount > have) return fail('not_enough_gears');
+  game.gears[playerId] = have - amount;
+  game.gears[to] = (game.gears[to] ?? 0) + amount;
+  game.dirty = true;
+  return { ok: true, event: { type: 'gears_given', from: playerId, to, amount, gears: { [playerId]: game.gears[playerId], [to]: game.gears[to] } } };
 }
 
 /**

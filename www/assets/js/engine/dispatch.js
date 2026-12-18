@@ -171,6 +171,9 @@ function createDispatcher(manager, { log = () => {}, stats = null, onEnter = () 
       case 'upgrade_stat': // (étape 669 : Tourelle shoot — une capacité passive, contre des roues crantées)
         result = manager.pillageUpgrade(room, player, msg);
         break;
+      case 'give_gears': // (étape 778 : Tourelle shoot — donner des roues crantées à un autre joueur, entre deux niveaux)
+        result = manager.pillageGive(room, player, msg);
+        break;
       case 'use_power': // (étape 730 : Tourelle shoot — un bouclier, un éclair)
         result = manager.pillagePower(room, player, msg);
         break;
