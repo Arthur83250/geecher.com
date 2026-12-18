@@ -75,6 +75,8 @@ const MUSIC_SWITCH_S = 1.5;
 const levelName = (n) => (n === TEST_LEVEL ? 'Niveau test' : `Niveau ${n}`); // (étape 763 : le niveau test, le niveau 0)
 /** Étape 775 : le numéro du boss d'un niveau (1 : la mine géante du niveau 10…), ou 0 — les niveaux à boss, dans l'ordre. */
 const bossNumber = (n) => { const d = LEVELS[(n ?? 0) - 1]; return d && (d.boss || d.mineBoss) ? LEVELS.slice(0, n).filter((l) => l.boss || l.mineBoss).length : 0; };
+/** Étape 785 : le nom du boss d'un niveau (« Minothor »…), ou '' — à l'annonce du niveau, dans sa jauge. */
+const bossNameOf = (n) => { const d = LEVELS[(n ?? 0) - 1]; return d?.boss ? 'Géant obscur' : d?.mineBoss ? 'Minothor' : ''; };
 const musicFor = (n) => (LEVELS[(n ?? 1) - 1]?.boss || LEVELS[(n ?? 1) - 1]?.mineBoss ? MUSIC_BOSS : MUSIC); // (étape 756 : la mine géante aussi)
 // Étape 690 : l'apparition d'un ennemi pendant le décompte — un « pop » tiré au hasard parmi ceux-ci
 const SFX_POPS = ['pop_00', 'pop_01', 'pop_02'].map((f) => new URL(`../../../audio/tourelle-shoot/effets/${f}.mp3`, import.meta.url).href);
@@ -564,7 +566,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     cdShown = n;
     cdBig.hidden = !n;
     if (!n) return;
-    cdLevel.textContent = levelName(level.n);
+    cdLevel.textContent = levelName(level.n) + (bossNameOf(level.n) ? ` · ${bossNameOf(level.n)}` : ''); // (étape 785 : « Niveau 10 · Minothor »)
     const boss = bossNumber(level.n);
     cdBoss.textContent = boss ? `Boss n° ${boss}` : '';
     cdBoss.hidden = !boss;
@@ -612,7 +614,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     if (bossShown?.id !== w.id) {
       const n = bossNumber(level.n);
       bossTag.textContent = n ? `Boss n° ${n}` : 'Boss';
-      bossName.textContent = w.boss ? 'Géant obscur' : 'Minothor'; // (étape 780 : la mine géante a un nom)
+      bossName.textContent = w.boss ? 'Géant obscur' : 'Minothor'; // (étape 780 : la mine géante a un nom — étape 785 : bossNameOf, à l'annonce)
       bossLag.style.transition = 'none'; bossLag.style.width = `${(hp / max) * 100}%`; void bossLag.offsetWidth; bossLag.style.transition = '';
     } else if (hp < bossShown.hp) { bossUi.classList.remove('is-hit'); void bossUi.offsetWidth; bossUi.classList.add('is-hit'); } // (touché : la barre tressaute)
     bossShown = { id: w.id, hp };
