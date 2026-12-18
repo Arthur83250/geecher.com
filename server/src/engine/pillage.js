@@ -343,6 +343,12 @@ export const MINOTHOR = Object.freeze({
   rage: Object.freeze({ hp: 250, speed: 1.25 }),
 });
 export const MINOTHOR_ACTS = Object.freeze(['lay', 'quake', 'shell', 'move']);
+/**
+ * Étape 786 : la DERNIÈRE UNITÉ — quand il ne reste qu'un seul ennemi (les boss non compris) depuis `ms` ms, s'il allait au hasard
+ * (guerriers, pilleurs, géants, mines pondues par Minothor), il se met à POURSUIVRE la tourelle la plus proche (`hunt`, sa route
+ * recalculée toutes les `followMs` ms) : plus besoin de la pourchasser à travers l'île.
+ */
+export const LONE = Object.freeze({ ms: 30000, followMs: 500 });
 /** Étape 781 : Minothor a-t-il sa carapace à l'heure `now` (les tirs ricochent) ? */
 export const shellOn = (m, now) => !!m?.giant && now >= (m.shellFrom ?? Infinity) && now < (m.shellUntil ?? -Infinity);
 /** Étape 774 : la version publiée s'arrête là — après ce niveau, la VICTOIRE (les niveaux suivants restent de côté, pour plus tard). */
@@ -593,7 +599,7 @@ export function startLevel(game, n, now, def = LEVELS[Math.max(0, Math.min(LEVEL
   const map = mapOf(game); // (étape 683 : la carte de ce niveau — l'île grandit ; les zones de départ suivent son bord)
   const zones = startZones(map);
   for (const z of game.starts ?? []) if (Number.isInteger(z.k) && zones[z.k]) [z.x, z.z] = zones[z.k];
-  delete game.cleared; delete game.clearAt; // (étape 671 : le niveau d'avant, gagné ; étape 748 : son attente)
+  delete game.cleared; delete game.clearAt; delete game.loneSince; // (étape 671 : le niveau d'avant, gagné ; étape 748 : son attente)
   // (étape 663 : les tourelles détruites reviennent ; toutes repartent de leur zone de départ)
   // (étape 673 : les PV ne sont plus remis au maximum — chacune garde les siens ; une détruite revient avec RESPAWN_HP)
   for (const t of game.armies.filter((a) => a.dyingAt != null)) { delete t.dyingAt; game.armies = game.armies.filter((a) => a !== t); (game.fallen ??= {})[t.owner] = t; } // (étape 697 : elle surchauffait — détruite)
@@ -810,6 +816,7 @@ export function step(game, now) {
   if (game.cleared) return events; // (étape 680 : plus rien sur la carte — le joueur répartit ses points)
   if (now < (game.levelAt ?? 0)) return events;
   const map = mapOf(game);
+  loneStep(game, now); // (étape 786 : la dernière unité poursuit les joueurs)
   for (const m of [...game.mines]) {
     if (game.over) break;
     if ((m.spawnAt ?? 0) > now) continue; // (étape 712 : pas encore apparue)
@@ -831,6 +838,7 @@ export function step(game, now) {
       game.dirty = true;
       continue;
     }
+    if (m.straight && m.hunt && t) { if (p.arrived || !m.path?.length || now - (m.followAt ?? -Infinity) >= LONE.followMs) follow(game, map, m, p, t, now); continue; } // (étape 786 : la dernière — elle poursuit)
     if (m.straight) { if (p.arrived || !m.path?.length) line(game, map, m, p, null, now); continue; } // (étape 756 : pondue par la mine géante — tout droit, comme les guerriers)
     if (t) {
       if (now - (m.followAt ?? -Infinity) >= MINE.followMs || p.arrived) follow(game, map, m, p, t, now);
@@ -885,6 +893,10 @@ export function step(game, now) {
     }
     // (étape 683 : plus de poursuite — tout droit jusqu'au bord, puis une nouvelle direction au hasard ; après un combat, il reprend
     // sa direction)
+    if (w.hunt) { // (étape 786 : la dernière unité — elle poursuit la tourelle la plus proche)
+      if (w.engaged || w.stunned || !w.path?.length || p.arrived || now - (w.followAt ?? -Infinity) >= LONE.followMs) { w.engaged = false; delete w.stunned; follow(game, map, w, p, t, now); }
+      continue;
+    }
     if (w.engaged || !w.path?.length || p.arrived) {
       const keep = (w.engaged || w.stunned) && Number.isFinite(w.dir); // (arrêtée pour combattre — étape 730 : ou paralysée — : elle reprend sa direction)
       line(game, map, w, p, keep ? w.dir : null, now);
@@ -981,6 +993,18 @@ function follow(game, map, m, p, t, now) {
   goal = detour(map, p, goal, bodyRadius(m)); // (étape 751 : un obstacle sur la route — il le contourne)
   Object.assign(m, { x: round2(p.x), z: round2(p.z), at: now, path: [[round2(goal[0]), round2(goal[1])]] });
   game.dirty = true;
+}
+
+/**
+ * Étape 786 : un seul ennemi en jeu (apparu ; les boss — Minothor, le géant obscur — non compris) depuis LONE.ms ms : il poursuit
+ * les joueurs (`hunt`). Les autres (mines classiques, canonniers, tourelles ennemies, géants obscurs) poursuivent déjà.
+ */
+function loneStep(game, now) {
+  const foes = [...game.mines.filter((m) => !m.giant), ...(game.warriors ?? []).filter((w) => !w.boss)];
+  const one = foes.length === 1 && (foes[0].spawnAt ?? 0) <= now ? foes[0] : null;
+  if (!one) { delete game.loneSince; return; }
+  game.loneSince ??= now;
+  if (!one.hunt && now - game.loneSince >= LONE.ms) { one.hunt = true; game.dirty = true; }
 }
 
 /**
@@ -1164,7 +1188,7 @@ function giantStep(game, map, w, p, events, now, t = null) {
     }
     return;
   }
-  if (w.dark && t) { // (étape 741 : un géant obscur POURSUIT la tourelle la plus proche, comme le boss)
+  if ((w.dark || w.hunt) && t) { // (étape 741 : un géant obscur POURSUIT la tourelle la plus proche, comme le boss ; étape 786 : le dernier ennemi aussi)
     if (w.engaged) { w.engaged = false; w.target = null; game.dirty = true; }
     delete w.stunned;
     if (!w.path?.length || p.arrived || now - (w.followAt ?? -Infinity) >= GIANT.followMs) follow(game, map, w, p, t, now);
@@ -1560,6 +1584,7 @@ export function shiftTimes(game, d) {
   if (Number.isFinite(game.levelAt)) game.levelAt += d;
   if (Number.isFinite(game.meteorNext)) game.meteorNext += d; // (étape 736)
   if (Number.isFinite(game.clearAt)) game.clearAt += d; // (étape 748)
+  if (Number.isFinite(game.loneSince)) game.loneSince += d; // (étape 786)
   for (const m of game.meteors ?? []) { m.at += d; m.warnAt += d; }
   if (game.meteorAims) game.meteorAims = game.meteorAims.map((q) => q + d); // (étape 739)
   for (const b of game.bolts ?? []) for (const k of ['warnAt', 'at', 'until', 'hitAt']) b[k] += d; // (étape 738)

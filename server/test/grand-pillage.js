@@ -1787,6 +1787,48 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(pill.gearsOf(m), 50);
   });
 
+  await step('étape 786 : la dernière unité — seule 30 s, elle poursuit les joueurs (les boss non compris)', async () => {
+    assert.deepEqual({ ...pill.LONE }, { ms: 30000, followMs: 500 });
+    const g = pill.newGame([{ id: 'a', color: 0 }], 0, 21);
+    pill.gotoLevel(g, 1, 0, { n: 1, warriors: 2, men: 10, obstacles: 0 });
+    g.obstacles = [];
+    const [ta] = g.armies;
+    ta.hp = ta.maxHp = 5000;
+    for (const w of g.warriors) w.spawnAt = 0;
+    const t0 = g.levelAt + 100;
+    pill.step(g, t0);
+    g.warriors.pop(); // (il n'en reste qu'un)
+    const w = g.warriors[0];
+    Object.assign(w, { x: Math.round(ta.x * 0.3 * 100) / 100, z: Math.round(ta.z * 0.3 * 100) / 100, path: [], at: t0 }); // (vers le centre de l'île)
+    pill.step(g, t0 + 100);
+    for (let now = t0 + 200; now < t0 + 100 + 30000; now += 500) pill.step(g, now);
+    assert.ok(!w.hunt, 'pas avant 30 s');
+    pill.step(g, t0 + 100 + 30000);
+    assert.ok(w.hunt, 'seule depuis 30 s : elle poursuit');
+    const d0 = Math.hypot(w.x - ta.x, w.z - ta.z);
+    pill.step(g, t0 + 100 + 31000);
+    const q = zsPos(w, t0 + 100 + 31000);
+    assert.ok(Math.hypot(q.x - ta.x, q.z - ta.z) < d0 - 1, 'elle se rapproche de la tourelle');
+    // (deux ennemis : personne ne poursuit, le compte repart)
+    const h = pill.newGame([{ id: 'a', color: 0 }], 0, 22);
+    pill.gotoLevel(h, 1, 0, { n: 1, warriors: 2, men: 10, obstacles: 0 });
+    for (const q of h.warriors) q.spawnAt = 0;
+    for (let now = h.levelAt + 100; now < h.levelAt + 40000; now += 500) pill.step(h, now);
+    assert.ok(h.warriors.every((q) => !q.hunt) && h.loneSince == null, 'deux : chacun au hasard');
+    // (Minothor ne compte pas : une mine pondue seule avec lui, au bout de 30 s, poursuit)
+    const b = pill.newGame([{ id: 'a', color: 0 }], 0, 23);
+    pill.gotoLevel(b, 10, 0, { n: 10, mineBoss: 1, obstacles: 0 });
+    b.obstacles = [];
+    const M = b.mines.find((q) => q.giant);
+    M.spawnAt = 0; M.nextAt = Infinity;
+    b.armies[0].hp = b.armies[0].maxHp = 5000;
+    Object.assign(b.armies[0], { x: -60, z: 0 });
+    const c = { id: 8888, kind: 'mine', straight: true, spawned: true, owner: 'enemy', hp: 10, maxHp: 10, x: 30, z: 0, path: [], at: b.levelAt, speed: pill.PILLAGER.speed * pill.MINE.speedMult, spawnAt: 0 };
+    b.mines.push(c);
+    for (let now = b.levelAt + 100; now <= b.levelAt + 100 + 30000; now += 500) pill.step(b, now);
+    assert.ok(c.hunt && c.followAt != null, 'la mine, seule avec le boss, poursuit');
+  });
+
   await step('étape 758 : un boss détruit — 50 roues à chaque joueur ; le niveau 10, la mine géante seule', async () => {
     assert.deepEqual({ ...pill.LEVELS[9] }, { n: 10, mineBoss: 1, men: 10 }); // (étape 781 : Minothor seul — plus de mini-araignées au départ)
     const lv = pill.newGame([{ id: 'a', color: 0 }], 0, 13);
