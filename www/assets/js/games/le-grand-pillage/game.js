@@ -1128,26 +1128,28 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   quakeRing.visible = quakeFill.visible = false;
   quakeRing.frustumCulled = quakeFill.frustumCulled = false;
   scene.add(quakeRing, quakeFill);
-  let quakeWarn = null, quakeFx = null, shellWas = false, shellGlow = false; // ({ x, z, r, at } ; { x, z, r, until } ; …)
+  let quakeWarn = null, shellWas = false, shellGlow = false; // ({ x, z, r, at, until } — étape 784 : le séisme dure jusqu'à until ; …)
   const SHELL_COLOR = '#fbbf24';
   function updateMinothor(now, dt) {
     const on = !ended && cleared === null;
     const boss = on ? mineList.find((w) => w.giant && (w.spawnAt ?? 0) <= now) : null;
-    if (boss?.quakeHitAt) quakeWarn = { x: boss.x, z: boss.z, r: MINOTHOR.quake.range, at: boss.quakeHitAt };
-    const warnOn = on && !!quakeWarn && now < quakeWarn.at;
-    quakeRing.visible = quakeFill.visible = warnOn;
-    if (warnOn) {
-      const k = Math.max(0, Math.min(1, 1 - (quakeWarn.at - now) / MINOTHOR.quake.warnMs)), pulse = 0.5 + 0.5 * Math.sin(performance.now() / 110);
+    if (boss?.quakeHitAt) quakeWarn = { x: boss.x, z: boss.z, r: MINOTHOR.quake.range, at: boss.quakeHitAt, until: boss.quakeUntil ?? boss.quakeHitAt + MINOTHOR.quake.ms };
+    const until = quakeWarn ? quakeWarn.until ?? quakeWarn.at + MINOTHOR.quake.ms : 0;
+    const zoneOn = on && !!quakeWarn && now < until, shaking = zoneOn && now >= quakeWarn.at; // (étape 784 : l'annonce, puis le séisme — 5 s)
+    if (quakeWarn && !zoneOn) quakeWarn = null;
+    quakeRing.visible = quakeFill.visible = zoneOn;
+    if (zoneOn) {
+      const k = shaking ? 1 : Math.max(0, Math.min(1, 1 - (quakeWarn.at - now) / MINOTHOR.quake.warnMs)), pulse = 0.5 + 0.5 * Math.sin(performance.now() / (shaking ? 70 : 110));
       quakeRing.position.x = quakeFill.position.x = quakeWarn.x; quakeRing.position.z = quakeFill.position.z = quakeWarn.z;
-      quakeRing.rotation.y += dt * 0.6;
+      quakeRing.rotation.y += dt * (shaking ? 1.6 : 0.6);
       quakeFill.scale.setScalar(Math.max(0.01, quakeWarn.r * k));
-      quakeRingMat.opacity = 0.55 + 0.4 * pulse; quakeFillMat.opacity = 0.12 + 0.12 * pulse;
+      quakeRingMat.opacity = 0.55 + 0.4 * pulse; quakeFillMat.opacity = shaking ? 0.22 + 0.14 * pulse : 0.12 + 0.12 * pulse;
+      if (shaking && !document.hidden) effects.emitQuake('mino-quake', quakeWarn.x, quakeWarn.z, quakeWarn.r, dt, 400);
     }
-    if (quakeFx && performance.now() < quakeFx.until && !document.hidden) effects.emitQuake('mino-quake', quakeFx.x, quakeFx.z, quakeFx.r, dt, 400);
     // la carapace : une lueur dorée qui clignote juste avant, puis le dôme
     const sh = !!boss && shellOn(boss, now), soon = !!boss && !sh && now >= (boss.shellFrom ?? Infinity) - MINOTHOR.shell.warnMs && now < (boss.shellFrom ?? -Infinity);
     const glow = soon && Math.floor(performance.now() / 120) % 2 === 0;
-    if (glow !== shellGlow) { shellGlow = glow; if (boss) armies.highlight(boss.id, glow ? SHELL_COLOR : null); }
+    if (glow !== shellGlow) { shellGlow = glow; armies.highlight(glow && boss ? boss.id : null, SHELL_COLOR); } // (étape 784 : éteinte, plus rien en surbrillance — highlight(id, null) l'y laissait, semi-transparente)
     if (sh && !shellWas) playSfx(SFX_SHIELD_ON, { volume: 0.8 });
     shellWas = sh;
     return sh ? { key: `mino${boss.id}`, x: boss.x, z: boss.z, r: MINE_BOSS.radius * 1.25, h: MINE_BOSS.radius * 0.9, color: SHELL_COLOR } : null;
@@ -1778,13 +1780,12 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       if (msg?.type === 'boss_bolt') { syncClock(msg.serverTime); addBolt(msg); } // (étape 738 : la foudre du boss annoncée)
       if (msg?.type === 'bolt_hit') for (const h of msg.hits ?? []) { const t = armyList.find((a) => a.id === h.id); if (t) t.hp = h.hp; } // (… qui frappe)
       if (msg?.type === 'meteor_warn') { syncClock(msg.serverTime); addMeteor(msg); } // (étape 736 : une météorite annoncée — sa zone d'impact)
-      if (msg?.type === 'boss_quake_warn') quakeWarn = { x: msg.x, z: msg.z, r: msg.r, at: msg.at }; // (étape 781 : l'onde de choc de Minothor, annoncée)
+      if (msg?.type === 'boss_quake_warn') quakeWarn = { x: msg.x, z: msg.z, r: msg.r, at: msg.at, until: msg.until }; // (étape 781 : l'onde de choc de Minothor, annoncée ; étape 784 : le séisme jusqu'à until)
       if (msg?.type === 'boss_quake') { // (… elle frappe)
         for (const h of msg.hits ?? []) { const t = armyList.find((a) => a.id === h.id); if (t) t.hp = h.hp; }
-        quakeWarn = null;
-        quakeFx = { x: msg.x, z: msg.z, r: msg.r, until: performance.now() + 700 };
-        playSfx(SFX_FIGHT.troll, { volume: 0.9 });
-        playSfx(SFX_METEORS[0], { volume: 0.6, rate: 0.7 });
+        quakeWarn ??= { x: msg.x, z: msg.z, r: msg.r, at: msg.serverTime, until: msg.until };
+        playSfx(SFX_FIGHT.troll, { volume: msg.tick > 1 ? 0.6 : 0.9 }); // (étape 784 : un coup par seconde pendant 5 s)
+        if (!(msg.tick > 1)) playSfx(SFX_METEORS[0], { volume: 0.6, rate: 0.7 });
       }
       if (msg?.type === 'meteor_hit') { // (… son impact : les tourelles touchées)
         for (const h of msg.hits ?? []) { const t = armyList.find((a) => a.id === h.id); if (t) t.hp = h.hp; }

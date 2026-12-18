@@ -1652,8 +1652,9 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     const tb = b.armies[0];
     m.spawnAt = 0;
     let at = b.levelAt + 100;
-    pill.step(b, at); pill.step(b, at + 3000);
-    assert.deepEqual([m.path.length, m.x, m.z], [0, 0, 0], 'étape 774 : elle ne bouge plus');
+    pill.step(b, at); pill.step(b, at + 2500);
+    assert.deepEqual([m.path.length, m.x, m.z, m.act ?? null], [0, 0, 0, null], 'étape 784 : immobile avant sa première capacité (au bout de 3 s)');
+    m.nextAt = Infinity; // (plus de capacités : le contact seul)
     // (une tourelle dans sa zone : 25 PV, pas plus d'une fois toutes les 2 s ; elle reste)
     Object.assign(m, { x: tb.x + 11.5, z: tb.z, path: [], at }); // (étape 757 : au contact — étape 762 : 10 + 2 m)
     tb.hp = tb.maxHp = 200;
@@ -1664,57 +1665,115 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     ev = pill.step(b, at += 1600);
     assert.equal(tb.hp, 150);
     assert.ok(b.mines.includes(m) && m.hp === 500, 'ni détruite, ni abîmée');
-    // (étape 781 : MINOTHOR — trois capacités à leur rythme, plus de phases selon les PV)
+    // (étape 784 : MINOTHOR — une capacité à la fois, tirée au hasard)
     assert.deepEqual(JSON.parse(JSON.stringify(pill.MINOTHOR)), {
-      lay: { firstMs: 5000, everyMs: 5000, warnMs: 2000, wander: 3, chase: 2, ring: 4 },
-      quake: { firstMs: 9000, everyMs: 12000, warnMs: 2000, range: 22, damage: 40 },
-      shell: { firstMs: 13000, everyMs: 15000, warnMs: 1000, ms: 4000 },
+      firstMs: 3000, gapMs: 1500,
+      lay: { warnMs: 2000, wander: 3, chase: 2, ring: 4 },
+      quake: { warnMs: 2000, ms: 5000, tickMs: 1000, range: 22, damage: 8 },
+      shell: { warnMs: 1000, ms: 9000 },
+      move: { speed: 15, minRun: 20, maxRun: 70, tries: 60 },
       rage: { hp: 250, speed: 1.25 },
     });
     {
-      const mb = pill.newGame([{ id: 'a', color: 0 }], 0, 19);
-      pill.gotoLevel(mb, 10, 0, { n: 10, mineBoss: 1, obstacles: 0 });
-      const M = mb.mines.find((q) => q.giant), ta2 = mb.armies[0];
-      M.spawnAt = 0; ta2.hp = ta2.maxHp = 5000;
-      Object.assign(ta2, { x: -60, z: 0 }); // (loin : ni contact, ni onde de choc)
-      const t0 = mb.levelAt + 100;
-      pill.step(mb, t0);
-      // la ponte, au bout de 5 s : 3 au hasard + 2 qui suivent, autour d'elle (à 14 m de son centre), d'abord leur cercle d'apparition 2 s
-      let evs = pill.step(mb, t0 + 5000);
-      let born = mb.mines.filter((q) => q.spawned);
-      assert.deepEqual([born.length, born.filter((q) => q.straight).length, born.filter((q) => !q.straight).length, evs.filter((e) => e.type === 'mine_laid').length], [5, 3, 2, 5], 'la ponte : 3 + 2');
-      assert.ok(born.every((q) => q.spawnAt === t0 + 7000 && Math.abs(Math.hypot(q.x - M.x, q.z - M.z) - (pill.MINE_BOSS.radius + 4)) < 0.05 && pill.gearsOf(q) === 0), 'autour d\'elle, dans 2 s, sans rouages');
-      assert.equal(pill.armiesMessage(mb, t0 + 5000).mines.filter((q) => q.spawnAt === t0 + 7000).length, 5, 'annoncées aux joueurs (leurs cercles rouges)');
-      pill.step(mb, t0 + 6000);
-      assert.ok(born.filter((q) => !q.straight).every((q) => !q.path.length), 'pas encore là');
-      pill.step(mb, t0 + 7000);
-      assert.ok(born.filter((q) => !q.straight).every((q) => q.path.length), 'puis elles suivent la tourelle');
-      // l'onde de choc : annoncée à 9 s (cercle de 22 m), elle frappe 2 s plus tard — 40 PV dans sa zone
-      mb.mines = [M];
-      evs = pill.step(mb, t0 + 9000);
-      const warn = evs.find((e) => e.type === 'boss_quake_warn');
-      assert.deepEqual([warn?.r, warn?.at, pill.armiesMessage(mb, t0 + 9000).mines[0].quakeHitAt], [22, t0 + 11000, t0 + 11000]);
-      Object.assign(ta2, { x: M.x - 20, z: M.z });
-      evs = pill.step(mb, t0 + 11000);
-      assert.deepEqual(evs.filter((e) => e.type === 'boss_quake').map((e) => [e.dmg, e.hits.map((h) => h.hp)]), [[40, [4960]]], 'touchée à 20 m');
-      // la carapace : annoncée à 13 s, active de 14 à 18 s — les tirs ricochent
-      mb.mines = [M];
-      evs = pill.step(mb, t0 + 13000);
-      assert.deepEqual(evs.filter((e) => e.type === 'boss_shell').map((e) => [e.from, e.until]), [[t0 + 14000, t0 + 18000]]);
-      Object.assign(ta2, { x: M.x - 13, z: M.z });
-      mb.mines = [M];
-      let sh = pill.fire(mb, 'a', { aim: Math.PI / 2, dist: 8 }, t0 + 15000).shot;
-      assert.deepEqual([sh.hits[0].hp, sh.hits[0].shelled, M.hp], [500, true, 500], 'pendant la carapace : aucun dégât');
-      sh = pill.fire(mb, 'a', { aim: Math.PI / 2, dist: 8 }, t0 + 18100).shot;
-      assert.deepEqual([sh.hits[0].hp, sh.hits[0].shelled], [490, undefined], 'après : les dégâts');
-      // la rage : à 250 PV ou moins, ses rythmes 1,25 fois plus rapides (la ponte : toutes les 4 s)
-      M.hp = 250; M.layAt = t0 + 20000; Object.assign(ta2, { x: -60, z: 0 });
-      pill.step(mb, t0 + 20000);
-      assert.equal(M.layAt, t0 + 24000, 'la rage');
+      const setup = (seed) => {
+        const mb = pill.newGame([{ id: 'a', color: 0 }], 0, seed);
+        pill.gotoLevel(mb, 10, 0, { n: 10, mineBoss: 1, obstacles: 0 });
+        mb.obstacles = [];
+        const M = mb.mines.find((q) => q.giant), ta2 = mb.armies[0];
+        M.spawnAt = 0; ta2.hp = ta2.maxHp = 5000;
+        Object.assign(ta2, { x: -60, z: 0 }); // (loin : ni contact, ni onde de choc)
+        const t0 = mb.levelAt + 100;
+        pill.step(mb, t0);
+        return { mb, M, ta2, t0 };
+      };
+      const force = (mb, M, act, now) => { mb.rs = 0; for (let k = 0; k < 2000; k++) { const s = mb.rs; const pick = pill.MINOTHOR_ACTS.filter((a) => !(a === 'move' && M.last === 'move')); const r = (() => { let t = (s + 0x6D2B79F5) | 0; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; })(); if (pick[Math.floor(r * pick.length)] === act) break; mb.rs = (mb.rs + 7919) | 0; } M.nextAt = now; return pill.step(mb, now); };
+      // le tirage au hasard : en 40 capacités, les quatre reviennent, la même parfois deux fois d'affilée, jamais deux déplacements de suite
+      {
+        const { mb, M, t0 } = setup(19);
+        const seq = [];
+        for (let now = t0, k = 0; seq.length < 40 && k < 40000; k++, now += 50) {
+          const was = M.act;
+          pill.step(mb, now);
+          mb.mines = mb.mines.filter((q) => q.giant);
+          if (M.act && M.act !== was) seq.push(M.act);
+          assert.ok(!(was && M.act && was !== M.act), 'une seule capacité à la fois');
+        }
+        assert.equal(seq.length, 40);
+        assert.deepEqual([...new Set(seq)].sort(), ['lay', 'move', 'quake', 'shell'], 'les quatre');
+        assert.ok(seq.some((a, k) => k && a === seq[k - 1]), 'la même, deux fois d\'affilée');
+        assert.ok(!seq.some((a, k) => k && a === 'move' && seq[k - 1] === 'move'), 'jamais deux déplacements de suite');
+      }
+      // la ponte : 3 au hasard + 2 qui suivent, autour d'elle (à 14 m de son centre), d'abord leur cercle d'apparition 2 s ; elle dure 2 s
+      {
+        const { mb, M, t0 } = setup(19);
+        const at = t0 + 3000;
+        let evs = force(mb, M, 'lay', at);
+        assert.equal(M.act, 'lay');
+        const born = mb.mines.filter((q) => q.spawned);
+        assert.deepEqual([born.length, born.filter((q) => q.straight).length, born.filter((q) => !q.straight).length, evs.filter((e) => e.type === 'mine_laid').length], [5, 3, 2, 5], 'la ponte : 3 + 2');
+        assert.ok(born.every((q) => q.spawnAt === at + 2000 && Math.abs(Math.hypot(q.x - M.x, q.z - M.z) - (pill.MINE_BOSS.radius + 4)) < 0.05 && pill.gearsOf(q) === 0), 'autour d\'elle, dans 2 s, sans rouages');
+        assert.equal(pill.armiesMessage(mb, at).mines.filter((q) => q.spawnAt === at + 2000).length, 5, 'annoncées aux joueurs (leurs cercles rouges)');
+        pill.step(mb, at + 1000);
+        assert.ok(born.filter((q) => !q.straight).every((q) => !q.path.length), 'pas encore là');
+        pill.step(mb, at + 2000);
+        assert.ok(born.filter((q) => !q.straight).every((q) => q.path.length), 'puis elles suivent la tourelle');
+        assert.deepEqual([M.act, M.nextAt], [null, at + 3500], 'finie : la suivante 1,5 s plus tard');
+      }
+      // l'onde de choc : annoncée (cercle de 22 m) 2 s, puis le séisme 5 s — 8 PV par seconde dans sa zone (40 en tout)
+      {
+        const { mb, M, ta2, t0 } = setup(19);
+        const at = t0 + 3000;
+        const evs = force(mb, M, 'quake', at);
+        const warn = evs.find((e) => e.type === 'boss_quake_warn');
+        assert.deepEqual([warn?.r, warn?.at, warn?.until, pill.armiesMessage(mb, at).mines[0].quakeHitAt, pill.armiesMessage(mb, at).mines[0].quakeUntil], [22, at + 2000, at + 7000, at + 2000, at + 7000]);
+        Object.assign(ta2, { x: M.x - 20, z: M.z });
+        const hits = [];
+        for (let now = at + 100; now <= at + 9000; now += 100) for (const e of pill.step(mb, now)) if (e.type === 'boss_quake') hits.push([e.tick, e.hits.map((h) => h.hp)[0]]);
+        assert.deepEqual(hits, [[1, 4992], [2, 4984], [3, 4976], [4, 4968], [5, 4960]], 'touchée à 20 m, 5 fois');
+        assert.ok(M.act !== 'quake' && M.quakeHitAt == null, 'fini');
+      }
+      // la carapace : annoncée 1 s, active 9 s — les tirs ricochent ; rien d'autre pendant ce temps
+      {
+        const { mb, M, ta2, t0 } = setup(19);
+        const at = t0 + 3000;
+        const evs = force(mb, M, 'shell', at);
+        assert.deepEqual(evs.filter((e) => e.type === 'boss_shell').map((e) => [e.from, e.until]), [[at + 1000, at + 10000]]);
+        Object.assign(ta2, { x: M.x - 13, z: M.z });
+        for (let now = at + 100; now < at + 10000; now += 100) { pill.step(mb, now); assert.equal(M.act, 'shell', 'pas d\'autre capacité pendant la carapace'); }
+        let sh = pill.fire(mb, 'a', { aim: Math.PI / 2, dist: 8 }, at + 5000).shot;
+        assert.deepEqual([sh.hits[0].hp, sh.hits[0].shelled, M.hp], [500, true, 500], 'pendant la carapace : aucun dégât');
+        sh = pill.fire(mb, 'a', { aim: Math.PI / 2, dist: 8 }, at + 10100).shot;
+        assert.deepEqual([sh.hits[0].hp, sh.hits[0].shelled], [490, undefined], 'après : les dégâts');
+      }
+      // le déplacement : vite (15 m/s), loin du joueur ; elle n'attaque pas en route ; arrivée, elle s'arrête
+      {
+        const { mb, M, ta2, t0 } = setup(19);
+        Object.assign(ta2, { x: -40, z: 0 });
+        const at = t0 + 3000;
+        force(mb, M, 'move', at);
+        assert.equal(M.act, 'move');
+        const [gx, gz] = M.path[0], run = Math.hypot(gx, gz);
+        assert.ok(run >= 20 && run <= 70 && M.speed === 15, 'de 20 à 70 m, à 15 m/s');
+        assert.ok(Math.hypot(gx - ta2.x, gz - ta2.z) > 40 + 10, 'elle s\'éloigne du joueur');
+        const end = M.actUntil;
+        assert.ok(Math.abs(end - (at + (run / 15) * 1000)) < 1);
+        for (let now = at + 100; now < end; now += 100) { pill.step(mb, now); assert.equal(M.act, 'move'); }
+        pill.step(mb, end + 1);
+        assert.deepEqual([M.act, M.x, M.z, M.path.length, M.last], [null, gx, gz, 0, 'move'], 'arrivée');
+      }
+      // la rage : à 250 PV ou moins, la pause 1,25 fois plus courte (1,2 s)
+      {
+        const { mb, M, t0 } = setup(19);
+        M.hp = 250;
+        const at = t0 + 3000;
+        force(mb, M, 'shell', at);
+        pill.step(mb, at + 10000);
+        assert.deepEqual([M.act, M.nextAt], [null, at + 11200], 'la rage');
+      }
     }
     { // (une mine qui suit : elle va vers la tourelle)
       const c = { id: 7777, kind: 'mine', spawned: true, owner: 'enemy', hp: 10, maxHp: 10, x: 14, z: 0, path: [], at, speed: pill.PILLAGER.speed * pill.MINE.speedMult, spawnAt: 0 };
-      b.mines = [m, c]; m.layAt = m.quakeAt = m.shellAt = Infinity;
+      b.mines = [m, c]; m.nextAt = Infinity;
       const cl = Math.hypot(c.x, c.z) || 1; Object.assign(tb, { x: Math.round((-c.x / cl) * 15 * 100) / 100, z: Math.round((-c.z / cl) * 15 * 100) / 100 }); // (de l'autre côté de la géante, sur l'île)
       pill.step(b, at += 400);
       assert.ok(c.path.length && Math.hypot(c.path[c.path.length - 1][0] - tb.x, c.path[c.path.length - 1][1] - tb.z) < 2, 'elle la suit');
