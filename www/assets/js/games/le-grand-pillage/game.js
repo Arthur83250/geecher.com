@@ -30,7 +30,7 @@
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { TEST_LEVEL, BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, statMaxLevel, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY, METEOR, BOSS, LEVELS, mineRange } from '../../engine/pillage.js';
+import { GEARS_PER_KILL, BOSS_GEARS, TEST_LEVEL, BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, statMaxLevel, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY, METEOR, BOSS, LEVELS, mineRange } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -49,7 +49,6 @@ import { setGameSettings } from '../../sound-settings.js';
 import { createObstacles } from './obstacles.js'; // (étape 751 : les obstacles du niveau)
 import { createJoystick } from './joystick.js'; // (étape 750 : la tablette — rouler au doigt)
 import { isTouchDevice } from '../../device.js';
-import { createGearIcon } from './gear-icon.js'; // (étape 669 : la roue crantée, en 3D)
 import { colorFor } from '../shared/palette.js';
 import { createFullscreenButton } from '../guerre-des-dieux-rois/hud/fullscreen.js';
 import { createVolumeControl } from '../guerre-des-dieux-rois/hud/volume.js';
@@ -151,7 +150,7 @@ function dashedRingGeometry(r, width, dashes = AIM_DASHES, fill = AIM_DASH_FILL)
 }
 // Étape 656 : les caractéristiques montrées (dans cet ordre) : leur nom, leurs couleurs (le dégradé), leur icône, la valeur réelle
 const svg = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-/** Étape 706 : la roue crantée en 2D (le contour de gear-icon.js : 10 dents), dorée — pour l'infobulle des boutons « +1 ». */
+/** Étape 706 : la roue crantée en 2D (10 dents), dorée — pour l'infobulle des boutons « +1 » ; étape 779 : aussi le rouage en haut à droite, qui tourne. */
 const GEAR_SVG = (() => {
   const teeth = 10, step = (Math.PI * 2) / teeth, rOut = 11, rIn = 8.6, pts = [];
   for (let i = 0; i < teeth; i++) {
@@ -301,11 +300,14 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   // Étape 669 : en haut à droite, mes roues crantées (à la place de la liste des joueurs) — la roue dorée en 3D, et leur nombre
   const side = document.createElement('div');
   side.className = 'gp-gears';
-  side.title = 'Roues crantées — par ennemi détruit : guerrier 2, pilleur 5, canonnier 8, mine 10, tourelle 20, géant 50 (× les PV de l’armée / 10) ; 10 pour augmenter une capacité passive'; // (étape 719)
-  side.style.cssText = 'position:absolute;top:.9rem;right:1rem;z-index:12;display:flex;align-items:center;gap:.1rem;color:#ffe7a6;pointer-events:none'; // (la roue est dessinée dans le canvas, dessous : rien ne doit la couvrir — le fond est sous le nombre seul)
+  side.title = `Rouages — ${GEARS_PER_KILL} par ennemi détruit, pour celui qui l’a détruit (un boss : ${BOSS_GEARS} à chaque joueur) ; ${UPGRADE_COST} pour augmenter une capacité passive`; // (étape 719 ; étape 779 : « rouages »)
+  side.style.cssText = 'position:absolute;top:.9rem;right:1rem;z-index:12;display:flex;align-items:center;gap:.1rem;color:#ffe7a6;pointer-events:none';
+  // (étape 779 : le rouage en SVG plat, qui tourne sur lui-même — plus de petite scène 3D)
   const gearSlot = document.createElement('div');
-  gearSlot.style.cssText = 'width:3.4rem;height:3.4rem;flex:none';
+  gearSlot.className = 'gp-gear-icon';
+  gearSlot.innerHTML = GEAR_SVG;
   const gearCount = document.createElement('strong');
+  gearCount.className = 'gp-gear-count';
   gearCount.style.cssText = 'font-size:1.15rem;font-weight:800;line-height:1;min-width:1.5ch;padding:.6rem 1.15rem;border-radius:999px;background:rgba(10,12,24,.62);border:1px solid rgba(255,214,120,.45);box-shadow:0 3px 12px rgba(0,0,0,.4);text-shadow:0 1px 3px rgba(0,0,0,.6);font-variant-numeric:tabular-nums';
   gearCount.textContent = '0';
   // Étape 722 : le niveau en cours, juste à droite des roues crantées
@@ -314,7 +316,6 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   levelTag.textContent = levelName(game.level ?? 1) + (bossNumber(game.level ?? 1) ? ` · Boss ${bossNumber(game.level ?? 1)}` : ''); // (étape 775)
   side.append(gearSlot, gearCount, levelTag);
   let gears = 0;
-  const gearIcon = createGearIcon({ renderer, slot: gearSlot });
 
   // En haut à gauche : plein écran, volume, puis la sortie et les paramètres du salon (rendus à leur place à la fin)
   // Étape 706 : l'infobulle des boutons « +1 » / « +10 » — seulement le prix, et l'icône de la roue crantée (une infobulle du
@@ -484,8 +485,26 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       if (b.box.style.opacity !== op) b.box.style.opacity = op;
     }
   }
-  /** Étape 669 : mes roues crantées — le compteur, et les boutons « +1 » (assez de roues, pas au plafond, partie en cours). */
-  function showGears(n) {
+  /**
+   * Étape 779 : des rouages REÇUS (un don) — le nombre monte jusqu'à `to`, en surbrillance le temps de la montée (gp-gear-count.is-gain).
+   */
+  let countRaf = 0;
+  function countGearsUp(to) {
+    cancelAnimationFrame(countRaf);
+    const from = gears, t0 = performance.now(), ms = Math.min(1200, 350 + Math.abs(to - from) * 12);
+    gearCount.classList.remove('is-gain'); void gearCount.offsetWidth; gearCount.classList.add('is-gain');
+    gearSlot.classList.add('is-gain');
+    const tick = () => {
+      const k = Math.min(1, (performance.now() - t0) / ms), e = 1 - (1 - k) ** 3;
+      paintGears(Math.round(from + (to - from) * e));
+      if (k < 1) countRaf = requestAnimationFrame(tick);
+      else { paintGears(to); setTimeout(() => { gearCount.classList.remove('is-gain'); gearSlot.classList.remove('is-gain'); }, 450); }
+    };
+    countRaf = requestAnimationFrame(tick);
+  }
+  /** Étape 669 : mes rouages (étape 779 : le nom de la ressource) — le compteur, et les boutons « +1 » (assez de roues, pas au plafond, partie en cours). */
+  function showGears(n) { cancelAnimationFrame(countRaf); paintGears(n); } // (étape 779 : une autre nouvelle du serveur — la montée s'arrête là)
+  function paintGears(n) {
     gears = Math.max(0, n | 0);
     gearCount.textContent = gears.toLocaleString('fr-FR');
     for (const { u, plus } of statBoxes) {
@@ -743,7 +762,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   giftBox.hidden = true;
   const giftTitle = document.createElement('strong');
   giftTitle.className = 'gp-gift-title';
-  giftTitle.textContent = 'Donner des roues crantées';
+  giftTitle.textContent = 'Donner des rouages';
   const giftRows = document.createElement('div');
   giftRows.className = 'gp-gift-rows';
   giftBox.append(giftTitle, giftRows);
@@ -769,14 +788,14 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       name.append(dot, document.createTextNode(p.name ?? '?'));
       const has = document.createElement('span');
       has.className = 'gp-gift-has';
-      has.textContent = `${(allGears[p.id] ?? 0).toLocaleString('fr-FR')} roues`;
+      has.textContent = `${(allGears[p.id] ?? 0).toLocaleString('fr-FR')} ${(allGears[p.id] ?? 0) > 1 ? 'rouages' : 'rouage'}`;
       row.append(name, has);
       for (const n of GIFTS) {
         const b = document.createElement('button');
         b.type = 'button';
         b.tabIndex = -1; // (jamais le focus : Espace, c'est le boost)
         b.textContent = `+${n}`;
-        b.title = `Donner ${n} roues crantées à ${p.name ?? '?'}`;
+        b.title = `Donner ${n} rouages à ${p.name ?? '?'}`;
         b.disabled = gears < n;
         b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
         b.addEventListener('click', () => { if (b.disabled || gears < n) return; b.disabled = true; onGiveGears?.(p.id, n); });
@@ -792,18 +811,10 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const greyVeil = document.createElement('div');
   greyVeil.style.cssText = 'position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .5s ease;-webkit-backdrop-filter:grayscale(1) brightness(.8);backdrop-filter:grayscale(1) brightness(.8)';
   container.append(greyVeil);
-  let veilKey = '';
   function updateVeil() {
     const on = cleared !== null && !ended;
     if (greyVeil.style.opacity !== (on ? '1' : '0')) greyVeil.style.opacity = on ? '1' : '0';
-    if (!on) return;
-    const c = container.getBoundingClientRect(), g = gearSlot.getBoundingClientRect();
-    const w = Math.round(c.width), h = Math.round(c.height), x = Math.round(g.left - c.left), y = Math.round(g.top - c.top), gw = Math.round(g.width), gh = Math.round(g.height);
-    const key = `${w},${h},${x},${y},${gw},${gh}`;
-    if (key === veilKey) return;
-    veilKey = key;
-    greyVeil.style.clipPath = `path(evenodd, "M0 0H${w}V${h}H0Z M${x} ${y}h${gw}v${gh}h${-gw}Z")`;
-  }
+  } // (étape 779 : plus de trou pour le rouage — il n'est plus dessiné dans la scène, il est au-dessus du voile)
   let hostId = null, cleared = null; // (cleared : le numéro du niveau suivant, en attente de l'hôte)
   // Étape 753 : tous les ennemis vaincus — pendant l'attente avant la carte grisée, « Bravo » au centre de l'écran
   const bravo = document.createElement('div');
@@ -1583,7 +1594,6 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     }
     renderer.render(scene, camera);
     if (shaking) { camera.position.copy(_shakeSaved); camera.updateMatrixWorld(true); }
-    gearIcon.render(dt, canvas); // (étape 669 : la roue crantée, en haut à droite)
     updateVeil(); // (étape 681)
     updateBigCountdown(); // (étape 682)
   };
@@ -1681,9 +1691,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       if (msg?.type === 'turret_shot' && msg.gain) { if (msg.allGears) Object.assign(allGears, msg.allGears); else allGears[msg.owner] = msg.gears; } // (étape 778 : les roues de chacun ; un boss — à tous)
       if (msg?.type === 'gears_given') { // (étape 778 : un don de roues crantées, entre deux niveaux)
         Object.assign(allGears, msg.gears ?? {});
-        if (myId && msg.gears?.[myId] != null) showGears(msg.gears[myId]);
-        if (msg.to === myId) { announce(`${playerNames.get(msg.from) ?? 'Un joueur'} t’a donné ${msg.amount} roues crantées`, false); playSfx(SFX_GEARS, { volume: 0.6 }); }
-        else if (msg.from === myId) playSfx(SFX_GEARS, { volume: 0.45 });
+        if (msg.to === myId) { countGearsUp(msg.gears[myId]); playSfx(SFX_GEARS, { volume: 0.6 }); } // (étape 779 : pas de texte — le nombre monte, en surbrillance)
+        else if (myId && msg.gears?.[myId] != null) showGears(msg.gears[myId]);
+        if (msg.from === myId) playSfx(SFX_GEARS, { volume: 0.45 });
         renderGifts();
       }
       if (msg?.type === 'stat_up') { // (étape 669 : une capacité passive augmentée)
@@ -1910,7 +1920,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', noMenu);
       if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); }
-      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); gearIcon.dispose(); markGeo.dispose(); ruler.geometry.dispose(); rulerMat.dispose(); armies.dispose(); effects.dispose(); obstacles.dispose(); for (const tr of boostTrails.values()) tr.dispose(); pickups.dispose(); shieldFx.dispose(); stunAura.dispose(); sky.dispose(); boltRingGeo.dispose(); boltEdgeGeo.dispose(); for (const m of [boltRingMat, boltLiveMat, boltEdgeMat, boltZigMat]) m.dispose(); for (const b of zigPool) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); } meteorRingGeo.dispose(); meteorFillGeo.dispose(); meteorRingMat.dispose(); } catch (err) { console.error(err); }
+      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); markGeo.dispose(); ruler.geometry.dispose(); rulerMat.dispose(); armies.dispose(); effects.dispose(); obstacles.dispose(); for (const tr of boostTrails.values()) tr.dispose(); pickups.dispose(); shieldFx.dispose(); stunAura.dispose(); sky.dispose(); boltRingGeo.dispose(); boltEdgeGeo.dispose(); for (const m of [boltRingMat, boltLiveMat, boltEdgeMat, boltZigMat]) m.dispose(); for (const b of zigPool) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); } meteorRingGeo.dispose(); meteorFillGeo.dispose(); meteorRingMat.dispose(); } catch (err) { console.error(err); }
       island.dispose(); scenery.dispose(); ocean?.dispose(); falls?.dispose();
       markMat.dispose(); zoneGeo.dispose();
       spawnFillGeo.dispose(); spawnRingGeo.dispose(); spawnFillMat.dispose(); spawnRingMat.dispose(); spawnFill.dispose(); spawnRing.dispose(); // (étape 714)

@@ -8169,7 +8169,42 @@ button.dn-attack-alert:active:not(:disabled) {
   100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 }
 
-/* Étape 778 : donner des roues crantées aux autres joueurs, entre deux niveaux */
+/* Étape 779 : le rouage en haut à droite — un SVG plat qui tourne sur lui-même ; le compteur en surbrillance quand on en reçoit */
+.gp-gear-icon {
+  width: 3rem;
+  height: 3rem;
+  flex: none;
+  margin-right: .25rem;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .55));
+}
+
+.gp-gear-icon svg {
+  width: 100%;
+  height: 100%;
+  animation: gp-gear-spin 8s linear infinite;
+}
+
+.gp-gear-icon.is-gain svg {
+  animation-duration: 1.2s;
+}
+
+@keyframes gp-gear-spin {
+  to { transform: rotate(360deg); }
+}
+
+.gp-gear-count {
+  transition: color .25s ease, box-shadow .25s ease, border-color .25s ease, transform .25s ease;
+}
+
+.gp-gear-count.is-gain {
+  color: #fff7d1;
+  border-color: #ffd45a !important;
+  box-shadow: 0 0 0 2px rgba(255, 212, 90, .55), 0 0 22px rgba(255, 196, 58, .85), 0 3px 12px rgba(0, 0, 0, .4) !important;
+  transform: scale(1.12);
+  text-shadow: 0 0 10px rgba(255, 220, 120, .9) !important;
+}
+
+/* Étape 778 : donner des rouages aux autres joueurs, entre deux niveaux */
 .gp-gift {
   display: flex;
   flex-direction: column;
