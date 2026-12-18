@@ -1911,6 +1911,18 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     Object.assign(m, { spawnAt: 0, hp: 1, x: Math.round((ta.x + Math.sin(aim) * 8) * 100) / 100, z: Math.round((ta.z + Math.cos(aim) * 8) * 100) / 100, path: [], at });
     const shot = pill.fire(g, 'a', { aim, dist: 8 }, at).shot;
     assert.deepEqual([shot.gain, shot.gears, shot.allGears, g.gears], [50, 53, { a: 53, b: 50 }, { a: 53, b: 50 }]);
+    { // (étape 789 : chaque joueur reçoit les 50 rouages du boss — même celui dont la tourelle est détruite, même sans rouages avant)
+      const g3 = pill.newGame([{ id: 'a', color: 0 }, { id: 'b', color: 1 }, { id: 'c', color: 2 }], 0, 12);
+      pill.gotoLevel(g3, 10, 0, { n: 10, mineBoss: 1, obstacles: 0 });
+      g3.obstacles = [];
+      const m3 = g3.mines.find((q) => q.giant), ta3 = g3.armies.find((t) => t.owner === 'a'), tc3 = g3.armies.find((t) => t.owner === 'c');
+      g3.armies = g3.armies.filter((t) => t !== tc3); g3.fallen = { c: tc3 }; // (la tourelle de c, détruite)
+      g3.mines = [m3]; g3.gears = {};
+      Object.assign(m3, { spawnAt: 0, hp: 1, x: Math.round((ta3.x + Math.sin(aim) * 8) * 100) / 100, z: Math.round((ta3.z + Math.cos(aim) * 8) * 100) / 100, path: [], at });
+      const s3 = pill.fire(g3, 'a', { aim, dist: 8 }, at).shot;
+      assert.deepEqual(g3.gears, { a: 50, b: 50, c: 50 }, '50 rouages chacun, peu importe le tireur');
+      assert.deepEqual(s3.allGears, { a: 50, b: 50, c: 50 });
+    }
   });
 
   net.close?.();

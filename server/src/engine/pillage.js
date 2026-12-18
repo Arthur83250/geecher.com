@@ -1477,7 +1477,7 @@ export function fire(game, playerId, msg, now) {
   const gain = best && best.e.hp <= 0 ? gearsOf(best.e) : 0; // (étape 669 : les roues crantées gagnées ; étape 719 : selon l'ennemi)
   game.gears ??= {}; // (étape 758 : un boss — des roues pour chaque joueur ; étape 778 : un autre ennemi — pour le tireur seul, plus de partage)
   const shared = gain > 0 && (best.e.boss || best.e.giant);
-  if (shared) for (const id of new Set([...Object.keys(game.gears), ...game.armies.map((a) => a.owner), playerId])) game.gears[id] = (game.gears[id] ?? 0) + gain;
+  if (shared) for (const id of new Set([...Object.keys(game.gears), ...game.armies.map((a) => a.owner), ...Object.keys(game.fallen ?? {}), playerId])) game.gears[id] = (game.gears[id] ?? 0) + gain; // (étape 789 : aussi un joueur dont la tourelle est détruite — chaque joueur)
   else if (gain) game.gears[playerId] = (game.gears[playerId] ?? 0) + gain;
   game.dirty = true;
   return { ok: true, shot: { type: 'turret_shot', id: t.id, owner: playerId, x: t.x, z: t.z, aim: round2(aim), tx, tz, hits, drops, gatling: round2(t.gatling ?? 0), ...(gain && { gain, gears: game.gears[playerId], ...(shared && { allGears: { ...game.gears } }) }), serverTime: now } };
