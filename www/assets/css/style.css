@@ -8054,6 +8054,25 @@ button.dn-attack-alert:active:not(:disabled) {
   100% { transform: translateX(0); filter: brightness(1); }
 }
 
+/* Étape 781 : la jauge de Minothor — dorée pendant sa carapace, qui bat en rouge pendant sa rage */
+.gp-boss.is-shell .gp-boss-fill {
+  background: linear-gradient(180deg, #fde68a, #f59e0b 55%, #b45309);
+}
+
+.gp-boss.is-shell .gp-boss-bar {
+  border-color: #fde68a;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, .55), 0 0 26px rgba(251, 191, 36, .8);
+}
+
+.gp-boss.is-rage:not(.is-shell) .gp-boss-bar {
+  animation: gp-boss-rage .8s ease-in-out infinite alternate;
+}
+
+@keyframes gp-boss-rage {
+  from { box-shadow: 0 4px 18px rgba(0, 0, 0, .55), 0 0 14px rgba(220, 38, 38, .4); }
+  to { box-shadow: 0 4px 18px rgba(0, 0, 0, .55), 0 0 34px rgba(239, 68, 68, 1); }
+}
+
 /* Étape 775 : un niveau à boss — « Boss n° 1 », rouge et brûlant, au-dessus du niveau */
 .gp-cd-boss {
   font-family: var(--font-title);

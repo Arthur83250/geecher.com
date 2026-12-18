@@ -884,6 +884,9 @@ function handleMessage(msg) {
     case 'game_retry':  // … étape 664 : « Réessayer » — la partie reprend au niveau 1
     case 'stat_up':     // … étape 669 : une capacité passive augmentée
     case 'gears_given': // … étape 778 : un don de roues crantées
+    case 'boss_quake_warn': // … étape 781 : l'onde de choc de Minothor annoncée
+    case 'boss_quake':  // … elle frappe
+    case 'boss_shell':  // … sa carapace annoncée
     case 'power_used':  // … étape 730 : un bouclier, un éclair lancé
     case 'shield_hit':  // … étape 730 : un bouclier touché (brisé)
     case 'meteor_warn': // … étape 736 : une météorite annoncée (sa zone d'impact)

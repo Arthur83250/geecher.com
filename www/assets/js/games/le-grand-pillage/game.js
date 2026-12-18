@@ -30,7 +30,7 @@
 
 import * as THREE from 'three';
 import { terrainOf } from '../../biomes/abondance/map-gen.js';
-import { GEARS_PER_KILL, BOSS_GEARS, TEST_LEVEL, BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, statMaxLevel, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY, METEOR, BOSS, LEVELS, mineRange } from '../../engine/pillage.js';
+import { GEARS_PER_KILL, BOSS_GEARS, MINE_BOSS, MINOTHOR, shellOn, TEST_LEVEL, BOOST_MULT, TURRET_STATS, DROP_CHANCE, GATLING, SHIELD, LIGHTNING, GIANT, separateTurret, pillageMap, levelRadius, stepTurret, turnHead, shotImpact, shotDistance, turretStats, boosted, BOOST_TAP_S, statValue, baseLevels, STAT_MAX_LEVEL, statMaxLevel, SEND_MS, START_ZONE_R, UPGRADE_COST, FOE_TURRET, GUNNER, startZones, UNIT_SCALE, SHADOW_OPACITY, METEOR, BOSS, LEVELS, mineRange } from '../../engine/pillage.js';
 import { createIsland, GROUND_Y } from '../../biomes/abondance/island.js';
 import { createOcean } from '../../biomes/abondance/ocean.js';
 import { createFalls } from '../../biomes/abondance/falls.js';
@@ -604,13 +604,15 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   let bossShown = null; // { id, hp } : ce qui est affiché
   function updateBossUi(w) {
     bossUi.hidden = !w;
+    bossUi.classList.toggle('is-shell', !!w && shellOn(w, clock())); // (étape 781 : la carapace — la barre dorée)
+    bossUi.classList.toggle('is-rage', !!w && (w.hp ?? 0) <= MINOTHOR.rage.hp && !w.boss); // (… la rage — elle bat, rouge)
     if (!w) { bossShown = null; return; }
     const hp = Math.max(0, Math.round(w.hp ?? 0)), max = Math.max(1, w.maxHp ?? hp);
     if (bossShown?.id === w.id && bossShown.hp === hp) return;
     if (bossShown?.id !== w.id) {
       const n = bossNumber(level.n);
       bossTag.textContent = n ? `Boss n° ${n}` : 'Boss';
-      bossName.textContent = w.boss ? 'Géant obscur' : 'Mine géante';
+      bossName.textContent = w.boss ? 'Géant obscur' : 'Minothor'; // (étape 780 : la mine géante a un nom)
       bossLag.style.transition = 'none'; bossLag.style.width = `${(hp / max) * 100}%`; void bossLag.offsetWidth; bossLag.style.transition = '';
     } else if (hp < bossShown.hp) { bossUi.classList.remove('is-hit'); void bossUi.offsetWidth; bossUi.classList.add('is-hit'); } // (touché : la barre tressaute)
     bossShown = { id: w.id, hp };
@@ -1100,6 +1102,42 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     root.add(node);
     return { node, ring };
   }
+  // Étape 781 : MINOTHOR — l'onde de choc annoncée (un grand cercle rouge en pointillé autour de lui, un disque qui se remplit
+  // jusqu'au coup), puis la poussière du séisme et son son ; la carapace (un dôme doré ; une lueur juste avant qu'elle se lève)
+  const quakeRingGeo = dashedRingGeometry(MINOTHOR.quake.range, 0.7, 56, 0.55);
+  const quakeFillGeo = new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2);
+  const quakeRingMat = foeMat(0.9), quakeFillMat = foeMat(0.16);
+  quakeRingMat.color.set(METEOR_COLOR); quakeFillMat.color.set(METEOR_COLOR);
+  const quakeRing = new THREE.Mesh(quakeRingGeo, quakeRingMat), quakeFill = new THREE.Mesh(quakeFillGeo, quakeFillMat);
+  quakeRing.position.y = 0.14; quakeFill.position.y = 0.1;
+  quakeRing.renderOrder = quakeFill.renderOrder = 2;
+  quakeRing.visible = quakeFill.visible = false;
+  quakeRing.frustumCulled = quakeFill.frustumCulled = false;
+  scene.add(quakeRing, quakeFill);
+  let quakeWarn = null, quakeFx = null, shellWas = false, shellGlow = false; // ({ x, z, r, at } ; { x, z, r, until } ; …)
+  const SHELL_COLOR = '#fbbf24';
+  function updateMinothor(now, dt) {
+    const on = !ended && cleared === null;
+    const boss = on ? mineList.find((w) => w.giant && (w.spawnAt ?? 0) <= now) : null;
+    if (boss?.quakeHitAt) quakeWarn = { x: boss.x, z: boss.z, r: MINOTHOR.quake.range, at: boss.quakeHitAt };
+    const warnOn = on && !!quakeWarn && now < quakeWarn.at;
+    quakeRing.visible = quakeFill.visible = warnOn;
+    if (warnOn) {
+      const k = Math.max(0, Math.min(1, 1 - (quakeWarn.at - now) / MINOTHOR.quake.warnMs)), pulse = 0.5 + 0.5 * Math.sin(performance.now() / 110);
+      quakeRing.position.x = quakeFill.position.x = quakeWarn.x; quakeRing.position.z = quakeFill.position.z = quakeWarn.z;
+      quakeRing.rotation.y += dt * 0.6;
+      quakeFill.scale.setScalar(Math.max(0.01, quakeWarn.r * k));
+      quakeRingMat.opacity = 0.55 + 0.4 * pulse; quakeFillMat.opacity = 0.12 + 0.12 * pulse;
+    }
+    if (quakeFx && performance.now() < quakeFx.until && !document.hidden) effects.emitQuake('mino-quake', quakeFx.x, quakeFx.z, quakeFx.r, dt, 400);
+    // la carapace : une lueur dorée qui clignote juste avant, puis le dôme
+    const sh = !!boss && shellOn(boss, now), soon = !!boss && !sh && now >= (boss.shellFrom ?? Infinity) - MINOTHOR.shell.warnMs && now < (boss.shellFrom ?? -Infinity);
+    const glow = soon && Math.floor(performance.now() / 120) % 2 === 0;
+    if (glow !== shellGlow) { shellGlow = glow; if (boss) armies.highlight(boss.id, glow ? SHELL_COLOR : null); }
+    if (sh && !shellWas) playSfx(SFX_SHIELD_ON, { volume: 0.8 });
+    shellWas = sh;
+    return sh ? { key: `mino${boss.id}`, x: boss.x, z: boss.z, r: MINE_BOSS.radius * 1.25, h: MINE_BOSS.radius * 0.9, color: SHELL_COLOR } : null;
+  }
   const meteors = new Map(); // id -> { m (du serveur), node, ring, fill }
   const sky = createSky({ scene, groundY: GROUND_Y, effects, strike: () => {}, onImpact: (ev) => {
     const me = myTurret() && shown.get(myTurret().id), d = me ? Math.hypot(me.x - ev.x, me.z - ev.z) : 0;
@@ -1568,6 +1606,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     else if (!gatOn && gatlingSfx) { gatlingSfx.stop(GATLING_FADE_OUT_S); gatlingSfx = null; }
     const shieldList = [];
     if (cleared === null && !ended) for (const a of armyList) if (a.shield > 0 && !dying.has(a.id)) { const o = shown.get(a.id); if (o) shieldList.push({ key: `s${a.id}`, x: o.x, z: o.z, r: SHIELD_R, h: SHIELD_H, color: colorOf(a.owner) }); }
+    { const dome = updateMinothor(clock(), dt); if (dome) shieldList.push(dome); } // (étape 781 : la carapace de Minothor)
     shieldFx.sync(shieldList, s, dt);
     shieldFx.update(dt);
     const stunList = [], nowS = clock();
@@ -1651,6 +1690,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
           }
           const m = mineList.find((q) => q.id === h.id);
           if (!m) continue;
+          if (h.shelled) { effects.muzzleFlash(h.x, GROUND_Y + 3, h.z, 0, 0, 0.7); playSfx(SFX_SHIELD_BREAK, { volume: 0.35, rate: 1.6 }); } // (étape 781 : le tir ricoche sur la carapace de Minothor)
           if (h.hp > 0) { // (étape 663 : une armée de guerriers perd des soldats — un nouvel objet, pour que sa formation change)
             if (h.men !== undefined && h.men !== m.men) { mineList = mineList.map((q) => (q === m ? { ...m, hp: h.hp, men: h.men } : q)); changed = true; } else m.hp = h.hp;
             continue;
@@ -1724,6 +1764,14 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       if (msg?.type === 'boss_bolt') { syncClock(msg.serverTime); addBolt(msg); } // (étape 738 : la foudre du boss annoncée)
       if (msg?.type === 'bolt_hit') for (const h of msg.hits ?? []) { const t = armyList.find((a) => a.id === h.id); if (t) t.hp = h.hp; } // (… qui frappe)
       if (msg?.type === 'meteor_warn') { syncClock(msg.serverTime); addMeteor(msg); } // (étape 736 : une météorite annoncée — sa zone d'impact)
+      if (msg?.type === 'boss_quake_warn') quakeWarn = { x: msg.x, z: msg.z, r: msg.r, at: msg.at }; // (étape 781 : l'onde de choc de Minothor, annoncée)
+      if (msg?.type === 'boss_quake') { // (… elle frappe)
+        for (const h of msg.hits ?? []) { const t = armyList.find((a) => a.id === h.id); if (t) t.hp = h.hp; }
+        quakeWarn = null;
+        quakeFx = { x: msg.x, z: msg.z, r: msg.r, until: performance.now() + 700 };
+        playSfx(SFX_FIGHT.troll, { volume: 0.9 });
+        playSfx(SFX_METEORS[0], { volume: 0.6, rate: 0.7 });
+      }
       if (msg?.type === 'meteor_hit') { // (… son impact : les tourelles touchées)
         for (const h of msg.hits ?? []) { const t = armyList.find((a) => a.id === h.id); if (t) t.hp = h.hp; }
         dropMeteor(msg.id);
@@ -1925,6 +1973,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       markMat.dispose(); zoneGeo.dispose();
       spawnFillGeo.dispose(); spawnRingGeo.dispose(); spawnFillMat.dispose(); spawnRingMat.dispose(); spawnFill.dispose(); spawnRing.dispose(); // (étape 714)
       ballGeo.dispose(); ballMat.dispose(); // (étape 764)
+      quakeRingGeo.dispose(); quakeFillGeo.dispose(); quakeRingMat.dispose(); quakeFillMat.dispose(); // (étape 781)
       foeZoneGeo.dispose(); foeFillGeo.dispose(); giantZoneGeo.dispose(); giantFillGeo.dispose(); bossZoneGeo.dispose(); bossFillGeo.dispose(); for (const m of [foeLine, foeLineHot, foeFill, foeFillHot]) m.dispose(); // (étape 676) // (la forme de l'arc est partagée : sel-ring.js)
       for (const m of zoneMeshes.values()) m.material.dispose();
       setGameSettings(null); keySettings.dispose();

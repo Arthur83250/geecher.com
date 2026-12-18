@@ -173,8 +173,8 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     // (étape 710 : les mines, au niveau 4 : 10 PV, 50 dégâts, la moitié de la vitesse des pilleurs, la zone des canonniers)
     const g = level4([{ id: 'a', color: 0 }], 4242);
     // (étape 730 : 25 niveaux — les géants à partir du 19 ; étape 736 : les météorites à partir du 26 ; étape 737 : les obscurs à partir du 31 ; étape 738 : le 50, le boss final)
-    const T = { warriors: [30, 20, 20, 10, 0, 0, 10, 10, 10, 0, 0, 0, 0, 0, 0, 15, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], pillagers: [0, 10, 0, 10, 30, 10, 0, 10, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], gunners: [0, 0, 10, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], warriors50: [0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 10, 0, 0, 5, 0, 10, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], pillagers50: [0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 10, 0, 10, 0, 0, 0, 5, 10, 0, 10, 0, 5, 10, 5, 0, 10, 0, 0, 0, 0, 10, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0], gunners50: [0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 10, 0, 10, 5, 0, 5, 0, 10, 5, 0, 0, 10, 0, 0, 10, 0, 0, 0, 5, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0], mines: [0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 10, 15, 30, 10, 20, 0, 10, 0, 0, 10, 0, 20, 0, 5, 5, 10, 0, 20, 10, 10, 10, 0, 15, 0, 0, 10, 10, 0, 0, 10, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0], turrets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 5, 8, 10, 12, 15, 0, 0, 8, 0, 12, 5, 10, 0, 8, 0, 8, 10, 0, 8, 0, 8, 5, 10, 0, 5, 0, 8, 8, 0, 0, 0, 10, 0, 0, 0, 0, 0], giants: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 1, 3, 2, 3, 5, 2, 2, 3, 3, 5, 2, 2, 3, 3, 3, 3, 4, 4, 4, 2, 3, 3, 3, 0, 2, 0, 2, 0, 0, 0], darkWarriors: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 10, 0, 0, 5, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], darkPillagers: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], darkGunners: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0], darkMines: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 15, 0, 10, 0, 15, 0, 10, 10, 0], darkTurrets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 5, 0, 8, 0, 5, 10, 8, 10, 0], darkWarriors50: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 5, 0, 10, 0, 0, 5, 0, 0], darkGiants: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 2, 2, 2, 3, 3, 5, 0], darkPillagers50: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 5, 0, 10, 5, 10, 0], darkGunners50: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 10, 0, 5, 0, 0], boss: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], mineBoss: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, ...Array(40).fill(0)] /* (étape 756 : la mine géante) */, bossMines: [...Array(9).fill(0), 30, ...Array(40).fill(0)] /* (étape 765 : ses 30 mini-araignées) */ };
-    const TOTAL = [30, 30, 30, 30, 30, 20, 20, 30, 25, 31, 20, 30, 30, 25, 28, 25, 22, 25, 21, 22, 19, 23, 24, 28, 30, 27, 20, 33, 36, 35, 32, 25, 33, 26, 28, 33, 29, 22, 24, 31, 26, 24, 24, 30, 29, 32, 35, 36, 35, 1];
+    const T = { warriors: [30, 15, 15, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 15, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], pillagers: [0, 15, 0, 10, 30, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], gunners: [0, 0, 15, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], warriors50: [0, 0, 0, 0, 0, 10, 15, 15, 10, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 10, 0, 0, 5, 0, 10, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], pillagers50: [0, 0, 0, 0, 0, 0, 15, 0, 10, 0, 0, 10, 0, 0, 0, 0, 0, 10, 0, 10, 0, 0, 0, 5, 10, 0, 10, 0, 5, 10, 5, 0, 10, 0, 0, 0, 0, 10, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0], gunners50: [0, 0, 0, 0, 0, 0, 0, 15, 10, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 10, 0, 10, 5, 0, 5, 0, 10, 5, 0, 0, 10, 0, 0, 10, 0, 0, 0, 5, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0], mines: [0, 0, 0, 0, 0, 0, 0, 5, 10, 0, 10, 15, 30, 10, 20, 0, 10, 0, 0, 10, 0, 20, 0, 5, 5, 10, 0, 20, 10, 10, 10, 0, 15, 0, 0, 10, 10, 0, 0, 10, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0], turrets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 5, 8, 10, 12, 15, 0, 0, 8, 0, 12, 5, 10, 0, 8, 0, 8, 10, 0, 8, 0, 8, 5, 10, 0, 5, 0, 8, 8, 0, 0, 0, 10, 0, 0, 0, 0, 0], giants: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 1, 3, 2, 3, 5, 2, 2, 3, 3, 5, 2, 2, 3, 3, 3, 3, 4, 4, 4, 2, 3, 3, 3, 0, 2, 0, 2, 0, 0, 0], darkWarriors: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 10, 0, 0, 5, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], darkPillagers: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], darkGunners: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0], darkMines: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 15, 0, 10, 0, 15, 0, 10, 10, 0], darkTurrets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 5, 0, 8, 0, 5, 10, 8, 10, 0], darkWarriors50: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 5, 0, 10, 0, 0, 5, 0, 0], darkGiants: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 2, 2, 2, 3, 3, 5, 0], darkPillagers50: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 5, 0, 10, 5, 10, 0], darkGunners50: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 10, 0, 5, 0, 0], boss: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], mineBoss: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, ...Array(40).fill(0)] /* (étape 756 : la mine géante) */, bossMines: Array(50).fill(0) /* (étape 781 : plus de mini-araignées au départ) */ /* (étape 765 : ses 30 mini-araignées) */ };
+    const TOTAL = [30, 30, 30, 30, 30, 30, 30, 35, 40, 1, 20, 30, 30, 25, 28, 25, 22, 25, 21, 22, 19, 23, 24, 28, 30, 27, 20, 33, 36, 35, 32, 25, 33, 26, 28, 33, 29, 22, 24, 31, 26, 24, 24, 30, 29, 32, 35, 36, 35, 1]; // (étape 780 : les niveaux 2, 3, 6 à 9 revus)
     assert.equal(pill.LEVELS.length, 50);
     assert.deepEqual(pill.LEVELS.map((l) => l.meteors ?? 0), [...Array(25).fill(0), ...Array.from({ length: 25 }, (_, i) => i + 1)], 'étape 736 : une météorite de plus par niveau, à partir du 26');
     assert.ok(pill.LEVELS.slice(0, 30).every((l) => !Object.keys(l).some((k) => k.startsWith('dark'))) && pill.LEVELS.slice(30, 49).every((l) => Object.keys(l).some((k) => k.startsWith('dark'))), 'étape 737 : des obscurs à chaque niveau à partir du 31, aucun avant');
@@ -382,7 +382,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(g.level, 2);
     assert.equal(g.levelAt, now + pill.LEVEL_COUNTDOWN_MS, 'un nouveau décompte');
     assert.equal(g.mines.length, 0);
-    assert.deepEqual(g.warriors.map((w) => w.kind).sort(), [...Array(20).fill('infantry'), ...Array(10).fill('saboteur')], 'étape 752 : 20 armées de guerriers et 10 de pilleurs');
+    assert.deepEqual(g.warriors.map((w) => w.kind).sort(), [...Array(15).fill('infantry'), ...Array(15).fill('saboteur')], 'étape 780 : 15 armées de guerriers et 15 de pilleurs');
     for (const w of g.warriors) {
       assert.deepEqual([w.men, w.hp, w.dark], [10, 10, undefined]); // (étape 664 : 1 PV par soldat ; armées classiques)
       assert.ok(Math.abs(w.speed - (w.kind === 'saboteur' ? 4 : 1) * 1.7 * 1.8) < 1e-9, 'la vitesse des guerriers de la Guerre, améliorée (étape 705 : le double pour les pilleurs)');
@@ -450,7 +450,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     const g = pill.newGame([{ id: 'a', color: 0 }], 0, 63);
     pill.gotoLevel(g, 2, 0); spawned(g);
     g.warriors = g.warriors.filter((w) => w.kind === 'saboteur');
-    assert.equal(g.warriors.length, 10); // (étape 718)
+    assert.equal(g.warriors.length, 15); // (étape 718 ; étape 780 : 15)
     assert.ok(g.warriors.every((w) => w.speed === pill.PILLAGER.speed));
     const t = g.armies[0];
     t.hp = t.maxHp = 1000;
@@ -561,7 +561,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     const g = pill.newGame([{ id: 'a', color: 0 }], 0, 64);
     pill.gotoLevel(g, 3, 0); spawned(g);
     assert.equal(g.mines.length, 0);
-    assert.deepEqual(g.warriors.map((w) => w.kind).sort(), [...Array(10).fill('archer'), ...Array(20).fill('infantry')] /* (étape 728 ; étape 752 : 20 guerriers) */);
+    assert.deepEqual(g.warriors.map((w) => w.kind).sort(), [...Array(15).fill('archer'), ...Array(15).fill('infantry')] /* (étape 728 ; étape 752 ; étape 780 : 15 et 15) */);
     g.warriors = g.warriors.filter((w) => w.kind === 'archer');
     for (const w of g.warriors) assert.deepEqual([w.men, w.hp, w.speed], [10, 10, w.kind === 'saboteur' ? pill.PILLAGER.speed : pill.WARRIOR.speed]); // (étape 705 : les pilleurs, deux fois plus vite)
     const t = g.armies[0];
@@ -1643,7 +1643,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(t.gatling, 5, 'un tir classique ne vide pas la jauge');
     assert.ok(pill.fire(g, 'a', { aim: 0, dist: 8, gatling: true }, now + 10100).ok, 'le mitraillage n\'attend pas la recharge');
     // (la mine géante : 150 PV, 10 m de diamètre, au niveau 10)
-    assert.deepEqual([pill.MINE_BOSS.hp, 2 * pill.MINE_BOSS.radius, pill.MINE_BOSS.damage, pill.MINE_BOSS.spawnMs], [500, 20, 25, 5000]); // (étape 774 : 500 PV) // (étape 762 : 20 m de diamètre)
+    assert.deepEqual([pill.MINE_BOSS.hp, 2 * pill.MINE_BOSS.radius, pill.MINE_BOSS.damage], [500, 20, 25]); // (étape 774 : 500 PV) // (étape 762 : 20 m de diamètre)
     const b = pill.newGame([{ id: 'a', color: 0 }], 0, 9);
     pill.gotoLevel(b, 10, 0, { n: 10, mineBoss: 1, obstacles: 0 });
     const m = b.mines.find((q) => q.giant);
@@ -1664,32 +1664,58 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     ev = pill.step(b, at += 1600);
     assert.equal(tb.hp, 150);
     assert.ok(b.mines.includes(m) && m.hp === 500, 'ni détruite, ni abîmée');
-    // (elle pond une mine toutes les 5 s — qui va tout droit, sans poursuivre)
-    Object.assign(tb, { x: 500, z: 500 });
-    const before = b.mines.length;
-    pill.step(b, at += 5000);
-    const laid = b.mines.filter((q) => q.spawned);
-    assert.equal(b.mines.length, before + 1);
-    assert.ok(laid[0].straight && laid[0].path.length && Number.isFinite(laid[0].dir), 'tout droit');
-    assert.equal(pill.gearsOf(laid[0]), 0, 'pas de roues crantées');
-    // (étape 774 : ses phases — selon ses PV, ce qu'elle pond à la fois)
-    const lay = (hp, n = 0) => { const l = pill.mineBossLay(hp, n); return [l.chase, l.wander]; };
-    assert.deepEqual([lay(500), lay(401), lay(400, 0), lay(400, 1), lay(350, 2), lay(300), lay(201), lay(200), lay(101), lay(100), lay(1)],
-      [[0, 1], [0, 1], [0, 1], [1, 0], [0, 1], [1, 1], [1, 1], [2, 1], [2, 1], [3, 0], [3, 0]]); // (étape 776 : 2 + 1, puis 3)
-    assert.deepEqual([pill.mineBossLay(500).everyMs, pill.mineBossLay(150).everyMs, pill.mineBossLay(100).everyMs], [5000, 5000, 3000], 'étape 776 : sous 100 PV, toutes les 3 s');
-    m.lays = 0; // (l'alternance repart de la première)
-    for (const [hp, chase, wander] of [[400, 0, 1], [400, 1, 0], [250, 1, 1], [150, 2, 1], [50, 3, 0]]) {
-      m.hp = hp;
-      const n0 = b.mines.length;
-      const evs = pill.step(b, at += 5000).filter((e) => e.type === 'mine_laid');
-      const born = b.mines.slice(n0);
-      assert.deepEqual([born.filter((q) => !q.straight).length, born.filter((q) => q.straight).length, evs.length], [chase, wander, chase + wander], `à ${hp} PV`);
-      assert.ok(born.every((q) => q.spawned && pill.gearsOf(q) === 0), 'sans roues');
+    // (étape 781 : MINOTHOR — trois capacités à leur rythme, plus de phases selon les PV)
+    assert.deepEqual(JSON.parse(JSON.stringify(pill.MINOTHOR)), {
+      lay: { firstMs: 5000, everyMs: 5000, warnMs: 2000, wander: 3, chase: 2, ring: 4 },
+      quake: { firstMs: 9000, everyMs: 12000, warnMs: 2000, range: 22, damage: 40 },
+      shell: { firstMs: 13000, everyMs: 15000, warnMs: 1000, ms: 4000 },
+      rage: { hp: 250, speed: 1.25 },
+    });
+    {
+      const mb = pill.newGame([{ id: 'a', color: 0 }], 0, 19);
+      pill.gotoLevel(mb, 10, 0, { n: 10, mineBoss: 1, obstacles: 0 });
+      const M = mb.mines.find((q) => q.giant), ta2 = mb.armies[0];
+      M.spawnAt = 0; ta2.hp = ta2.maxHp = 5000;
+      Object.assign(ta2, { x: -60, z: 0 }); // (loin : ni contact, ni onde de choc)
+      const t0 = mb.levelAt + 100;
+      pill.step(mb, t0);
+      // la ponte, au bout de 5 s : 3 au hasard + 2 qui suivent, autour d'elle (à 14 m de son centre), d'abord leur cercle d'apparition 2 s
+      let evs = pill.step(mb, t0 + 5000);
+      let born = mb.mines.filter((q) => q.spawned);
+      assert.deepEqual([born.length, born.filter((q) => q.straight).length, born.filter((q) => !q.straight).length, evs.filter((e) => e.type === 'mine_laid').length], [5, 3, 2, 5], 'la ponte : 3 + 2');
+      assert.ok(born.every((q) => q.spawnAt === t0 + 7000 && Math.abs(Math.hypot(q.x - M.x, q.z - M.z) - (pill.MINE_BOSS.radius + 4)) < 0.05 && pill.gearsOf(q) === 0), 'autour d\'elle, dans 2 s, sans rouages');
+      assert.equal(pill.armiesMessage(mb, t0 + 5000).mines.filter((q) => q.spawnAt === t0 + 7000).length, 5, 'annoncées aux joueurs (leurs cercles rouges)');
+      pill.step(mb, t0 + 6000);
+      assert.ok(born.filter((q) => !q.straight).every((q) => !q.path.length), 'pas encore là');
+      pill.step(mb, t0 + 7000);
+      assert.ok(born.filter((q) => !q.straight).every((q) => q.path.length), 'puis elles suivent la tourelle');
+      // l'onde de choc : annoncée à 9 s (cercle de 22 m), elle frappe 2 s plus tard — 40 PV dans sa zone
+      mb.mines = [M];
+      evs = pill.step(mb, t0 + 9000);
+      const warn = evs.find((e) => e.type === 'boss_quake_warn');
+      assert.deepEqual([warn?.r, warn?.at, pill.armiesMessage(mb, t0 + 9000).mines[0].quakeHitAt], [22, t0 + 11000, t0 + 11000]);
+      Object.assign(ta2, { x: M.x - 20, z: M.z });
+      evs = pill.step(mb, t0 + 11000);
+      assert.deepEqual(evs.filter((e) => e.type === 'boss_quake').map((e) => [e.dmg, e.hits.map((h) => h.hp)]), [[40, [4960]]], 'touchée à 20 m');
+      // la carapace : annoncée à 13 s, active de 14 à 18 s — les tirs ricochent
+      mb.mines = [M];
+      evs = pill.step(mb, t0 + 13000);
+      assert.deepEqual(evs.filter((e) => e.type === 'boss_shell').map((e) => [e.from, e.until]), [[t0 + 14000, t0 + 18000]]);
+      Object.assign(ta2, { x: M.x - 13, z: M.z });
+      mb.mines = [M];
+      let sh = pill.fire(mb, 'a', { aim: Math.PI / 2, dist: 8 }, t0 + 15000).shot;
+      assert.deepEqual([sh.hits[0].hp, sh.hits[0].shelled, M.hp], [500, true, 500], 'pendant la carapace : aucun dégât');
+      sh = pill.fire(mb, 'a', { aim: Math.PI / 2, dist: 8 }, t0 + 18100).shot;
+      assert.deepEqual([sh.hits[0].hp, sh.hits[0].shelled], [490, undefined], 'après : les dégâts');
+      // la rage : à 250 PV ou moins, ses rythmes 1,25 fois plus rapides (la ponte : toutes les 4 s)
+      M.hp = 250; M.layAt = t0 + 20000; Object.assign(ta2, { x: -60, z: 0 });
+      pill.step(mb, t0 + 20000);
+      assert.equal(M.layAt, t0 + 24000, 'la rage');
     }
     { // (une mine qui suit : elle va vers la tourelle)
-      const c = b.mines.find((q) => q.spawned && !q.straight);
-      b.mines = [m, c]; m.layAt = Infinity;
-      const cl = Math.hypot(c.x, c.z) || 1; Object.assign(c, { path: [], at, followAt: undefined }); Object.assign(tb, { x: Math.round((-c.x / cl) * 15 * 100) / 100, z: Math.round((-c.z / cl) * 15 * 100) / 100 }); // (de l'autre côté de la géante, sur l'île)
+      const c = { id: 7777, kind: 'mine', spawned: true, owner: 'enemy', hp: 10, maxHp: 10, x: 14, z: 0, path: [], at, speed: pill.PILLAGER.speed * pill.MINE.speedMult, spawnAt: 0 };
+      b.mines = [m, c]; m.layAt = m.quakeAt = m.shellAt = Infinity;
+      const cl = Math.hypot(c.x, c.z) || 1; Object.assign(tb, { x: Math.round((-c.x / cl) * 15 * 100) / 100, z: Math.round((-c.z / cl) * 15 * 100) / 100 }); // (de l'autre côté de la géante, sur l'île)
       pill.step(b, at += 400);
       assert.ok(c.path.length && Math.hypot(c.path[c.path.length - 1][0] - tb.x, c.path[c.path.length - 1][1] - tb.z) < 2, 'elle la suit');
     }
@@ -1703,12 +1729,10 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
   });
 
   await step('étape 758 : un boss détruit — 50 roues à chaque joueur ; le niveau 10, la mine géante seule', async () => {
-    assert.deepEqual({ ...pill.LEVELS[9] }, { n: 10, mineBoss: 1, bossMines: 30, men: 10 }); // (étape 765 : + 30 mini-araignées)
+    assert.deepEqual({ ...pill.LEVELS[9] }, { n: 10, mineBoss: 1, men: 10 }); // (étape 781 : Minothor seul — plus de mini-araignées au départ)
     const lv = pill.newGame([{ id: 'a', color: 0 }], 0, 13);
     pill.gotoLevel(lv, 10, 0);
-    const minis = lv.mines.filter((m) => m.spawned);
-    assert.deepEqual([lv.mines.filter((m) => m.giant).length, minis.length, lv.warriors.length], [1, 30, 0]);
-    assert.ok(minis.every((m) => m.straight && m.hp === pill.MINE.hp && pill.gearsOf(m) === 0 && m.path.length && Math.max(...lv.mines.map((q) => q.spawnAt)) <= lv.levelAt + pill.SPAWN_MS), 'comme celles qu\'elle pond : tout droit, sans roues ; apparues pendant les 20 s');
+    assert.deepEqual([lv.mines.filter((m) => m.giant).length, lv.mines.length, lv.warriors.length], [1, 1, 0], 'le boss seul');
     const g = pill.newGame([{ id: 'a', color: 0 }, { id: 'b', color: 1 }], 0, 12);
     pill.gotoLevel(g, 10, 0, { n: 10, mineBoss: 1, obstacles: 0 });
     g.obstacles = [];
