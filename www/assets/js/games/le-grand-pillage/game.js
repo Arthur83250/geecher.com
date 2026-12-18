@@ -668,7 +668,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
         const clip = document.createElement('div');
         clip.style.cssText = 'height:100%;border-radius:99px;overflow:hidden';
         clip.append(fill);
-        tag.style.cssText = 'position:absolute;left:50%;bottom:100%;transform:translateX(-50%);margin-bottom:2px;font-size:.7rem;font-weight:700;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.9),0 0 3px rgba(0,0,0,.8)';
+        tag.style.cssText = 'position:absolute;left:50%;bottom:100%;transform:translateX(-50%);margin-bottom:3px;padding:1px 7px;border-radius:99px;background:rgba(255,255,255,.88);box-shadow:0 1px 3px rgba(0,0,0,.35);font-size:.7rem;font-weight:700;line-height:1.35;white-space:nowrap'; // (étape 782 : une pastille claire, sans ombre sur le texte — les couleurs des joueurs sont foncées)
         bar.append(clip, tag); container.append(bar);
         mateBars.set(t.id, (b = { bar, fill, tag }));
       }
