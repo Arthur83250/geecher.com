@@ -47,7 +47,7 @@ import { rockPatches, createScenery } from './scenery.js'; // (étape 699 : le d
 import { SEL_RING_SPIN, SEL_RING_WIDTH } from '../../biomes/abondance/sel-ring.js';
 import { setGameSettings } from '../../sound-settings.js';
 import { createObstacles } from './obstacles.js'; // (étape 751 : les obstacles du niveau)
-import { createJoystick } from './joystick.js'; // (étape 750 : la tablette — rouler au doigt)
+import { createJoystick, STICK_SIZE, STICK_DEAD } from './joystick.js'; // (étape 750 : la tablette — rouler au doigt ; étape 790 : et viser)
 import { isTouchDevice } from '../../device.js';
 import { colorFor } from '../shared/palette.js';
 import { createFullscreenButton } from '../guerre-des-dieux-rois/hud/fullscreen.js';
@@ -432,6 +432,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) box.addEventListener(ev, release);
     box.addEventListener('contextmenu', (e) => e.preventDefault());
   }
+  if (touchUi) { activeHead.style.display = 'none'; for (const { u, box } of statBoxes) if (u.active) box.style.display = 'none'; } // (étape 790 : sur tablette, les capacités actives sont des boutons ronds, à droite — touchPad)
   const boostFill = statBoxes.find((b) => b.u.gauge)?.fill ?? null; // (étape 662 : la jauge de la réserve de boost)
   if (boostFill) boostFill.style.transition = 'width .1s linear';
   let statsKey = '';
@@ -1337,7 +1338,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     e.preventDefault();
   };
   const onKeyUp = (e) => { held.delete(e.code); if (Object.values(keys).includes(e.code) && !typing(e)) e.preventDefault(); }; // (Espace n'appuie pas sur un bouton)
-  const onBlur = () => { held.clear(); mouseHeld = false; gatHeld = false; gatPress = null; }; // (étape 756 : le mitraillage aussi)
+  const onBlur = () => { held.clear(); mouseHeld = false; gatHeld = false; gatPress = null; firePress = null; }; // (étape 756 : le mitraillage aussi)
   /** Étape 730 : lancer un bouclier, un éclair (une charge ; le serveur l'annonce à tous : power_used). */
   function usePower(kind) {
     const t = cleared === null ? myTurret() : null;
@@ -1357,6 +1358,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   let hasAim = false;
   // Étape 750 : au doigt, la visée est un point de l'île (là où l'on a touché) — gardé quand le doigt se lève
   let touchAim = false, touchId = null, touchShotAt = null;
+  let padAim = null; // (étape 790 : l'angle voulu par le joystick de visée — gardé quand le doigt se lève)
   const updateAimPoint = () => { // (à chaque image : la caméra peut bouger sous un curseur immobile)
     if (touchAim) { hasAim = true; return; }
     if (!mouse.in) { hasAim = false; return; }
@@ -1371,13 +1373,13 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
     if (!raycaster.ray.intersectPlane(groundPlane, aimPoint)) return;
-    touchAim = true; mouse.in = false;
+    touchAim = true; mouse.in = false; padAim = null; // (étape 790 : le doigt sur l'île reprend la main sur le joystick de visée)
     const t = myTurret(), s = t && shown.get(t.id);
     if (s) aimDist = shotDistance(Math.hypot(aimPoint.x - s.x, aimPoint.z - s.z), st.range);
   };
   const onMove = (e) => {
     if (e.pointerType === 'touch') { if (e.pointerId === touchId) aimTouch(e); return; }
-    touchAim = false;
+    touchAim = false; padAim = null;
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.in = true;
   };
   let lastShot = -Infinity; // (performance.now() de mon dernier tir)
@@ -1445,6 +1447,91 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   canvas.addEventListener('wheel', onWheel, { passive: false });
   // Étape 750 : sur tablette, le joystick (en bas à gauche) pour rouler
   const joystick = touchUi ? createJoystick(container) : null;
+  // Étape 790 : sur tablette, à DROITE — le joystick de visée (en bas, symétrique de celui de gauche : la direction tourne la tête,
+  // la poussée règle la distance du tir), le bouton de TIR juste à côté (tenu : il tire à chaque recharge), et les BONUS en boutons
+  // ronds au-dessus (leur jauge remplit le bouton ; ×N : les charges)
+  const aimStick = touchUi ? createJoystick(container, { side: 'right', tint: '#fca5a5' }) : null;
+  const touchPad = touchUi ? createTouchPad() : null;
+  let firePress = null;
+  function createTouchPad() {
+    const wrap = document.createElement('div');
+    wrap.className = 'gp-pad';
+    container.append(wrap);
+    const fire = document.createElement('button');
+    fire.type = 'button'; fire.tabIndex = -1;
+    fire.className = 'gp-pad-fire';
+    fire.style.right = `calc(1.4rem + ${STICK_SIZE + 18}px)`;
+    fire.innerHTML = '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></svg>';
+    const fireDown = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (firePress !== null) return;
+      firePress = e.pointerId;
+      try { fire.setPointerCapture?.(e.pointerId); } catch { /* (déjà relâché) */ }
+      fire.classList.add('is-down');
+      navigator.vibrate?.(12);
+      tryFire();
+    };
+    const fireUp = (e) => { if (e.pointerId === firePress) { firePress = null; fire.classList.remove('is-down'); } };
+    fire.addEventListener('pointerdown', fireDown);
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) fire.addEventListener(ev, fireUp);
+    fire.addEventListener('contextmenu', (e) => e.preventDefault());
+    wrap.append(fire);
+    const col = document.createElement('div');
+    col.className = 'gp-pad-bonus';
+    col.style.right = `calc(1.4rem + ${(STICK_SIZE - 60) / 2}px)`;
+    col.style.bottom = `calc(1.4rem + ${STICK_SIZE + 22}px)`;
+    wrap.append(col);
+    const btns = ['lightning', 'shield', 'gatling', 'boost'].map((key) => { // (de haut en bas : le boost au plus près du pouce)
+      const u = STAT_UI.find((q) => q.key === key);
+      const b = document.createElement('button');
+      b.type = 'button'; b.tabIndex = -1;
+      b.className = `gp-pad-btn gp-pad-${key}`;
+      b.style.setProperty('--c', u.c2); b.style.setProperty('--c1', u.c1);
+      b.setAttribute('aria-label', u.label);
+      const face = document.createElement('span');
+      face.className = 'gp-pad-face';
+      face.innerHTML = u.icon;
+      const badge = document.createElement('span');
+      badge.className = 'gp-pad-badge';
+      b.append(face, badge);
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        b.classList.add('is-down');
+        if (key === 'boost') { boostPress = e.pointerId; tapUntil = performance.now() + BOOST_TAP_S * 1000; try { b.setPointerCapture?.(e.pointerId); } catch { /* (déjà relâché) */ } }
+        else if (key === 'gatling') { gatPress = e.pointerId; try { b.setPointerCapture?.(e.pointerId); } catch { /* (déjà relâché) */ } }
+        else usePower(key);
+        navigator.vibrate?.(10);
+      });
+      const up = (e) => { b.classList.remove('is-down'); if (key === 'boost' && boostPress === e.pointerId) boostPress = null; if (key === 'gatling' && gatPress === e.pointerId) gatPress = null; };
+      for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, up);
+      b.addEventListener('contextmenu', (e) => e.preventDefault());
+      col.append(b);
+      return { key, b, badge, k: -1, on: null, avail: null, n: null };
+    });
+    const set = (o, k, on, avail, n) => {
+      k = Math.round(Math.max(0, Math.min(1, k)) * 100) / 100;
+      if (o.k !== k) { o.k = k; o.b.style.setProperty('--k', String(k)); }
+      if (o.on !== on) { o.on = on; o.b.classList.toggle('is-on', on); }
+      if (o.avail !== avail) { o.avail = avail; o.b.classList.toggle('is-off', !avail); }
+      const txt = n > 0 ? `×${n}` : '';
+      if (o.n !== txt) { o.n = txt; o.badge.textContent = txt; o.badge.hidden = !txt; }
+    };
+    return {
+      /** À chaque image : les jauges (le boost : sa réserve ; le mitraillage : sa jauge ; le bouclier : ce qu'il absorbe encore ; l'éclair : la paralysie qui reste). */
+      update(show) {
+        wrap.style.display = show ? '' : 'none';
+        if (!show) return;
+        const t = myTurret();
+        for (const o of btns) {
+          if (o.key === 'boost') set(o, fuelMax ? fuel / fuelMax : 0, boosting, fuel > 0, 0);
+          else if (o.key === 'gatling') set(o, gatling / GATLING.seconds, gatling > 0 && gatPress !== null, gatling > 0, 0);
+          else if (o.key === 'shield') { const left = t?.shield ?? 0; set(o, left / SHIELD.hp, left > 0, (powers.shield ?? 0) > 0 && !(left > 0), powers.shield ?? 0); }
+          else { const k = Math.max(0, stunEnd - clock()) / LIGHTNING.ms; set(o, k, k > 0, (powers.lightning ?? 0) > 0, powers.lightning ?? 0); }
+        }
+      },
+      dispose() { wrap.remove(); },
+    };
+  }
   canvas.addEventListener('contextmenu', noMenu);
 
   resize();
@@ -1500,8 +1587,17 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     placeCamera();
     updateAimPoint();
     updateRuler(me, dt); // (étape 721)
+    if (me && aimStick && !frozen) { // (étape 790 : le joystick de visée — la direction tourne la tête, la poussée règle la distance)
+      const [ax, az] = aimStick.vector(), ak = Math.hypot(ax, az);
+      if (ak > 0) {
+        padAim = Math.atan2(ax, az); touchAim = false; touchShotAt = null;
+        const lo = shotDistance(0, st.range), q = Math.max(0, Math.min(1, (ak - STICK_DEAD) / (1 - STICK_DEAD)));
+        aimDist = lo + (st.range - lo) * q;
+      }
+    }
     if (me) {
-      if (hasAim && Math.hypot(aimPoint.x - me.x, aimPoint.z - me.z) > 0.5) Object.assign(me, turnHead(me, Math.atan2(aimPoint.x - me.x, aimPoint.z - me.z), dt, st));
+      if (padAim !== null) Object.assign(me, turnHead(me, padAim, dt, st)); // (étape 790)
+      else if (hasAim && Math.hypot(aimPoint.x - me.x, aimPoint.z - me.z) > 0.5) Object.assign(me, turnHead(me, Math.atan2(aimPoint.x - me.x, aimPoint.z - me.z), dt, st));
       else Object.assign(me, turnHead(me, me.a, dt, st));
       if (touchShotAt !== null) { // (étape 750 : le tir au doigt — dès que les canons regardent le point touché, au plus tard 0,4 s après)
         const want = Math.atan2(aimPoint.x - me.x, aimPoint.z - me.z), off = Math.abs(Math.atan2(Math.sin(want - me.a), Math.cos(want - me.a)));
@@ -1535,6 +1631,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       } else reload.style.display = 'none';
     } else { mark.visible = false; reload.style.display = hpBar.style.display = 'none'; touchShotAt = null; }
     joystick?.setVisible(!ended);
+    aimStick?.setVisible(!ended); // (étape 790)
+    if (firePress !== null && me) tryFire(); // (étape 790 : le bouton de tir tenu — un tir à chaque recharge)
+    touchPad?.update(!ended);
     // Étape 659 : à la fin du décompte, les zones de départ s'effacent
     const zk = level.at ? Math.max(0, Math.min(1, (clock() - level.at) / ZONE_FADE_MS)) : 0;
     for (const m of zoneMeshes.values()) { m.material.opacity = 0.9 * (1 - zk); m.visible = zk < 1; }
@@ -1982,7 +2081,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerleave', onLeave);
       window.removeEventListener('pointercancel', onUp);
-      joystick?.dispose();
+      joystick?.dispose(); aimStick?.dispose(); touchPad?.dispose(); // (étape 790)
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', noMenu);
       if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); }

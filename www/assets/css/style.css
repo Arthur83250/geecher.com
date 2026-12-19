@@ -8161,6 +8161,111 @@ button.dn-attack-alert:active:not(:disabled) {
 }
 
 /* Étape 753 : tous les ennemis vaincus — au centre de l'écran, pendant l'attente avant la carte grisée */
+/* Étape 790 : Tourelle shoot sur tablette — à droite : le bouton de tir (à côté du joystick de visée) et les bonus en boutons ronds */
+.gp-pad-fire {
+  position: absolute;
+  bottom: calc(1.4rem + 58px);
+  z-index: 14;
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, .85);
+  background: radial-gradient(circle at 35% 30%, #fca5a5, #dc2626 55%, #7f1d1d);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .45), inset 0 2px 0 rgba(255, 255, 255, .35);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .08s, filter .08s;
+}
+
+.gp-pad-fire.is-down {
+  transform: scale(.9);
+  filter: brightness(1.2);
+}
+
+.gp-pad-bonus {
+  position: absolute;
+  z-index: 14;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gp-pad-btn {
+  --k: 0;
+  position: relative;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  /* la jauge : l'anneau se remplit (le boost : sa réserve ; les autres : ce qui reste de leur effet) */
+  background: conic-gradient(var(--c) calc(var(--k) * 360deg), rgba(0, 0, 0, .45) 0);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .4);
+  color: #fff;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .08s, opacity .2s, box-shadow .2s;
+}
+
+.gp-pad-face {
+  position: absolute;
+  inset: 5px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--c), var(--c1));
+  border: 1.5px solid rgba(255, 255, 255, .6);
+  overflow: hidden;
+}
+
+/* actif : le bouton se remplit de bas en haut, et brille */
+.gp-pad-face::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, .35);
+  transform: translateY(calc((1 - var(--k)) * 100%));
+  opacity: 0;
+  transition: opacity .2s;
+}
+
+.gp-pad-btn.is-on .gp-pad-face::before { opacity: 1; }
+
+.gp-pad-btn.is-on {
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, .85), 0 0 18px var(--c);
+}
+
+.gp-pad-face svg { position: relative; width: 26px; height: 26px; }
+
+.gp-pad-btn.is-off { opacity: .42; }
+
+.gp-pad-btn.is-down { transform: scale(.9); }
+
+.gp-pad-badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  min-width: 24px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: #fff;
+  color: #111827;
+  font-size: .75rem;
+  font-weight: 800;
+  line-height: 1.4;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .4);
+}
+
+.gp-pad-badge[hidden] { display: none; }
+
 /* Étape 783 : Tourelle shoot — les petites notifications en haut de l'écran (un joueur éliminé) */
 .gp-notes {
   position: absolute;
