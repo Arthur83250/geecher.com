@@ -42,8 +42,11 @@ vec3 grassColor(vec2 xz) {
   return c;
 }`;
 
-/** `t` : le terrain à dessiner (étape 652) — terrain.js (la carte de la Guerre) ou terrainOf(carte générée). */
-export function createIsland(t = GUERRE) {
+/**
+ * `t` : le terrain à dessiner (étape 652) — terrain.js (la carte de la Guerre) ou terrainOf(carte générée). Étape 791 : `grass`
+ * (Tourelle shoot) — { texture, uniforms, glsl, apply } : la texture d'herbe du sol, animée par le vent (grass.js).
+ */
+export function createIsland(t = GUERRE, { grass = null } = {}) {
   const { landmasses, PLATEAUS, PLATEAU_HEIGHT } = t;
   const box = t.landBounds();
   const geometries = [];
@@ -76,15 +79,16 @@ export function createIsland(t = GUERRE) {
     shader.uniforms.uGroundMask = { value: ground.texture };
     shader.uniforms.uGroundMin = { value: ground.min };
     shader.uniforms.uGroundSize = { value: ground.size };
+    if (grass) Object.assign(shader.uniforms, grass.uniforms, { uGrassTex: { value: grass.texture } }); // (étape 791)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vWorldXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorldXZ = (modelMatrix * vec4(position, 1.0)).xz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vWorldXZ;\nuniform sampler2D uMacro;\n' + GROUND_PARS + GRASS_GLSL)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n  diffuseColor.rgb = grassColor(vWorldXZ); /* (étape 343 : le dégradé de verts) */\n${GROUND_APPLY}`);
+      .replace('#include <common>', '#include <common>\nvarying vec2 vWorldXZ;\nuniform sampler2D uMacro;\n' + GROUND_PARS + GRASS_GLSL + (grass ? `\nuniform sampler2D uGrassTex;\n${grass.glsl}` : ''))
+      .replace('#include <color_fragment>', `#include <color_fragment>\n  diffuseColor.rgb = grassColor(vWorldXZ); /* (étape 343 : le dégradé de verts) */\n${grass ? grass.apply : ''}\n${GROUND_APPLY}`); // (étape 791 : l'herbe animée, avant le sol rocheux)
     fowPatch(shader); // brouillard de guerre
   };
-  topMaterial.customProgramCacheKey = () => 'island-top-ground-343';
+  topMaterial.customProgramCacheKey = () => (grass ? 'island-top-ground-343-grass-791' : 'island-top-ground-343');
   const sideMaterial = withMacro(new THREE.MeshLambertMaterial({ vertexColors: true }));
 
   landmasses.forEach((mass, index) => {

@@ -46,6 +46,7 @@ import { createBoostTrail } from './boost-trail.js';
 import { rockPatches, createScenery } from './scenery.js'; // (étape 699 : le décor de l'île) // (étape 694 : la traînée de feu du boost)
 import { SEL_RING_SPIN, SEL_RING_WIDTH } from '../../biomes/abondance/sel-ring.js';
 import { setGameSettings } from '../../sound-settings.js';
+import { createGrass, grassUniforms, makeGrassTexture, loadGrassQuality, grassSettings, GRASS_COUNTS, WIND_GLSL, GROUND_GRASS_GLSL } from './grass.js'; // (étape 791 : l'herbe animée)
 import { createObstacles } from './obstacles.js'; // (étape 751 : les obstacles du niveau)
 import { createJoystick, STICK_SIZE, STICK_DEAD } from './joystick.js'; // (étape 750 : la tablette — rouler au doigt ; étape 790 : et viser)
 import { isTouchDevice } from '../../device.js';
@@ -210,7 +211,12 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   container.classList.add('dn-void'); // (l'île flotte dans le vide, devant l'image de fond)
 
   const scene = new THREE.Scene();
-  let island = createIsland(terrain);
+  // Étape 791 : l'HERBE — le sol animé par le vent (island.js) et des touffes qui se balancent (grass.js) ; réglable (Paramètres)
+  let grassQuality = loadGrassQuality(touchUi);
+  const grassU = grassUniforms(), grassTex = makeGrassTexture(game.seed ?? 1);
+  grassU.uGrassAnim.value = grassQuality === 'off' ? 0 : 1;
+  const grassGround = { texture: grassTex, uniforms: grassU, glsl: WIND_GLSL, apply: GROUND_GRASS_GLSL };
+  let island = createIsland(terrain, { grass: grassGround });
   let scenery = createScenery({ seed: game.seed ?? 1, radius: mapRadius, starts: decor.zones, startR: START_ZONE_R, groundY: GROUND_Y, patches: decor.patches });
   scene.add(scenery.group);
   const hasWater = (map.LAKES?.length ?? 0) + (map.RIVERS?.length ?? 0) > 0; // (étape 654 : l'île du Grand Pillage n'en a plus)
@@ -231,8 +237,14 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   // Étape 751 : les OBSTACLES du niveau — montrés, et connus de la carte (ma conduite, mes tirs : comme le serveur)
   const obstacles = createObstacles(scene);
   let obstacleList = [];
-  const setObstacles = (list) => { obstacleList = list ?? []; map.obstacles = obstacleList; obstacles.set(obstacleList); };
+  let grass = null; // (étape 791 : les touffes — créées plus bas, une fois l'île en place)
+  /** Étape 791 : pas d'herbe dans les zones de départ, sous les bâtiments neutres, sur les taches de roche. */
+  const grassAvoid = () => [...decor.zones.map(([x, z]) => [x, z, START_ZONE_R + 1.5]), ...obstacleList.map((o) => [o.x, o.z, (o.r ?? 3) + 0.6]), ...(decor.patches ?? []).map((q) => [q.x, q.z, q.r + 0.4])];
+  const setObstacles = (list) => { obstacleList = list ?? []; map.obstacles = obstacleList; obstacles.set(obstacleList); grass?.setAvoid(grassAvoid()); };
   setObstacles(game.obstacles);
+  grass = createGrass({ radius: mapRadius, groundY: GROUND_Y, seed: game.seed ?? 1, count: 0, uniforms: grassU });
+  grass.setAvoid(grassAvoid()); grass.setCount(GRASS_COUNTS[grassQuality]);
+  scene.add(grass.mesh);
   pickups.set(game.pickups ?? []);
   preloadMusic([...MUSIC, MUSIC_BOSS]);
   duckMusic(1, 0);
@@ -278,9 +290,10 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     decor = decorOf(map); terrain.ROCKS = decor.patches; // (étape 699)
     scene.remove(island.group, island.under, scenery.group);
     island.dispose(); scenery.dispose();
-    island = createIsland(terrain);
+    island = createIsland(terrain, { grass: grassGround }); // (étape 791)
     scenery = createScenery({ seed: game.seed ?? 1, radius: mapRadius, starts: decor.zones, startR: START_ZONE_R, groundY: GROUND_Y, patches: decor.patches });
     scene.add(island.group, island.under, scenery.group);
+    if (grass) { scene.remove(grass.mesh); grass.dispose(); grass = createGrass({ radius: mapRadius, groundY: GROUND_Y, seed: game.seed ?? 1, count: 0, uniforms: grassU }); grass.setAvoid(grassAvoid()); grass.setCount(GRASS_COUNTS[grassQuality]); scene.add(grass.mesh); } // (étape 791)
     box = terrain.landBounds();
     cx = (box.minX + box.maxX) / 2; cz = (box.minZ + box.maxZ) / 2;
     focus.set(cx, cz);
@@ -911,7 +924,9 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const held = new Set(); // (les touches tenues)
   let keys = loadKeys();
   const keySettings = createKeySettings((next) => { keys = next; held.clear(); });
-  setGameSettings(keySettings.element);
+  const settingsBox = document.createElement('div'); // (étape 791 : les touches, puis l'affichage — l'herbe)
+  settingsBox.append(keySettings.element, grassSettings(grassQuality, (q) => { grassQuality = q; grassU.uGrassAnim.value = q === 'off' ? 0 : 1; grass?.setCount(GRASS_COUNTS[q]); }));
+  setGameSettings(settingsBox);
 
   // ----- Les tourelles (heure du serveur : l'écart avec la mienne, le meilleur des derniers messages) -----
   const offsets = [];
@@ -1548,6 +1563,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     const s = now / 1000;
     ocean?.update(s);
     falls?.update(s);
+    grassU.uGrassT.value = s; // (étape 791 : le vent)
     // Ma tourelle : je la conduis (avec son inertie), sa tête suit le curseur en douceur
     const t = cleared === null ? myTurret() : null, me = t && shown.get(t.id); // (étape 680 : niveau gagné — ni conduite, ni visée, ni jauges)
     const frozen = locked() || ended || pausedAt !== null || (!!t && dying.has(t.id)); // (étape 677 : en pause, ma tourelle ne bouge plus ; étape 697 : ni quand elle surchauffe)
@@ -1632,6 +1648,11 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     } else { mark.visible = false; reload.style.display = hpBar.style.display = 'none'; touchShotAt = null; }
     joystick?.setVisible(!ended);
     aimStick?.setVisible(!ended); // (étape 790)
+    if (grass && grassQuality !== 'off') { // (étape 791 : les tourelles couchent l'herbe autour d'elles)
+      const list = [];
+      for (const a of armyList) { if (list.length >= 8) break; const o = shown.get(a.id); if (o && !dying.has(a.id)) list.push({ x: o.x, z: o.z, r: 3.4 }); }
+      grass.setPushers(list);
+    }
     if (firePress !== null && me) tryFire(); // (étape 790 : le bouton de tir tenu — un tir à chaque recharge)
     touchPad?.update(!ended);
     // Étape 659 : à la fin du décompte, les zones de départ s'effacent
@@ -2085,7 +2106,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', noMenu);
       if (gameActions && gameActionsHome) { gameActions.classList.remove('is-docked'); gameActionsHome.append(gameActions); }
-      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); markGeo.dispose(); ruler.geometry.dispose(); rulerMat.dispose(); armies.dispose(); effects.dispose(); obstacles.dispose(); for (const tr of boostTrails.values()) tr.dispose(); pickups.dispose(); shieldFx.dispose(); stunAura.dispose(); sky.dispose(); boltRingGeo.dispose(); boltEdgeGeo.dispose(); for (const m of [boltRingMat, boltLiveMat, boltEdgeMat, boltZigMat]) m.dispose(); for (const b of zigPool) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); } meteorRingGeo.dispose(); meteorFillGeo.dispose(); meteorRingMat.dispose(); } catch (err) { console.error(err); }
+      try { volume.dispose?.(); devConsole.dispose(); fullscreen.dispose?.(); markGeo.dispose(); ruler.geometry.dispose(); rulerMat.dispose(); armies.dispose(); effects.dispose(); obstacles.dispose(); grass?.dispose(); grassTex.dispose(); for (const tr of boostTrails.values()) tr.dispose(); pickups.dispose(); shieldFx.dispose(); stunAura.dispose(); sky.dispose(); boltRingGeo.dispose(); boltEdgeGeo.dispose(); for (const m of [boltRingMat, boltLiveMat, boltEdgeMat, boltZigMat]) m.dispose(); for (const b of zigPool) { b.mesh.geometry.dispose(); b.mesh.material.dispose(); } meteorRingGeo.dispose(); meteorFillGeo.dispose(); meteorRingMat.dispose(); } catch (err) { console.error(err); }
       island.dispose(); scenery.dispose(); ocean?.dispose(); falls?.dispose();
       markMat.dispose(); zoneGeo.dispose();
       spawnFillGeo.dispose(); spawnRingGeo.dispose(); spawnFillMat.dispose(); spawnRingMat.dispose(); spawnFill.dispose(); spawnRing.dispose(); // (étape 714)
