@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { glowMaterial, restoreGlow } from './player-glow.js';
 import { meshHitDistance } from './pick-mesh.js';
 import { WARRIOR, GUNNER, SABOTEUR, WORKER, MINE_MODEL, TURRET, TURRET_BALL_R, TURRET_HEAD_Y, TURRET_MUZZLES } from './army-models.js';
+import { WARRIOR_HD } from './warrior-hd-model.js'; // (étape 793 : le guerrier détaillé)
+import { addTint } from './army-tint.js';
 import { TROLL_MODEL } from './troll-model.js'; // (étape 646 : le géant articulé)
 import { setHighlighted } from './highlight.js';
 import { loadTexture } from './shader-kit.js'; // (étape 611 : les textures de l'ouvrier)
@@ -77,8 +79,9 @@ const _m4 = new THREE.Matrix4(), _m4b = new THREE.Matrix4(), _q = new THREE.Quat
 const easeOutBack = (t) => 1 + 2.70158 * Math.pow(t - 1, 3) + 1.70158 * Math.pow(t - 1, 2);
 
 function merge(parts) {
-  const pos = [], nor = [], walk = [], uv = [];
+  const pos = [], nor = [], walk = [], uv = [], tint = [];
   const withWalk = parts.some((g) => g.attributes.aWalk), withUv = parts.some((g) => g.attributes.uv); // (étape 611 : les UV — l'ouvrier texturé)
+  const withTint = parts.some((g) => g.attributes.aTint); // (étape 793 : les couleurs par sommet du guerrier détaillé)
   for (const g of parts) {
     const flat = g.index ? g.toNonIndexed() : g;
     flat.computeVertexNormals(); // faces plates : aspect facetté
@@ -86,6 +89,7 @@ function merge(parts) {
     for (const v of flat.attributes.normal.array) nor.push(v);
     if (withWalk) { const w = flat.attributes.aWalk?.array; const n = flat.attributes.position.count * 4; for (let i = 0; i < n; i++) walk.push(w ? w[i] : 0); }
     if (withUv) { const t = flat.attributes.uv?.array; const n = flat.attributes.position.count * 2; for (let i = 0; i < n; i++) uv.push(t ? t[i] : 0); }
+    if (withTint) { const t = flat.attributes.aTint?.array; const n = flat.attributes.position.count * 4; for (let i = 0; i < n; i++) tint.push(t ? t[i] : 0); }
     if (flat !== g) flat.dispose();
     g.dispose();
   }
@@ -94,6 +98,7 @@ function merge(parts) {
   out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   if (withWalk) out.setAttribute('aWalk', new THREE.Float32BufferAttribute(walk, 4)); // (étape 255 : la marche des soldats)
   if (withUv) out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  if (withTint) out.setAttribute('aTint', new THREE.Float32BufferAttribute(tint, 4));
   return out;
 }
 
@@ -205,6 +210,13 @@ const GUNNER_MUZZLE = (() => {
   for (let i = 0; i < f.length; i += 3) if (f[i + 2] > m[2] || i === 0) m = [f[i], f[i + 1], f[i + 2]];
   return m;
 })();
+/**
+ * Étape 793 : le guerrier DÉTAILLÉ (WARRIOR_HD : ~930 triangles, une matière par zone, l'ombre cuite) dans les petites formations ;
+ * au-delà de HD_MAX soldats (les grands carrés de la Guerre des Dieux-rois), l'ancien guerrier, plus léger (~490 triangles).
+ */
+const HD_MAX = 36;
+const infantryModel = (tier) => (formationSlots(tier).length <= HD_MAX ? WARRIOR_HD : WARRIOR);
+const soldierModel = (kind, tier) => (kind === 'infantry' ? infantryModel(tier) : kind === 'archer' ? GUNNER : SABOTEUR);
 function formationSlots(tier, k = 1) {
   if (tier >= SQ) return squareSlots(tier - SQ, k); // (étape 670 : le carré)
   return armySlots(tier, k); // (étape 414 : une grille colonnes × rangs, zones.js)
@@ -236,13 +248,14 @@ function sharedGeometries(kind = 'infantry', tier = TIER_RINGS.length - 1) {
     for (const [x, z] of formationSlots(tierNow, sab ? ARMY_FORMATION.sabK : 1)) {
       { // étape 241 : les modèles 3D fournis (army-models.js), un par soldat — ~350 triangles chacun, même dans les carrés de 100
         const into = { men, flag: wear, pole: bows, gear, skin, helm, armor, pack };
-        const model = workers ? WORKER : infantry ? WARRIOR : archer ? GUNNER : SABOTEUR, sc = tierScale(tierNow);
+        const model = workers ? WORKER : infantry ? infantryModel(tierNow) : archer ? GUNNER : SABOTEUR, sc = tierScale(tierNow);
         const phase = (slot++ * 2.39996) % (Math.PI * 2) * 0.35; // (étape 255 : chacun son pas, à peu près au même rythme)
         for (const key of walkParts(kind)) { // (étape 611 : l'ouvrier — ses cinq parties ; étape 613 : six, avec le casque)
           const arr = model[key], side = model.walk[key], n = arr.length / 3, w = new Float32Array(n * 4);
           for (let i = 0; i < n; i++) { w[i * 4] = model.hip * sc; w[i * 4 + 1] = z; w[i * 4 + 2] = side[i] || 2; w[i * 4 + 3] = phase; }
           const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(arr.slice(), 3)).setAttribute('aWalk', new THREE.BufferAttribute(w, 4));
           if (model.uv?.[key]) g.setAttribute('uv', new THREE.BufferAttribute(model.uv[key], 2)); // (étape 611 : en mètres, pas mis à l'échelle — la texture suit le modèle)
+          if (model.tint?.[key]) g.setAttribute('aTint', new THREE.BufferAttribute(model.tint[key], 4)); // (étape 793 : les couleurs par sommet)
           into[key].push(g.scale(sc, sc, sc).translate(x, 0, z)); // (ils regardent déjà vers +z)
         }
       }
@@ -668,14 +681,19 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
    */
   function corpseGeometries(model) {
     if (!corpseGeo.has(model)) {
-      const mk = (arr) => { const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(arr, 3)); g.computeVertexNormals(); return g; };
-      corpseGeo.set(model, { skin: mk(model.skin), flag: mk(model.flag), ...Object.fromEntries(['armor', 'helm', 'pack'].filter((k) => model[k]).map((k) => [k, mk(model[k])])) }); // (étape 616 : le guerrier — son armure et son casque)
+      const mk = (k) => {
+        const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(model[k], 3));
+        if (model.uv?.[k]) g.setAttribute('uv', new THREE.BufferAttribute(model.uv[k], 2));
+        if (model.tint?.[k]) g.setAttribute('aTint', new THREE.BufferAttribute(model.tint[k], 4)); // (étape 793 : le guerrier détaillé — ses couleurs)
+        g.computeVertexNormals(); return g;
+      };
+      corpseGeo.set(model, { skin: mk('skin'), flag: mk('flag'), ...Object.fromEntries(['armor', 'helm', 'pack'].filter((k) => model[k]).map((k) => [k, mk(k)])) }); // (étape 616 : le guerrier — son armure et son casque)
     }
     return corpseGeo.get(model);
   }
   function fallSoldiers(it) {
-    const kind = it.kind, model = kind === 'infantry' ? WARRIOR : kind === 'archer' ? GUNNER : SABOTEUR;
-    const tier = it.tier ?? 0, sc = tierScale(tier), geo = corpseGeometries(model);
+    const kind = it.kind, tier = it.tier ?? 0, model = soldierModel(kind, tier); // (étape 793 : le même guerrier que vivant)
+    const sc = tierScale(tier), geo = corpseGeometries(model);
     const troop = it.node.userData.troop;
     const root = new THREE.Group();
     root.position.copy(it.node.position);
@@ -892,6 +910,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
     if (bronze) for (const k of bronze) { materials[k].dispose(); materials[k] = bronzeMaterial(!!army.dark); }
     if (!army.dark && ((army.kind ?? 'infantry') === 'infantry' || army.kind === 'archer' || army.kind === 'saboteur')) materials.skin.map = loadTexture('armees/ouvrier-peau.jpg', { srgb: true, repeat: true }); // (étapes 617-618 : la tête texturée — peau)
     if (walkers(army.kind ?? 'infantry')) for (const k of walkParts(army.kind)) if (materials[k]) addWalk(materials[k]); // (étape 255 : ils marchent — étape 268 : les ouvriers aussi)
+    if ((army.kind ?? 'infantry') === 'infantry') for (const k of walkParts('infantry')) if (materials[k]) addTint(materials[k], !!army.dark); // (étape 793 : les couleurs du guerrier détaillé)
     if (army.kind === 'troll') { // (étape 646 : la texture cuite — détail et AO — sur la peau, le pagne, les dents et le bronze, brillant)
       const tex = loadTexture('armees/geant.jpg', { srgb: true, anisotropy: 4 });
       for (const k of ['men', 'flag', 'bone']) materials[k].map = tex;
@@ -1219,7 +1238,7 @@ export function createArmies({ scene, groundY = 0, container = null, camera = nu
     /** Étape 595 : préchargement — les éclats de chaque tourelle présente et les corps de chaque sorte de soldats, calculés d'avance. */
     warmDeaths() {
       for (const it of items.values()) it.turret?.root.traverse((o) => { if (o.isMesh) chunksOf(o.geometry); });
-      for (const model of [WARRIOR, GUNNER, SABOTEUR]) corpseGeometries(model);
+      for (const model of [WARRIOR, WARRIOR_HD, GUNNER, SABOTEUR]) corpseGeometries(model);
     },
     highlight(id, color = null) {
       const on = (k) => (id instanceof Set ? id.has(k) : k === id);
