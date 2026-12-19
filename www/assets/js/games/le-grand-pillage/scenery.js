@@ -87,7 +87,11 @@ function pebbleGeometries(rng, x, z) {
  * Le décor (champignons, cailloux) de l'île : un groupe à ajouter à la scène. `patches` : les taches de sol rocheux (les cailloux
  * s'y trouvent volontiers).
  */
-export function createScenery({ seed, radius, starts = [], startR = 6, groundY = 0, patches = [] }) {
+// Étape 794 : `blockers` — les bâtiments neutres ({ x, z, r }) : pas de champignon ni de tas de cailloux dessous (ils seraient
+// recouverts) ; le reste du décor ne bouge pas (même tirage).
+const BLOCK_MARGIN = 1.2; // m au-delà du rayon du bâtiment (la largeur d'un chapeau de champignon)
+export function createScenery({ seed, radius, starts = [], startR = 6, groundY = 0, patches = [], blockers = [] }) {
+  const covered = (x, z) => blockers.some((o) => Math.hypot(x - o.x, z - o.z) < (o.r ?? 3) + BLOCK_MARGIN);
   const group = new THREE.Group();
   group.name = 'scenery';
   const rng = mulberry32((seed ?? 1) * 48271 + 5);
@@ -106,10 +110,12 @@ export function createScenery({ seed, radius, starts = [], startR = 6, groundY =
   const parts = [];
   for (const [x, z] of mushrooms) {
     const k = MUSHROOM_SCALE * (0.8 + rng() * 0.4);
-    parts.push(mushroomGeometry(rng, x, z, groundY, k)); // (étape 700 : sans ombre au sol)
+    const g = mushroomGeometry(rng, x, z, groundY, k); // (étape 700 : sans ombre au sol)
+    if (covered(x, z)) g.dispose(); else parts.push(g); // (étape 794 : sous un bâtiment — tiré quand même, pour garder le même décor ailleurs)
   }
   for (const [x, z] of piles) {
-    for (const g of pebbleGeometries(rng, x, z)) { g.deleteAttribute('normal'); g.deleteAttribute('uv'); parts.push(g); } // (étape 700 : sans ombre au sol)
+    const hidden = covered(x, z); // (étape 794)
+    for (const g of pebbleGeometries(rng, x, z)) { if (hidden) { g.dispose(); continue; } g.deleteAttribute('normal'); g.deleteAttribute('uv'); parts.push(g); } // (étape 700 : sans ombre au sol)
   }
   const geo = mergeColored(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
   for (const g of parts) g.dispose();

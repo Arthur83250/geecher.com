@@ -64,8 +64,9 @@ const ELEVATION = Math.PI / 4; // la même vue que la Guerre : 45°, la carte al
 const CAM_DISTANCE = 800;
 const MARGIN = 8;              // m autour de l'île
 const BOTTOM_EXTRA = 10;       // m de plus en bas : un peu de la roche qui pend sous l'île
-const ZOOM_MIN = 0.85, ZOOM_MAX = 1.6; // la molette : un peu plus loin, un peu plus près (1 = toute l'île à l'écran)
+const ZOOM_MIN = 0.85, ZOOM_MAX = 3.2; // la molette : un peu plus loin, bien plus près (1 = toute l'île à l'écran ; étape 794 : 1,6 → 3,2)
 const ZOOM_STEP = 1.1;         // par cran de molette
+const FOLLOW_ZOOM = 1.6;       // (étape 794 : à partir de ce zoom, la caméra est entièrement centrée sur ma tourelle)
 // Étape 689 : la musique d'ambiance — les morceaux l'un après l'autre, en boucle (assets/audio/tourelle-shoot/musique/ : en
 // ajouter un ici) ; baissée à MUSIC_DUCK entre deux niveaux (le niveau gagné, jusqu'au lancement du suivant)
 const MUSIC = ['tourelle-shoot-001', 'tourelle-shoot-002'].map((f) => new URL(`../../../audio/tourelle-shoot/musique/${f}.mp3`, import.meta.url).href);
@@ -217,7 +218,8 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   grassU.uGrassAnim.value = grassQuality === 'off' ? 0 : 1;
   const grassGround = { texture: grassTex, uniforms: grassU, glsl: WIND_GLSL, apply: GROUND_GRASS_GLSL };
   let island = createIsland(terrain, { grass: grassGround });
-  let scenery = createScenery({ seed: game.seed ?? 1, radius: mapRadius, starts: decor.zones, startR: START_ZONE_R, groundY: GROUND_Y, patches: decor.patches });
+  const sceneryOf = () => createScenery({ seed: game.seed ?? 1, radius: mapRadius, starts: decor.zones, startR: START_ZONE_R, groundY: GROUND_Y, patches: decor.patches, blockers: map.obstacles ?? [] }); // (étape 794 : rien sous les bâtiments neutres)
+  let scenery = sceneryOf();
   scene.add(scenery.group);
   const hasWater = (map.LAKES?.length ?? 0) + (map.RIVERS?.length ?? 0) > 0; // (étape 654 : l'île du Grand Pillage n'en a plus)
   const ocean = hasWater ? createOcean({ outline: terrain.smooth(map.WATER_OUTER), holes: (map.WATER_HOLES ?? []).map((h) => terrain.smooth(h)), terrain }) : null;
@@ -241,7 +243,11 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const grassInside = (x, z) => { const k = 1 - 2.2 / Math.max(1, Math.hypot(x, z)); return walkableAt(map, x * k, z * k) && walkableAt(map, x / k, z / k); }; // (étape 792 : sur la terre ferme, à ~2 m du bord)
   /** Étape 791 : pas d'herbe dans les zones de départ, sous les bâtiments neutres, sur les taches de roche. */
   const grassAvoid = () => [...decor.zones.map(([x, z]) => [x, z, START_ZONE_R + 1.5]), ...obstacleList.map((o) => [o.x, o.z, (o.r ?? 3) + 0.6]), ...(decor.patches ?? []).map((q) => [q.x, q.z, q.r + 0.4])];
-  const setObstacles = (list) => { obstacleList = list ?? []; map.obstacles = obstacleList; obstacles.set(obstacleList); grass?.setAvoid(grassAvoid()); };
+  const setObstacles = (list) => {
+    const before = new Set(obstacleList.map((o) => o.id));
+    obstacleList = list ?? []; map.obstacles = obstacleList; obstacles.set(obstacleList); grass?.setAvoid(grassAvoid());
+    if (obstacleList.some((o) => !before.has(o.id))) { scene.remove(scenery.group); scenery.dispose(); scenery = sceneryOf(); scene.add(scenery.group); } // (étape 794 : de nouveaux bâtiments — le décor refait sans ce qu'ils recouvrent ; un bâtiment détruit laisse la place nette)
+  };
   setObstacles(game.obstacles);
   grass = createGrass({ radius: mapRadius * 1.25, groundY: GROUND_Y, seed: game.seed ?? 1, count: 0, uniforms: grassU, inside: grassInside, ground: island.ground });
   grass.setAvoid(grassAvoid()); grass.setCount(GRASS_COUNTS[grassQuality]);
@@ -292,7 +298,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     scene.remove(island.group, island.under, scenery.group);
     island.dispose(); scenery.dispose();
     island = createIsland(terrain, { grass: grassGround }); // (étape 791)
-    scenery = createScenery({ seed: game.seed ?? 1, radius: mapRadius, starts: decor.zones, startR: START_ZONE_R, groundY: GROUND_Y, patches: decor.patches });
+    scenery = sceneryOf();
     scene.add(island.group, island.under, scenery.group);
     if (grass) { scene.remove(grass.mesh); grass.dispose(); grass = createGrass({ radius: mapRadius * 1.25, groundY: GROUND_Y, seed: game.seed ?? 1, count: 0, uniforms: grassU, inside: grassInside, ground: island.ground }); grass.setAvoid(grassAvoid()); grass.setCount(GRASS_COUNTS[grassQuality]); scene.add(grass.mesh); } // (étape 791)
     box = terrain.landBounds();
@@ -1597,7 +1603,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     }
     // La caméra : le zoom (en douceur) ; zoomée, elle se rapproche de ma tourelle (sans quitter l'île)
     zoom += (zoomGoal - zoom) * (1 - Math.exp(-dt * 10));
-    const follow = me ? Math.max(0, Math.min(1, (zoom - 1) / (ZOOM_MAX - 1))) : 0;
+    const follow = me ? Math.max(0, Math.min(1, (zoom - 1) / (FOLLOW_ZOOM - 1))) : 0;
     const gx = me ? cx + (me.x - cx) * follow : cx, gz = me ? cz + (me.z - cz) * follow : cz;
     const k = 1 - Math.exp(-dt * 6);
     focus.x += (gx - focus.x) * k; focus.y += (gz - focus.y) * k;
