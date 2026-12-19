@@ -220,6 +220,7 @@ export function createIsland(t = GUERRE, { grass = null } = {}) {
     group,
     under,
     box,
+    ground: { texture: ground.texture, min: ground.min, size: ground.size }, // (étape 792 : le masque du sol rocheux — l'herbe l'évite)
     dispose() {
       geometries.forEach((g) => g.dispose());
       topMaterial.dispose();

@@ -9,7 +9,7 @@ import { mulberry32 } from '../../biomes/abondance/terrain.js';
 import { settingsSection } from '../../sound-settings.js';
 
 /** Le nombre de touffes selon le réglage. */
-export const GRASS_COUNTS = Object.freeze({ full: 11000, light: 4500, off: 0 });
+export const GRASS_COUNTS = Object.freeze({ full: 24000, light: 10000, off: 0 }); // (étape 792 : plus dense — 11 000 et 4 500 avant)
 const QUALITIES = ['full', 'light', 'off'];
 const QUALITY_LABEL = { full: 'Complète', light: 'Légère', off: 'Désactivée' };
 const STORE = 'gp-grass';
@@ -103,18 +103,20 @@ function tuftGeometry() {
 const TONES = [[0.19, 0.5, 0.1], [0.08, 0.3, 0.06], [0.08, 0.4, 0.24], [0.3, 0.62, 0.13], [0.42, 0.52, 0.11]].map(([r, g, b]) => new THREE.Color(r, g, b));
 
 /**
- * Les touffes de l'île (rayon `radius`), hors des zones `avoid` ([x, z, r]…). Rend { mesh, setAvoid(list), setCount(n),
- * setPushers(list [{ x, z, r }]), dispose() } ; `uniforms` : grassUniforms() (le temps du vent, partagé avec le sol).
+ * Les touffes de l'île (rayon `radius` au plus ; étape 792 : `inside(x, z)` — sur la terre ferme, l'île n'étant plus un cercle),
+ * hors des zones `avoid` ([x, z, r]…) et du sol rocheux (`ground` : le masque du sol de l'île — island.ground). Rend { mesh,
+ * setAvoid(list), setCount(n), setPushers(list [{ x, z, r }]), dispose() } ; `uniforms` : grassUniforms() (le vent, partagé avec le sol).
  */
-export function createGrass({ radius, groundY = 0, seed = 1, count = GRASS_COUNTS.full, uniforms }) {
+export function createGrass({ radius, groundY = 0, seed = 1, count = GRASS_COUNTS.full, uniforms, inside = null, ground = null }) {
   const MAX = GRASS_COUNTS.full;
   const geo = tuftGeometry();
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const push = Array.from({ length: PUSH_N }, () => new THREE.Vector3(0, 0, 0));
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms, { uPush: { value: push } });
+    if (ground) Object.assign(shader.uniforms, { uGroundMask: { value: ground.texture }, uGroundMin: { value: ground.min }, uGroundSize: { value: ground.size } });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${WIND_GLSL}\nuniform vec3 uPush[${PUSH_N}];`)
+      .replace('#include <common>', `#include <common>\n${WIND_GLSL}\nuniform vec3 uPush[${PUSH_N}];${ground ? '\nuniform sampler2D uGroundMask;\nuniform vec2 uGroundMin;\nuniform vec2 uGroundSize;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
   {
     vec2 ip = vec2(instanceMatrix[3].x, instanceMatrix[3].z);
@@ -132,11 +134,13 @@ export function createGrass({ radius, groundY = 0, seed = 1, count = GRASS_COUNT
     float s2 = dot(m[0], m[0]);
     transformed += transpose(m) * d / s2;                      /* (le vent est celui du monde, quelle que soit la touffe) */
     transformed.y *= 1.0 - 0.55 * down;
+${ground ? `    vec3 mk = texture2D(uGroundMask, (ip - uGroundMin) / uGroundSize).rgb;  /* (étape 792 : pas sur le sol rocheux, ni sur le pavage) */
+    if (max(mk.r, max(mk.g, mk.b)) > 0.003) transformed = vec3(0.0);` : ''}
   }`);
     shader.fragmentShader = shader.fragmentShader // (les deux faces d'un brin éclairées comme le sol — par le haut)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);');
   };
-  mat.customProgramCacheKey = () => 'gp-grass-791';
+  mat.customProgramCacheKey = () => (ground ? 'gp-grass-792-mask' : 'gp-grass-792');
   const mesh = new THREE.InstancedMesh(geo, mat, MAX);
   mesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
   mesh.frustumCulled = false;
@@ -153,6 +157,7 @@ export function createGrass({ radius, groundY = 0, seed = 1, count = GRASS_COUNT
       const a = rng() * Math.PI * 2, d = Math.sqrt(rng()) * R, x = Math.cos(a) * d, z = Math.sin(a) * d;
       const yaw = rng() * Math.PI * 2, h = TUFT_H[0] + rng() * (TUFT_H[1] - TUFT_H[0]), tone = rng(), shade = 0.85 + rng() * 0.3;
       if (avoid.some(([ax, az, ar]) => (x - ax) ** 2 + (z - az) ** 2 < ar * ar)) continue;
+      if (inside && !inside(x, z)) continue; // (étape 792 : l'île organique)
       _q.setFromAxisAngle(_y, yaw);
       _s.setScalar(h);
       _m.compose(_p.set(x, groundY, z), _q, _s);

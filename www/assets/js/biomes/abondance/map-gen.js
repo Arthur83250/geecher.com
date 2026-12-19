@@ -49,7 +49,8 @@ function wobble(rng, r, amps) {
 /** Une carte (ou null si la graine donne une carte impossible). */
 /**
  * Les réglages d'une carte (étape 654) : `radius` (m, le rayon moyen de l'île), `water` (lacs et rivières), `plateaus` (les
- * hauteurs) ; étape 667 : `circle` (l'île en cercle parfait, de rayon `radius`). Par défaut : la carte de l'étape 652 (~300 m, lacs, rivières, plateaux).
+ * hauteurs) ; étape 667 : `circle` (l'île en cercle parfait, de rayon `radius`) ; étape 792 : `organic` (avec `circle` : un peu plus
+ * grande — de `organic` × 35 % —, ondulée, avec 3 ou 4 avancées de terre jusqu'à `organic` × 120 % de plus). Par défaut : la carte de l'étape 652 (~300 m, lacs, rivières, plateaux).
  */
 export const DEFAULT_MAP_OPTIONS = Object.freeze({ radius: ISLAND_R, water: true, plateaus: true, circle: false });
 
@@ -60,6 +61,11 @@ function attempt(seed, o) {
   let islandR = wobble(rng, R, [[2, 0.07], [3, 0.06], [4, 0.04], [6, 0.025], [9, 0.015]]);
   let squash = 0.92 + rng() * 0.12; // (un peu ovale)
   if (o.circle) { islandR = () => R; squash = 1; } // (étape 667 : un cercle parfait — les tirages au hasard restent les mêmes)
+  if (o.circle && o.organic > 0) { // (étape 792 : un cercle ORGANIQUE — un peu plus grand, de petites ondulations et quelques avancées de terre ; son propre tirage : les autres ne bougent pas)
+    const r2 = mulberry32((seed ^ 0x51ed27) >>> 0), wob = wobble(r2, 1, [[3, 0.018], [5, 0.012], [8, 0.008]]);
+    const bumps = Array.from({ length: 3 + (r2() < 0.5 ? 1 : 0) }, () => ({ a: r2() * TAU, h: o.organic * (0.6 + r2() * 0.6), w: 0.22 + r2() * 0.22 }));
+    islandR = (th) => R * (wob(th) + o.organic * 0.35 + bumps.reduce((acc, b) => { const d = angleDiff(th, b.a); return acc + b.h * Math.exp(-(d * d) / (2 * b.w * b.w)); }, 0));
+  }
   const blob = (x, z) => islandR(Math.atan2(z / squash, x)) - Math.hypot(x, z / squash); // > 0 : dans l'île
 
   // ----- Les lacs -----
@@ -362,7 +368,7 @@ const CACHE = new Map();
 /** La carte de la graine `seed` (la même partout), selon `options` (DEFAULT_MAP_OPTIONS) ; une graine impossible passe à la suivante. Gardée en mémoire (8 au plus). */
 export function generateMap(seed, options = DEFAULT_MAP_OPTIONS) {
   const o = { ...DEFAULT_MAP_OPTIONS, ...options };
-  const key = `${seed >>> 0}|${o.radius}|${o.water ? 1 : 0}|${o.plateaus ? 1 : 0}|${o.circle ? 1 : 0}`;
+  const key = `${seed >>> 0}|${o.radius}|${o.water ? 1 : 0}|${o.plateaus ? 1 : 0}|${o.circle ? 1 : 0}|${o.organic ?? 0}`;
   seed = seed >>> 0;
   if (CACHE.has(key)) return CACHE.get(key);
   let map = null;

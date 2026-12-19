@@ -238,11 +238,12 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
   const obstacles = createObstacles(scene);
   let obstacleList = [];
   let grass = null; // (étape 791 : les touffes — créées plus bas, une fois l'île en place)
+  const grassInside = (x, z) => { const k = 1 - 2.2 / Math.max(1, Math.hypot(x, z)); return walkableAt(map, x * k, z * k) && walkableAt(map, x / k, z / k); }; // (étape 792 : sur la terre ferme, à ~2 m du bord)
   /** Étape 791 : pas d'herbe dans les zones de départ, sous les bâtiments neutres, sur les taches de roche. */
   const grassAvoid = () => [...decor.zones.map(([x, z]) => [x, z, START_ZONE_R + 1.5]), ...obstacleList.map((o) => [o.x, o.z, (o.r ?? 3) + 0.6]), ...(decor.patches ?? []).map((q) => [q.x, q.z, q.r + 0.4])];
   const setObstacles = (list) => { obstacleList = list ?? []; map.obstacles = obstacleList; obstacles.set(obstacleList); grass?.setAvoid(grassAvoid()); };
   setObstacles(game.obstacles);
-  grass = createGrass({ radius: mapRadius, groundY: GROUND_Y, seed: game.seed ?? 1, count: 0, uniforms: grassU });
+  grass = createGrass({ radius: mapRadius * 1.25, groundY: GROUND_Y, seed: game.seed ?? 1, count: 0, uniforms: grassU, inside: grassInside, ground: island.ground });
   grass.setAvoid(grassAvoid()); grass.setCount(GRASS_COUNTS[grassQuality]);
   scene.add(grass.mesh);
   pickups.set(game.pickups ?? []);
@@ -293,7 +294,7 @@ export async function createGame({ container, game = {}, onDrive, onFire, onUpgr
     island = createIsland(terrain, { grass: grassGround }); // (étape 791)
     scenery = createScenery({ seed: game.seed ?? 1, radius: mapRadius, starts: decor.zones, startR: START_ZONE_R, groundY: GROUND_Y, patches: decor.patches });
     scene.add(island.group, island.under, scenery.group);
-    if (grass) { scene.remove(grass.mesh); grass.dispose(); grass = createGrass({ radius: mapRadius, groundY: GROUND_Y, seed: game.seed ?? 1, count: 0, uniforms: grassU }); grass.setAvoid(grassAvoid()); grass.setCount(GRASS_COUNTS[grassQuality]); scene.add(grass.mesh); } // (étape 791)
+    if (grass) { scene.remove(grass.mesh); grass.dispose(); grass = createGrass({ radius: mapRadius * 1.25, groundY: GROUND_Y, seed: game.seed ?? 1, count: 0, uniforms: grassU, inside: grassInside, ground: island.ground }); grass.setAvoid(grassAvoid()); grass.setCount(GRASS_COUNTS[grassQuality]); scene.add(grass.mesh); } // (étape 791)
     box = terrain.landBounds();
     cx = (box.minX + box.maxX) / 2; cz = (box.minZ + box.maxZ) / 2;
     focus.set(cx, cz);

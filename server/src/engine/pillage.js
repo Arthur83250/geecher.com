@@ -59,7 +59,7 @@ import { randomInt } from './rand.js';
 
 const fail = (code, extra = {}) => ({ ok: false, code, ...extra });
 /** La carte du Grand Pillage (étape 654) : une île de ~140 m, sans eau ni hauteurs. */
-export const MAP_OPTIONS = Object.freeze({ radius: 75, water: false, plateaus: false, circle: true }); // (étape 667 : un cercle parfait ; étape 668 : de 110 m de diamètre)
+export const MAP_OPTIONS = Object.freeze({ radius: 75, water: false, plateaus: false, circle: true, organic: 0.1 }); // (étape 792 : plus un cercle parfait — un peu plus grande, ondulée, avec des avancées de terre) // (étape 667 : un cercle parfait ; étape 668 : de 110 m de diamètre)
 /**
  * Les caractéristiques de la tourelle (étape 656), par niveau : valeur = base + pas × (niveau − 1), le niveau allant de 1 à
  * STAT_MAX_LEVEL (le plafond : au-delà, rien ne change). Au niveau 1 : des chiffres ronds.

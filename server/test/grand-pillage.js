@@ -110,11 +110,14 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.equal(msg.levelAt, go.startAt + pill.LEVEL_COUNTDOWN_MS, 'le décompte du niveau commence à la fin du chargement');
     assert.ok(msg.warriors.length === pill.LEVELS[0].warriors && msg.warriors.every((q) => q.spawnAt >= msg.levelAt && q.at === q.spawnAt), 'les ennemis aussi (étape 712 : après le décompte)');
     start = { ...start, mines: msg.mines, warriors: msg.warriors, armies: msg.armies, levelFrom: msg.levelFrom, levelAt: msg.levelAt, serverTime: msg.serverTime };
-    // (étape 698 : la même île à tous les niveaux — 75 m de rayon, 150 m de diamètre ; toujours un cercle parfait)
+    // (étape 698 : la même île à tous les niveaux — 75 m de rayon, 150 m de diamètre ; étape 792 : plus un cercle parfait — un peu
+    // plus grande, ondulée, avec des avancées de terre)
     assert.deepEqual([1, 2, 3, 4].map(pill.levelRadius), [75, 75, 75, 75]);
     for (const [radius, m] of [[30, pill.pillageMap(start.seed, 30)], [75, pill.pillageMap(start.seed, 75)]]) {
-      assert.ok(Math.abs(m.MAP_WIDTH - radius * 2) < 1 && Math.abs(m.MAP_DEPTH - radius * 2) < 1, `${radius * 2} m de diamètre`);
-      assert.ok(m.LAND[0].outer.every(([x, z]) => Math.abs(Math.hypot(x, z) - radius) < 0.05), 'un cercle parfait');
+      const ds = m.LAND[0].outer.map(([x, z]) => Math.hypot(x, z));
+      assert.ok(Math.min(...ds) >= radius * 0.98 && Math.max(...ds) <= radius * 1.2, `de ${radius} m à 20 % de plus`);
+      assert.ok(Math.max(...ds) - Math.min(...ds) > radius * 0.05, 'pas un cercle parfait : des avancées de terre');
+      assert.deepEqual(pill.pillageMap(start.seed, radius).LAND[0].outer, m.LAND[0].outer, 'la même pour tous (la graine)');
     }
     const m = pill.pillageMap(start.seed, 75);
     assert.equal(m.LAKES.length + m.RIVERS.length + m.PLATEAUS.length + m.FALLS.length, 0, 'ni lacs, ni rivières, ni plateaux');
@@ -123,7 +126,7 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
       assert.equal(a.kind, 'turret');
       const z = start.starts.find((q) => q.owner === a.owner);
       assert.ok(z && z.x === a.x && z.z === a.z, 'au centre de sa zone de départ');
-      assert.ok(Math.hypot(a.x, a.z) < 75 - pill.START_ZONE_R, 'sur l\'île');
+      assert.ok(Math.hypot(a.x, a.z) < 75 * 1.2 - pill.START_ZONE_R, 'sur l\'île'); // (étape 792 : l'île organique — jusqu'à 20 % de plus)
     }
     assert.equal(start.starts.length, 1, 'seul : une seule zone');
     assert.equal(start.level, 1);
@@ -1833,9 +1836,10 @@ async function step(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.ok(!w.hunt, 'pas avant 30 s');
     pill.step(g, t0 + 100 + 30000);
     assert.ok(w.hunt, 'seule depuis 30 s : elle poursuit');
+    Object.assign(w, { x: Math.round(ta.x * 0.3 * 100) / 100, z: Math.round(ta.z * 0.3 * 100) / 100, path: [], at: t0 + 100 + 30000, engaged: false }); // (loin d'elle à nouveau)
     const d0 = Math.hypot(w.x - ta.x, w.z - ta.z);
-    pill.step(g, t0 + 100 + 31000);
-    const q = zsPos(w, t0 + 100 + 31000);
+    pill.step(g, t0 + 100 + 30100); // (sa route, vers la tourelle)
+    const q = zsPos(w, t0 + 100 + 31100);
     assert.ok(Math.hypot(q.x - ta.x, q.z - ta.z) < d0 - 1, 'elle se rapproche de la tourelle');
     // (deux ennemis : personne ne poursuit, le compte repart)
     const h = pill.newGame([{ id: 'a', color: 0 }], 0, 22);
